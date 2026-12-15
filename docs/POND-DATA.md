@@ -62,6 +62,19 @@ The **Meeting** and **Locked** chips were removed rather than wired: nothing in 
 
 Now playing, Next routine and Outside each have their own reader in `view-models/use-right-now.ts`: `readOutdoor()`, `readNowPlaying()` and `readNextRoutine()`. None of them ever rejects, and each runs on its own cadence (below). `readRightNow()` composes the three for one-shot use.
 
+## A reply's vote and correction
+
+| Shown | Source |
+|---|---|
+| Thumb up or down on a finished reply | `PUT /api/v1/sessions/{id}/messages/{id}/feedback` with `{liked}`; the thumb already given sends `null`. A vote that was not kept is taken back and the chat says so. |
+| The correction sheet, opened by a thumbs down | `PUT …/correction` with `{text}`, one line of at most 200 characters. The Pond keeps it as one of Goose's lessons, which a later conversation is shown; it never edits the system prompt. |
+| "Goose learnt: …" with Undo, under a corrected reply | the message's `correction.lesson` from `GET /sessions/{id}/messages`, or the answer to the `PUT`. Undo is `DELETE …/correction`, which takes the lesson away and leaves the vote. Without `lesson`, Goose no longer keeps it, and the line says so. |
+
+A reply that streamed in here has only a local id. It is found among the 20 newest saved messages
+by its words, or taken as the newest saved reply when it is the newest here too, only when it is
+voted on or corrected, so a finished turn reads nothing back. One that cannot be found is left
+unvoted rather than guessed.
+
 ## Keeping it current
 
 A screen reads the Pond **while it is in front**, not once when it mounts. Every live read goes through one loop, `view-models/use-live.ts`, so the rules that keep polling safe live in one place:
