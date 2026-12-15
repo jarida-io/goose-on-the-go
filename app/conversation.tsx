@@ -229,7 +229,8 @@ export default function ChatScreen() {
   // is replaced, which starting a new conversation does; read through a ref, so
   // that change cannot open the linked conversation again over the new one.
   const openedRef = useRef<string | null>(null);
-  const { open, unqueue, watch, answerOffer } = actions;
+  const { open, unqueue, watch, answerOffer, vote, correct, undoCorrection } = actions;
+  const feedback = useMemo(() => ({ vote, correct, undoCorrection }), [vote, correct, undoCorrection]);
   const openRef = useRef(open);
   // Declared before the effect that reads it, so it is current when that runs.
   useEffect(() => {
@@ -540,9 +541,10 @@ export default function ChatScreen() {
         onReply={setReplyTo}
         onLayout={item.message.pending && item.message.role === 'assistant' ? holdReplyTop : undefined}
         sessionId={sessionId}
+        feedback={feedback}
       />
     ),
-    [turnSeed, unqueue, answerOffer, holdReplyTop, sessionId],
+    [turnSeed, unqueue, answerOffer, holdReplyTop, sessionId, feedback],
   );
 
   const started = messages.length > 0 || queued.length > 0;

@@ -387,7 +387,19 @@
       "copy": "Copy reply",
       "copyCode": "Copy code",
       "copied": "Copied",
-      "reply": "Reply"
+      "reply": "Reply",
+      "good": "Good reply",
+      "bad": "Bad reply, tell Goose what was wrong",
+      "voteFailed": "Your vote was not kept. Check your Pond is reachable, then try again.",
+      "correctionLabel": "What should Goose have done?",
+      "correctionHint": "e.g. not that TV, the bedroom one",
+      "teach": "Teach Goose",
+      "notNow": "Not now",
+      "learnt": "Goose learnt: {{lesson}}",
+      "lessonGone": "You said: {{text}}. Goose no longer keeps this lesson.",
+      "undo": "Undo",
+      "teachFailed": "That correction was not kept. Check your Pond is reachable, then try again.",
+      "undoFailed": "The lesson is still kept. Check your Pond is reachable, then try again."
     },
     "trail": {
       "sources_one": "{{count}} source",

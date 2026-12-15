@@ -148,6 +148,42 @@ const DOCUMENT_MARK = /^\[Document: (.+)\]$/;
 /** And for an audio file, with its name. */
 const AUDIO_FILE_MARK = /^\[Audio: (.+)\]$/;
 
+const LOCAL_ID = 'local-';
+
+/** How many of the newest saved messages are searched for a reply that streamed in here. */
+const SAVED_REPLY_SEARCH = 20;
+
+/**
+ * The id the Pond saved a reply under. One that streamed in here has only a local id, so it is found
+ * among the newest saved messages by its words, else taken as the newest reply when it is the
+ * newest here too.
+ */
+async function savedIdFor(th: Thread, message: Message, session: string): Promise<string | null> {
+  if (message.savedId) return message.savedId;
+  if (!message.id.startsWith(LOCAL_ID)) return message.id;
+  const replies = (await api.listSessionMessages(session, SAVED_REPLY_SEARCH))
+    .filter((m) => m.role === 'assistant')
+    .reverse();
+  const newestHere = [...th.messages].reverse().find((m) => m.role === 'assistant')?.id === message.id;
+  return (replies.find((m) => m.content === message.content) ?? (newestHere ? replies[0] : undefined))?.id ?? null;
+}
+
+function patchReply(th: Thread, messageId: string, patch: Partial<Message>) {
+  th.messages = th.messages.map((m) => (m.id === messageId ? { ...m, ...patch } : m));
+  changed(th);
+}
+
+/** The reply on screen and where the Pond keeps it, or null when it cannot be found there. */
+async function savedReply(th: Thread, messageId: string) {
+  const message = th.messages.find((m) => m.id === messageId);
+  const session = th.session;
+  if (!message || message.pending || !session) return null;
+  const saved = await savedIdFor(th, message, session);
+  if (!saved) return null;
+  if (saved !== message.savedId && saved !== message.id) patchReply(th, messageId, { savedId: saved });
+  return { message: th.messages.find((m) => m.id === messageId)!, saved, session };
+}
+
 export function toMessage(m: SessionMessage): Message | null {
   if (m.role === 'tool') return null;
   const message: Message = {
@@ -177,6 +213,10 @@ export function toMessage(m: SessionMessage): Message | null {
     }));
   }
   if (m.thinking?.length) message.thinking = m.thinking;
+  if (m.role === 'assistant') {
+    message.liked = m.liked ?? null;
+    message.correction = m.correction ?? null;
+  }
   const note = readNote(m.note);
   if (note) message.note = note;
   return message;
@@ -419,6 +459,12 @@ export interface UseChat {
      * in this conversation; passing it over only records that.
      */
     answerOffer: (messageId: string, take: boolean) => Promise<void>;
+    /** Like or dislike a reply; the vote it already has clears it. */
+    vote: (messageId: string, liked: boolean) => Promise<void>;
+    /** Correct a reply in one line, which Goose keeps as a lesson. Rejects when it was not kept. */
+    correct: (messageId: string, text: string) => Promise<void>;
+    /** Undo a reply's correction and the lesson Goose kept. Rejects when it was not undone. */
+    undoCorrection: (messageId: string) => Promise<void>;
     /** Give the conversation on screen a name. Resolves to why it was refused, or null once it is named. */
     rename: (title: string) => Promise<string | null>;
     /** Ask Goose to name the conversation on screen. Resolves as `rename` does. */
@@ -523,7 +569,7 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
   const [watched, setWatched] = useState(false);
 
   const localId = useRef(0);
-  const nextLocalId = () => `local-${Date.now().toString(36)}-${++localId.current}`;
+  const nextLocalId = () => `${LOCAL_ID}${Date.now().toString(36)}-${++localId.current}`;
 
   // Read fresh at delivery time rather than at send time, so a reply always
   // reflects whatever the toggle is when it actually lands.
@@ -896,6 +942,42 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
     [reload, sayFor, send, t],
   );
 
+  const vote = useCallback(
+    async (messageId: string, liked: boolean) => {
+      const th = viewRef.current;
+      const message = th.messages.find((m) => m.id === messageId);
+      if (!message) return;
+      const before = message.liked ?? null;
+      const next = before === liked ? null : liked;
+      patchReply(th, messageId, { liked: next });
+      try {
+        const reply = await savedReply(th, messageId);
+        if (!reply) throw new Error('not saved');
+        await api.voteOnReply(reply.session, reply.saved, next);
+      } catch {
+        patchReply(th, messageId, { liked: before });
+        sayFor(th, t('chat.reply.voteFailed'));
+      }
+    },
+    [sayFor, t],
+  );
+
+  const correct = useCallback(async (messageId: string, text: string) => {
+    const th = viewRef.current;
+    const reply = await savedReply(th, messageId);
+    if (!reply) throw new Error('not saved');
+    const { correction } = await api.correctReply(reply.session, reply.saved, text);
+    patchReply(th, messageId, { correction, liked: false });
+  }, []);
+
+  const undoCorrection = useCallback(async (messageId: string) => {
+    const th = viewRef.current;
+    const reply = await savedReply(th, messageId);
+    if (!reply) throw new Error('not saved');
+    await api.undoReplyCorrection(reply.session, reply.saved);
+    patchReply(th, messageId, { correction: null });
+  }, []);
+
   const unqueue = useCallback(
     (id: string) => queue.remove((job) => job.kind === 'ask' && job.question.id === id),
     [queue],
@@ -983,6 +1065,20 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
     },
     loading,
     error,
-    actions: { send, unqueue, stop, newConversation, open, answerOffer, rename, nameForMe, dismissError, watch },
+    actions: {
+      send,
+      unqueue,
+      stop,
+      newConversation,
+      open,
+      answerOffer,
+      vote,
+      correct,
+      undoCorrection,
+      rename,
+      nameForMe,
+      dismissError,
+      watch,
+    },
   };
 }

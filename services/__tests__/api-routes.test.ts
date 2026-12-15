@@ -115,6 +115,32 @@ describe('conversations by where they were begun', () => {
   });
 });
 
+describe('feedback on a reply', () => {
+  it('votes, corrects and undoes on the reply named', async () => {
+    const seen: { url: string; method?: string; body?: string }[] = [];
+    setFetch(async (url: string, init: { method?: string; body?: string }) => {
+      seen.push({ url, method: init.method, body: init.body });
+      return init.method === 'PUT' && url.endsWith('/correction')
+        ? reply('{"correction":{"text":"the bedroom one","lesson":{"id":"l1","text":"x"}}}')
+        : reply('', { status: 204 });
+    });
+    const api = new PondApiClient('https://pond.test:4000');
+
+    await api.voteOnReply('s1', 'msg/1', false);
+    await expect(api.correctReply('s1', 'msg/1', 'the bedroom one')).resolves.toEqual({
+      correction: { text: 'the bedroom one', lesson: { id: 'l1', text: 'x' } },
+    });
+    await api.undoReplyCorrection('s1', 'msg/1');
+
+    const at = 'https://pond.test:4000/api/v1/sessions/s1/messages/msg%2F1';
+    expect(seen).toEqual([
+      { url: `${at}/feedback`, method: 'PUT', body: '{"liked":false}' },
+      { url: `${at}/correction`, method: 'PUT', body: '{"text":"the bedroom one"}' },
+      { url: `${at}/correction`, method: 'DELETE', body: undefined },
+    ]);
+  });
+});
+
 describe('empty bodies', () => {
   /**
    * DELETE answers 204. `res.json()` throws on an empty body, so without this

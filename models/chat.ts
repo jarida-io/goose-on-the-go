@@ -9,6 +9,7 @@
  */
 
 import type { MessageNote } from './message-note';
+import type { ReplyCorrection } from '@/services/types';
 
 export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';
 
@@ -97,6 +98,12 @@ export interface Message {
    * or for a live turn from its tool results as they arrive.
    */
   note?: MessageNote;
+  /** A reply that streamed in here: the id the Pond saved it under, once read back. */
+  savedId?: string;
+  /** Assistant turns only: the vote this reply was given, `null` for none. */
+  liked?: boolean | null;
+  /** Assistant turns only: the member's correction and the lesson Goose kept from it. */
+  correction?: ReplyCorrection | null;
 }
 
 export interface SessionSummary {
