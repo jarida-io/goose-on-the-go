@@ -77,6 +77,13 @@ describe('toMessage', () => {
     expect(toMessage(stored('tool', 'get_device_state'))).toBeNull();
   });
 
+  it("keeps a reply's vote and correction", () => {
+    const correction = { text: 'the bedroom one', lesson: { id: 'l1', text: 'x' } };
+    const m = toMessage({ ...stored('assistant', 'Done.'), liked: false, correction });
+    expect(m).toMatchObject({ liked: false, correction });
+    expect(toMessage(stored('assistant', 'Done.'))).toMatchObject({ liked: null, correction: null });
+  });
+
   it('keeps what a person actually said, and when', () => {
     const m = toMessage(stored('user', 'hello'));
     expect(m).toMatchObject({ role: 'user', content: 'hello' });

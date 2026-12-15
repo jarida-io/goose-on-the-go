@@ -177,6 +177,10 @@ export function toMessage(m: SessionMessage): Message | null {
     }));
   }
   if (m.thinking?.length) message.thinking = m.thinking;
+  if (m.role === 'assistant') {
+    message.liked = m.liked ?? null;
+    message.correction = m.correction ?? null;
+  }
   const note = readNote(m.note);
   if (note) message.note = note;
   return message;
