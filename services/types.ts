@@ -273,6 +273,8 @@ export interface SessionMessage {
   thinking?: string[];
   /** `true` liked, `false` disliked, absent/null no vote. */
   liked?: boolean | null;
+  /** The one-line correction a member gave this reply. */
+  correction?: ReplyCorrection;
   /**
    * A `tool` row holding only the stub of a result the Pond does not keep. The
    * Pond puts the marker inside the JSON in `content`; this is the other place
@@ -281,6 +283,12 @@ export interface SessionMessage {
   transient?: boolean;
   /** Where the message came from, what it really set, and anything it offers. Stored, never inferred. */
   note?: MessageNote;
+}
+
+/** A correction of a reply, and the lesson Goose kept from it; `lesson` is absent once it is gone. */
+export interface ReplyCorrection {
+  text: string;
+  lesson?: { id: string; text: string };
 }
 
 /**

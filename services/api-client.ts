@@ -251,6 +251,7 @@ import type {
   ScheduleRun,
   UpdateScheduleRequest,
   SessionMessage,
+  ReplyCorrection,
   SessionSummary,
   OfferAnswer,
   SuggestionList,
@@ -1783,6 +1784,29 @@ export class PondApiClient {
     return this.post<OfferAnswer>(
       `/api/v1/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}/offer`,
       { take },
+    );
+  }
+
+  /** Like (`true`), dislike (`false`) or clear (`null`) the vote on a reply. */
+  voteOnReply(sessionId: string, messageId: string, liked: boolean | null): Promise<void> {
+    return this.put<void>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}/feedback`,
+      { liked },
+    );
+  }
+
+  /** Correct a reply in one line; Goose keeps it as a lesson, replacing an earlier one. */
+  correctReply(sessionId: string, messageId: string, text: string): Promise<{ correction: ReplyCorrection }> {
+    return this.put<{ correction: ReplyCorrection }>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}/correction`,
+      { text },
+    );
+  }
+
+  /** Undo a reply's correction, taking away the lesson Goose kept. The vote stays. */
+  undoReplyCorrection(sessionId: string, messageId: string): Promise<void> {
+    return this.del<void>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}/correction`,
     );
   }
 
