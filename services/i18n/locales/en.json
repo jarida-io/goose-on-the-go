@@ -1137,8 +1137,8 @@
         "hint": "Look through the camera and note what happens. Needs a camera your Pond can reach."
       },
       "picture_support_download_enabled": {
-        "label": "Allow picture support downloads",
-        "hint": "Allow downloading vision encoder files (mmproj) for vision-capable models on budgeted devices."
+        "label": "Let the model see pictures",
+        "hint": "On a Jetson, lets the chat model load its picture encoder, and download it if it is missing. Parcel checks at the door and showing Goose a photo need it. Off keeps about 1 GB more memory for the model's context."
       },
       "vision_camera_url": {
         "label": "Camera address",
