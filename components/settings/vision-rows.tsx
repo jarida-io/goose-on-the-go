@@ -4,12 +4,12 @@
  */
 
 import { GPressable } from '@/components/ui/g-pressable';
-import React, { type ReactElement } from 'react';
-import { Text, View } from 'react-native';
+import React, { useMemo, useState, type ReactElement } from 'react';
+import { ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { InkEdge, InkSkeleton } from '@/components/ui/ink';
+import { InkChip, InkEdge, InkSkeleton } from '@/components/ui/ink';
 
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { isUnavailable } from '@/models/content-state';
@@ -18,19 +18,22 @@ import { useReloadOnPull } from '@/view-models/use-pull-to-refresh';
 import { CameraFrameView } from '@/components/patterns/camera-frame-view';
 import { GIcon } from '@/components/ui/g-icon';
 import { Spacing } from '@/constants/spacing';
+import { cameraIdsOf } from '@/models/extra-cameras';
 import { comesWithPackages, EVENT_TYPES, FACE_EVENT_TYPES, toggleWatchedType, watchedTypes, type EventType } from '@/models/vision';
 import type { TranslationKey } from '@/services/i18n';
 import { selectionTick } from '@/services/haptics';
 import type { PondSettings } from '@/services/types';
-import type { UsePondSettings } from '@/view-models/use-pond-settings';
-import { useVisionStatus } from '@/view-models/use-vision-status';
+import { usePondSettings, type UsePondSettings } from '@/view-models/use-pond-settings';
+import { useCameraFrame, useVisionStatus } from '@/view-models/use-vision-status';
 import { SwitchRow } from './setting-controls';
 import { useSettingsColors, useSettingsMetrics, useSettingsStyles, type SettingsColors, type SettingsMetrics, type SettingsType } from './settings-theme';
 
 /**
  * What the pond's camera is doing, in one sentence, over the frame it is looking at. It is the one
  * thing on its page that wears the edge: the picture is what the page is about, and everything
- * under it is the controls that set it.
+ * under it is the controls that set it. With more than one camera, chips under the picture show
+ * another camera's frame instead; the sentence stays the main camera's, which is what the Pond's
+ * status describes.
  */
 export function VisionStatusCard() {
   const { t } = useTranslation();
@@ -42,6 +45,17 @@ export function VisionStatusCard() {
   // The page's pull reads the camera's status too.
   useReloadOnPull(actions.refresh);
   const state = useContentState({ loading: false, failed, hasContent: !failed });
+
+  const settings = usePondSettings().settings;
+  const mainCamera = data.status?.camera_id ?? settings?.vision_camera_id ?? '';
+  const cameras = useMemo(
+    () => (settings && mainCamera ? cameraIdsOf(mainCamera, settings.vision_extra_cameras ?? []) : []),
+    [settings, mainCamera],
+  );
+  const [chosen, setChosen] = useState<string | null>(null);
+  // Another camera's frame while one is chosen and still listed; otherwise the main camera's.
+  const other = chosen !== null && chosen !== mainCamera && cameras.includes(chosen) ? chosen : null;
+  const otherFrame = useCameraFrame(other, other !== null);
 
   // A Pond that cannot say what its camera is doing has nothing to show here.
   if (unsupported) return null;
@@ -55,12 +69,41 @@ export function VisionStatusCard() {
   }
 
   const { status, sentence, frame } = data;
-  const camera = status?.camera_id ?? '';
+  const camera = other ?? status?.camera_id ?? '';
 
   return (
     <View style={styles.wrap}>
       <InkEdge radius={m.radius.lg} contentStyle={styles.card}>
-        <CameraFrameView frame={frame} state={status?.state} sentence={sentence} camera={camera} loading={loading} />
+        <CameraFrameView
+          frame={other ? otherFrame : frame}
+          state={status?.state}
+          sentence={sentence}
+          camera={camera}
+          loading={loading}
+        />
+
+        {cameras.length > 1 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.cameraChips}
+            accessibilityRole="radiogroup"
+            accessibilityLabel={t('vision.cameraPicker')}
+          >
+            {cameras.map((id) => (
+              <InkChip
+                key={id}
+                selected={camera === id}
+                onPress={() => {
+                  void selectionTick();
+                  setChosen(id);
+                }}
+              >
+                {id}
+              </InkChip>
+            ))}
+          </ScrollView>
+        ) : null}
 
         <View style={styles.words}>
           {sentence ? (
@@ -165,6 +208,7 @@ const makeStyles = (c: SettingsColors, type: SettingsType, m: SettingsMetrics) =
   wrap: { marginBottom: Spacing.xl, gap: Spacing.sm },
   card: { overflow: 'hidden' as const },
   words: { paddingHorizontal: m.rowH, paddingVertical: m.rowV, gap: Spacing.xs },
+  cameraChips: { flexDirection: 'row' as const, gap: Spacing.xs, paddingHorizontal: m.rowH, paddingTop: m.rowV },
   sentence: type.label,
   detail: type.description,
   problem: { ...type.note, color: c.danger },

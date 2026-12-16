@@ -3863,6 +3863,7 @@
         "software": "Your Pond's processor decodes every picture, so a high rate costs more."
       }
     },
+    "cameraPicker": "Camera to show",
     "frame": {
       "alt": "The latest picture from {{camera}}",
       "waiting": "Waiting for a picture",
