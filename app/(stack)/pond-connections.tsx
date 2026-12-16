@@ -19,7 +19,7 @@ import {
 import { SettingsScroll } from '@/components/settings/settings-scroll';
 import { GIcon } from '@/components/ui/g-icon';
 import { Spacing } from '@/constants/spacing';
-import { api } from '@/services/api-client';
+import { ApiError, api } from '@/services/api-client';
 import { selectionTick } from '@/services/haptics';
 import { showSnackbar } from '@/services/snackbar';
 import { makePhoneDiscoverable } from '@/services/phone-discoverable';
@@ -38,6 +38,20 @@ interface BtDevice {
   device_type?: string | null;
   paired: boolean;
   connected: boolean;
+}
+
+/** The Pond's reason a pairing failed, as the words for it. */
+function pairingFailure(code: string | null | undefined) {
+  switch (code) {
+    case 'bluetooth_device_not_visible':
+      return 'pondConnections.pairNotVisible' as const;
+    case 'bluetooth_pairing_timed_out':
+      return 'pondConnections.pairTimedOut' as const;
+    case 'bluetooth_pairing_failed':
+      return 'pondConnections.pairRefused' as const;
+    default:
+      return null;
+  }
 }
 
 export default function PondConnectionsScreen() {
@@ -188,13 +202,17 @@ export default function PondConnectionsScreen() {
         await api.bluetoothDisconnect(device.address);
         showSnackbar({ message: `Disconnected ${device.name}`, tone: 'success' });
       } else {
-        await api.bluetoothConnect(device.address);
-        showSnackbar({ message: `Connected ${device.name}`, tone: 'success' });
+        const res = await api.bluetoothConnect(device.address);
+        showSnackbar({
+          message: res.connected === false ? t('pondConnections.paired', { name: device.name }) : `Connected ${device.name}`,
+          tone: 'success',
+        });
       }
       const res = await api.bluetoothDevices();
       setBtDevices(res.devices ?? []);
-    } catch {
-      setError(`Could not ${device.connected ? 'disconnect' : 'connect'} ${device.name}.`);
+    } catch (e) {
+      const why = !device.connected && e instanceof ApiError ? pairingFailure(e.detail) : null;
+      setError(why ? t(why, { name: device.name }) : `Could not ${device.connected ? 'disconnect' : 'connect'} ${device.name}.`);
     } finally {
       setBusy(null);
     }

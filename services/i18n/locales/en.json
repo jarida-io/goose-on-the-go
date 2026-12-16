@@ -6386,7 +6386,11 @@
     "findThisPhoneHint": "Make this phone visible for two minutes, so the Pond's scan finds it by name.",
     "findThisPhoneAction": "Find this phone",
     "findThisPhoneDenied": "Without the Bluetooth permission this phone stays hidden from the Pond.",
-    "findThisPhoneFailed": "Could not ask Android to make this phone visible."
+    "findThisPhoneFailed": "Could not ask Android to make this phone visible.",
+    "paired": "Paired with {{name}}",
+    "pairNotVisible": "{{name}} is out of range or hidden. For this phone, tap Find this phone first.",
+    "pairTimedOut": "Nobody accepted the pairing on {{name}} in time. Try again and accept the prompt on it.",
+    "pairRefused": "{{name}} turned the pairing down."
   },
   "pairingLock": {
     "pinPlaceholder": "6 to 12 digits",
