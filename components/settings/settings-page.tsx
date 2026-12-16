@@ -3,11 +3,12 @@
  */
 
 import React, { useCallback, useMemo, useState, type ReactElement } from 'react';
-import { Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { InkSpinner } from '@/components/ui/ink';
+import { GPressable } from '@/components/ui/g-pressable';
 
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { isUnavailable } from '@/models/content-state';
@@ -250,13 +251,16 @@ function specialRows(id: SpecialId, ctx: Context): ReactElement[] {
     case 'accent':
       return [
         <View key={id} style={accentStyles.row}>
-          <Text style={[accentStyles.label, { color: ctx.theme.colors.text }]}>Accent</Text>
+          <Text style={[accentStyles.label, { color: ctx.theme.colors.text }]}>{t('settings.theme.accent')}</Text>
           <View style={accentStyles.swatches}>
             {ACCENT_OPTIONS.map((opt) => {
               const selected = ctx.theme.accent === opt.name;
               return (
-                <Pressable
+                <GPressable
                   key={opt.name}
+                  feedback="lift"
+                  /* Ticks only when the accent changes, below; a press on the chosen one is silent. */
+                  haptic="none"
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
                   accessibilityLabel={opt.name}
@@ -288,7 +292,7 @@ function specialRows(id: SpecialId, ctx: Context): ReactElement[] {
                   >
                     {opt.name}
                   </Text>
-                </Pressable>
+                </GPressable>
               );
             })}
           </View>

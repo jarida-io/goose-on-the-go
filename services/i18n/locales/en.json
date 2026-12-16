@@ -1637,7 +1637,8 @@
       "system": "Match this phone",
       "systemHint": "Light or dark, as your phone is set",
       "light": "Light",
-      "dark": "Dark"
+      "dark": "Dark",
+      "accent": "Accent"
     },
     "hapticsLabel": "Haptic feedback",
     "replyNotices": {
