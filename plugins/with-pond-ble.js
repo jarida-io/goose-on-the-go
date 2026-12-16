@@ -45,6 +45,8 @@ module.exports = function withPondBle(config) {
       // The scan finds a Pond, never where the phone is, so it asks for no location.
       permission('android.permission.BLUETOOTH_SCAN', { 'android:usesPermissionFlags': 'neverForLocation', 'tools:targetApi': 's' }),
       permission('android.permission.BLUETOOTH_CONNECT'),
+      // Asking Android to make this phone discoverable, so the Pond's scan can find it by name.
+      permission('android.permission.BLUETOOTH_ADVERTISE', { 'tools:targetApi': 's' }),
     ];
     const names = new Set(wanted.map((p) => p.$['android:name']));
     manifest['uses-permission'] = [...(manifest['uses-permission'] ?? []).filter((p) => !names.has(p.$['android:name'])), ...wanted];

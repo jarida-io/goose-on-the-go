@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, StyleSheet, View } from 'react-native';
+import { Platform, RefreshControl, StyleSheet, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import {
   InkBadge,
   InkButton,
@@ -21,6 +22,7 @@ import { Spacing } from '@/constants/spacing';
 import { api } from '@/services/api-client';
 import { selectionTick } from '@/services/haptics';
 import { showSnackbar } from '@/services/snackbar';
+import { makePhoneDiscoverable } from '@/services/phone-discoverable';
 
 interface WifiNet {
   ssid: string;
@@ -42,6 +44,7 @@ export default function PondConnectionsScreen() {
   const theme = useInkTheme();
   const [loading, setLoading] = useState(true);
   const [scanningWifi, setScanningWifi] = useState(false);
+  const { t } = useTranslation();
   const [scanningBt, setScanningBt] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +144,24 @@ export default function PondConnectionsScreen() {
     } finally {
       setScanningBt(false);
     }
+  };
+
+  // This phone answers the Pond's scan only while discoverable, which Android grants on request.
+  const findThisPhone = async () => {
+    setScanningBt(true);
+    try {
+      const outcome = await makePhoneDiscoverable();
+      if (outcome === 'denied') {
+        showSnackbar({ message: t('pondConnections.findThisPhoneDenied'), tone: 'danger' });
+        return;
+      }
+    } catch {
+      showSnackbar({ message: t('pondConnections.findThisPhoneFailed'), tone: 'danger' });
+      return;
+    } finally {
+      setScanningBt(false);
+    }
+    await scanBt();
   };
 
   const setBluetoothAdapter = async (patch: { powered?: boolean; discoverable?: boolean; pairable?: boolean }) => {
@@ -308,6 +329,27 @@ export default function PondConnectionsScreen() {
                 Scan
               </InkButton>
             </View>
+            {Platform.OS === 'android' ? (
+              <View style={styles.row}>
+                <View style={styles.rowText}>
+                  <InkText weight="semibold">{t('pondConnections.findThisPhone')}</InkText>
+                  <InkText size="sm" tone="secondary">
+                    {t('pondConnections.findThisPhoneHint')}
+                  </InkText>
+                </View>
+                <InkButton
+                  variant="quiet"
+                  size="sm"
+                  disabled={!btPowered || scanningBt}
+                  onPress={() => {
+                    void selectionTick();
+                    void findThisPhone();
+                  }}
+                >
+                  {t('pondConnections.findThisPhoneAction')}
+                </InkButton>
+              </View>
+            ) : null}
 
             <View style={styles.row}>
               <View style={styles.rowText}>

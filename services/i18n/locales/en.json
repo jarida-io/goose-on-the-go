@@ -6381,6 +6381,13 @@
       "seeAll": "All ideas"
     }
   },
+  "pondConnections": {
+    "findThisPhone": "This phone",
+    "findThisPhoneHint": "Make this phone visible for two minutes, so the Pond's scan finds it by name.",
+    "findThisPhoneAction": "Find this phone",
+    "findThisPhoneDenied": "Without the Bluetooth permission this phone stays hidden from the Pond.",
+    "findThisPhoneFailed": "Could not ask Android to make this phone visible."
+  },
   "pairingLock": {
     "pinPlaceholder": "6 to 12 digits",
     "loading": "Reading the pairing lock",
