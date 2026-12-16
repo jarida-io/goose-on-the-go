@@ -1836,6 +1836,10 @@
       "voices_other": "Only the {{count}} voices taught on this phone can wake it.",
       "anyVoice": "Any voice can wake it until someone teaches Goose their voice on this phone."
     },
+    "cameraMirror": {
+      "label": "Show mirrored on this phone",
+      "hint": "Flips this camera's picture left to right here, like a selfie view, for a camera facing you. What the camera sees and records does not change."
+    },
     "extraCameras": {
       "add": "Add a camera",
       "save": "Save camera",
@@ -3864,7 +3868,6 @@
       }
     },
     "cameraPicker": "Camera to show",
-    "mirror": "Mirror",
     "frame": {
       "alt": "The latest picture from {{camera}}",
       "waiting": "Waiting for a picture",

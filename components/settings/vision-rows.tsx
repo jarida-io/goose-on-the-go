@@ -85,39 +85,28 @@ export function VisionStatusCard() {
           mirrored={camera ? mirror.isMirrored(camera) : false}
         />
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.cameraChips}
-        >
-          {cameras.length > 1 ? (
-            <View accessibilityRole="radiogroup" accessibilityLabel={t('vision.cameraPicker')} style={styles.chipGroup}>
-              {cameras.map((id) => (
-                <InkChip
-                  key={id}
-                  selected={camera === id}
-                  onPress={() => {
-                    void selectionTick();
-                    setChosen(id);
-                  }}
-                >
-                  {id}
-                </InkChip>
-              ))}
-            </View>
-          ) : null}
-          {camera ? (
-            <InkChip
-              selected={mirror.isMirrored(camera)}
-              onPress={() => {
-                void selectionTick();
-                mirror.toggle(camera);
-              }}
-            >
-              {t('vision.mirror')}
-            </InkChip>
-          ) : null}
-        </ScrollView>
+        {cameras.length > 1 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.cameraChips}
+            accessibilityRole="radiogroup"
+            accessibilityLabel={t('vision.cameraPicker')}
+          >
+            {cameras.map((id) => (
+              <InkChip
+                key={id}
+                selected={camera === id}
+                onPress={() => {
+                  void selectionTick();
+                  setChosen(id);
+                }}
+              >
+                {id}
+              </InkChip>
+            ))}
+          </ScrollView>
+        ) : null}
 
         <View style={styles.words}>
           {sentence ? (
@@ -223,7 +212,6 @@ const makeStyles = (c: SettingsColors, type: SettingsType, m: SettingsMetrics) =
   card: { overflow: 'hidden' as const },
   words: { paddingHorizontal: m.rowH, paddingVertical: m.rowV, gap: Spacing.xs },
   cameraChips: { flexDirection: 'row' as const, gap: Spacing.xs, paddingHorizontal: m.rowH, paddingTop: m.rowV },
-  chipGroup: { flexDirection: 'row' as const, gap: Spacing.xs },
   sentence: type.label,
   detail: type.description,
   problem: { ...type.note, color: c.danger },

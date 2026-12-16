@@ -26,6 +26,7 @@ import { selectionTick } from '@/services/haptics';
 import type { PondSettings, VisionExtraCamera } from '@/services/types';
 import type { UsePondSettings } from '@/view-models/use-pond-settings';
 import { useReloadOnPull } from '@/view-models/use-pull-to-refresh';
+import { useMirroredCameras } from '@/view-models/use-mirrored-cameras';
 import { useVisionCameras } from '@/view-models/use-vision-cameras';
 import { SwitchRow } from './setting-controls';
 import { RowSeparator, SettingsRow } from './settings-list';
@@ -35,6 +36,23 @@ interface Editing {
   /** The entry being changed, or null for a new camera. */
   index: number | null;
   draft: VisionExtraCamera;
+  /** Whether this phone shows the camera mirrored; kept on the phone, applied on save. */
+  mirror: boolean;
+}
+
+/** The main camera's mirror switch, in the Camera section beside its name and address. */
+export function MainCameraMirrorRow({ settings }: { settings: PondSettings }) {
+  const { t } = useTranslation();
+  const mirror = useMirroredCameras();
+  const id = settings.vision_camera_id;
+  return (
+    <SwitchRow
+      label={t('settings.cameraMirror.label')}
+      description={t('settings.cameraMirror.hint')}
+      value={mirror.isMirrored(id)}
+      onChange={(on) => mirror.setMirrored(id, on)}
+    />
+  );
 }
 
 /**
@@ -78,6 +96,7 @@ export function ExtraCameraRows({ settings, vm }: { settings: PondSettings; vm: 
   const { t } = useTranslation();
   const confirm = useConfirm();
   const live = useVisionCameras();
+  const mirror = useMirroredCameras();
   useReloadOnPull(live.actions.refresh);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -94,9 +113,13 @@ export function ExtraCameraRows({ settings, vm }: { settings: PondSettings; vm: 
       void selectionTick();
       vm.actions.clearFieldError('vision_extra_cameras');
       setProblem(null);
-      setEditing({ index, draft: index === null ? emptyCamera() : { ...list[index] } });
+      setEditing(
+        index === null
+          ? { index, draft: emptyCamera(), mirror: false }
+          : { index, draft: { ...list[index] }, mirror: mirror.isMirrored(list[index].id) },
+      );
     },
-    [list, vm.actions],
+    [list, vm.actions, mirror],
   );
 
   const change = (patch: Partial<VisionExtraCamera>) => {
@@ -112,6 +135,8 @@ export function ExtraCameraRows({ settings, vm }: { settings: PondSettings; vm: 
       return;
     }
     if (await vm.actions.update('vision_extra_cameras', withCamera(list, editing.index, editing.draft))) {
+      const before = editing.index === null ? undefined : list[editing.index].id;
+      mirror.setMirrored(editing.draft.id.trim(), editing.mirror, before);
       setEditing(null);
       void live.actions.refresh();
     }
@@ -126,6 +151,7 @@ export function ExtraCameraRows({ settings, vm }: { settings: PondSettings; vm: 
     });
     if (!yes) return;
     if (await vm.actions.update('vision_extra_cameras', withoutCamera(list, index))) {
+      mirror.setMirrored(list[index].id, false);
       setEditing(null);
       void live.actions.refresh();
     }
@@ -215,6 +241,13 @@ export function ExtraCameraRows({ settings, vm }: { settings: PondSettings; vm: 
         description={t('settings.field.vision_listen_for_deliveries.hint')}
         value={draft.listen_for_deliveries}
         onChange={(listen_for_deliveries) => change({ listen_for_deliveries })}
+      />,
+      <SwitchRow
+        key="mirror"
+        label={t('settings.cameraMirror.label')}
+        description={t('settings.cameraMirror.hint')}
+        value={editing.mirror}
+        onChange={(on) => setEditing((current) => (current ? { ...current, mirror: on } : current))}
       />,
       <SettingsRow
         key="save"

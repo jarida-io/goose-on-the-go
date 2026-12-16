@@ -106,6 +106,7 @@ export type SpecialId =
   | 'visionStatus'
   | 'visionEventTypes'
   | 'extraCameras'
+  | 'mainCameraMirror'
   | 'debugScreen'
   | 'stayConnected'
   | 'replyNotices'
