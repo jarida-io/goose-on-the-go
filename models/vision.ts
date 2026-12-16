@@ -32,6 +32,8 @@ export const EVENT_TYPES = [
   'pet',
   'vehicle',
   'package',
+  'package_removed',
+  'delivery_speech',
   'face_detected',
   'face_recognized',
   'face_unknown',
@@ -41,6 +43,12 @@ export type EventType = (typeof EVENT_TYPES)[number];
 /** The face kinds only happen while face recognition is on. */
 export const FACE_EVENT_TYPES: readonly EventType[] = ['face_detected', 'face_recognized', 'face_unknown'];
 
+/**
+ * The kinds a delivery brings besides the parcel itself: the counted parcel taken away, and someone
+ * at the door saying they have a delivery. The Pond lets both through whenever `package` is stored.
+ */
+export const PACKAGE_COMPANIONS: readonly EventType[] = ['package_removed', 'delivery_speech'];
+
 export function isEventType(value: string): value is EventType {
   return (EVENT_TYPES as readonly string[]).includes(value);
 }
@@ -48,6 +56,17 @@ export function isEventType(value: string): value is EventType {
 /** What is actually recorded: the stored list, or every kind when it is empty. */
 export function watchedTypes(stored: readonly string[]): string[] {
   return stored.length === 0 ? [...EVENT_TYPES] : [...stored];
+}
+
+/** What the Pond actually lets through: the watched kinds, and what comes with packages when they are watched. */
+export function recordedTypes(stored: readonly string[]): string[] {
+  const watched = watchedTypes(stored);
+  return watched.includes('package') ? inOrder([...new Set([...watched, ...PACKAGE_COMPANIONS])]) : watched;
+}
+
+/** A kind the Pond records because packages are on, so switching it off alone would change nothing. */
+export function comesWithPackages(stored: readonly string[], type: string): boolean {
+  return PACKAGE_COMPANIONS.includes(type as EventType) && watchedTypes(stored).includes('package');
 }
 
 /** Known kinds in their usual order, then anything else the Pond holds, so nothing it stored is lost. */
@@ -76,6 +95,10 @@ export function eventTypeLabelKey(type: string): TranslationKey | null {
       return 'visionEvents.type.pet';
     case 'package':
       return 'visionEvents.type.package';
+    case 'package_removed':
+      return 'visionEvents.type.package_removed';
+    case 'delivery_speech':
+      return 'visionEvents.type.delivery_speech';
     case 'vehicle':
       return 'visionEvents.type.vehicle';
     case 'face_detected':
@@ -117,6 +140,59 @@ export function faceOf(event: Pick<CameraEvent, 'event_type' | 'metadata'>): Eve
   const detected = !!profileId || unknown || meta?.face_detected === true || event.event_type.startsWith('face_');
   const confidence = typeof meta?.face_confidence === 'number' && Number.isFinite(meta.face_confidence) ? meta.face_confidence : null;
   return { detected, unknown, profileId, confidence };
+}
+
+// ── Deliveries in an event ────────────────────────────────────
+
+export interface EventDelivery {
+  /** The Pond's own picture check agreed, did not, or the Pond did not say. */
+  confirmed: boolean | null;
+  /** The check's short reason, when it gave one. */
+  reason: string | null;
+  /** The delivery word heard at the door. */
+  phrase: string | null;
+  /** Everything that was said, for the event's own page only. */
+  transcript: string | null;
+}
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/** What the Pond noted about a parcel or a delivery heard at the door; null for any other kind. */
+export function deliveryOf(event: Pick<CameraEvent, 'event_type' | 'metadata'>): EventDelivery | null {
+  if (event.event_type !== 'package' && event.event_type !== 'delivery_speech') return null;
+  const meta = event.metadata;
+  const speech = event.event_type === 'delivery_speech';
+  return {
+    confirmed: typeof meta?.confirmed === 'boolean' ? meta.confirmed : null,
+    reason: text(meta?.judge_reason),
+    phrase: speech ? text(meta?.phrase) : null,
+    transcript: speech ? text(meta?.transcript) : null,
+  };
+}
+
+/**
+ * The one line a parcel or a delivery heard puts on its row: whether the Pond's check confirmed it,
+ * and the word heard. Never what was said, which a list row or a glance at a lock screen should not
+ * carry.
+ */
+function deliveryLine(event: Pick<CameraEvent, 'event_type' | 'metadata'>): string | null {
+  const delivery = deliveryOf(event);
+  if (!delivery) return null;
+  if (event.event_type === 'package') {
+    if (delivery.confirmed === null) return null;
+    return delivery.confirmed ? i18n.t('visionEvents.delivery.parcelConfirmed') : i18n.t('visionEvents.delivery.parcelUnconfirmed');
+  }
+  const { phrase, confirmed } = delivery;
+  if (phrase) {
+    if (confirmed === null) return i18n.t('visionEvents.delivery.heard', { phrase });
+    return confirmed
+      ? i18n.t('visionEvents.delivery.heardConfirmed', { phrase })
+      : i18n.t('visionEvents.delivery.heardUnconfirmed', { phrase });
+  }
+  if (confirmed === null) return null;
+  return confirmed ? i18n.t('visionEvents.delivery.speechConfirmed') : i18n.t('visionEvents.delivery.speechUnconfirmed');
 }
 
 /** The title of an event: who, when the pond knows, or else what. */
@@ -182,6 +258,20 @@ export function describeFacts(event: CameraEvent, nameOf: (profileId: string) =>
     facts.push({ label: i18n.t('visionEvents.sheet.detector'), value: pct(event.confidence) });
   }
 
+  const delivery = deliveryOf(event);
+  if (delivery) {
+    if (delivery.phrase) facts.push({ label: i18n.t('visionEvents.sheet.phrase'), value: delivery.phrase });
+    if (delivery.confirmed !== null) {
+      let checked = i18n.t('visionEvents.sheet.confirmed');
+      if (!delivery.confirmed) {
+        checked = event.event_type === 'package' ? i18n.t('visionEvents.sheet.couldNotCheck') : i18n.t('visionEvents.sheet.notConfirmed');
+      }
+      facts.push({ label: i18n.t('visionEvents.sheet.check'), value: checked });
+    }
+    if (delivery.reason) facts.push({ label: i18n.t('visionEvents.sheet.reason'), value: delivery.reason });
+    if (delivery.transcript) facts.push({ label: i18n.t('visionEvents.sheet.transcript'), value: delivery.transcript });
+  }
+
   const face = faceOf(event);
   if (face.detected) {
     let who = i18n.t('visionEvents.sheet.faceUnknown');
@@ -204,8 +294,13 @@ export function describeFacts(event: CameraEvent, nameOf: (profileId: string) =>
   return facts;
 }
 
-/** The one line a list row carries under its title: the most telling measure there is. */
+/**
+ * The one line a list row carries under its title: the most telling thing there is. For a parcel or
+ * a delivery heard that is whether the Pond's check confirmed it; otherwise the best measure.
+ */
 export function summaryLine(event: Pick<CameraEvent, 'event_type' | 'confidence' | 'metadata'>): string | null {
+  const delivery = deliveryLine(event);
+  if (delivery) return delivery;
   const face = faceOf(event);
   const lines = describeMeasures(event);
   if (face.confidence !== null && lines.length > 1) return lines[lines.length - 1];
@@ -249,7 +344,7 @@ export function matchesFilter(event: CameraEvent, filter: EventFilter): boolean 
     case 'vehicles':
       return event.event_type === 'vehicle';
     case 'packages':
-      return event.event_type === 'package';
+      return event.event_type === 'package' || PACKAGE_COMPANIONS.includes(event.event_type as EventType);
     case 'unacknowledged':
       return !event.acknowledged;
   }
@@ -437,6 +532,10 @@ export function describeSignal(signal: string | undefined | null, nameOf: (profi
       return i18n.t('visionAutomations.signal.vehicle');
     case 'package':
       return i18n.t('visionAutomations.signal.package');
+    case 'package_removed':
+      return i18n.t('visionAutomations.signal.package_removed');
+    case 'delivery_speech':
+      return i18n.t('visionAutomations.signal.delivery_speech');
     case 'face_detected':
       return i18n.t('visionAutomations.signal.face_detected');
     case 'face_recognized':
@@ -526,6 +625,10 @@ function typeOptionLabel(type: EventType): string {
       return i18n.t('visionAutomations.pick.vehicle');
     case 'package':
       return i18n.t('visionAutomations.pick.package');
+    case 'package_removed':
+      return i18n.t('visionAutomations.pick.package_removed');
+    case 'delivery_speech':
+      return i18n.t('visionAutomations.pick.delivery_speech');
     case 'face_detected':
       return i18n.t('visionAutomations.pick.face_detected');
     case 'face_recognized':
@@ -545,7 +648,7 @@ export function signalOptions(
   watched: readonly string[],
   faceRecognition: boolean,
 ): SignalOption[] {
-  const on = new Set(watchedTypes(watched));
+  const on = new Set(recordedTypes(watched));
   const idle = i18n.t('visionAutomations.pick.notWatched');
   const options: SignalOption[] = [{ value: '', label: i18n.t('visionAutomations.pick.any'), hint: null }];
   for (const type of EVENT_TYPES) {
@@ -610,7 +713,7 @@ export function peopleBlock(input: StarterInputs): PeopleBlock {
  * one that already exists is not offered again.
  */
 export function buildStarters(input: StarterInputs): Starter[] {
-  const on = new Set(watchedTypes(input.watched));
+  const on = new Set(recordedTypes(input.watched));
   const starters: Starter[] = [];
 
   if (input.facesAvailable && input.faceRecognition && on.has('face_unknown')) {

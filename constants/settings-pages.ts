@@ -508,6 +508,19 @@ const cameras: SettingsPage = {
       ],
     },
     {
+      titleKey: 'settings.section.deliveries',
+      footerKey: 'settings.footer.deliveries',
+      items: [
+        { kind: 'switch', key: 'vision_listen_for_deliveries', labelKey: 'settings.field.vision_listen_for_deliveries.label', hintKey: 'settings.field.vision_listen_for_deliveries.hint' },
+        { kind: 'text', key: 'vision_audio_url', address: true, labelKey: 'settings.field.vision_audio_url.label', hintKey: 'settings.field.vision_audio_url.hint', placeholderKey: 'settings.field.vision_audio_url.placeholder' },
+      ],
+    },
+    {
+      titleKey: 'settings.section.extraCameras',
+      footerKey: 'settings.footer.extraCameras',
+      items: [{ kind: 'special', id: 'extraCameras' }],
+    },
+    {
       titleKey: 'settings.section.smartHome',
       items: [
         { kind: 'text', key: 'matter_ws_url', address: true, labelKey: 'settings.field.matter_ws_url.label', hintKey: 'settings.field.matter_ws_url.hint', placeholderKey: 'settings.field.matter_ws_url.placeholder' },

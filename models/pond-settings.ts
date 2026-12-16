@@ -105,6 +105,7 @@ export type SpecialId =
   | 'posture'
   | 'visionStatus'
   | 'visionEventTypes'
+  | 'extraCameras'
   | 'debugScreen'
   | 'stayConnected'
   | 'replyNotices'
@@ -294,7 +295,21 @@ export const SAMPLE_SETTINGS: PondSettings = {
   vision_classifier_confidence: 0.5,
   vision_face_recognition_enabled: true,
   vision_face_on_motion: true,
-  vision_event_types: ['motion', 'person', 'pet', 'vehicle', 'package', 'face_detected', 'face_recognized', 'face_unknown'],
+  vision_event_types: [
+    'motion',
+    'person',
+    'pet',
+    'vehicle',
+    'package',
+    'package_removed',
+    'delivery_speech',
+    'face_detected',
+    'face_recognized',
+    'face_unknown',
+  ],
+  vision_listen_for_deliveries: false,
+  vision_audio_url: '',
+  vision_extra_cameras: [],
   picture_support_download_enabled: false,
   matter_ws_url: 'ws://127.0.0.1:5580/giap',
   matter_ble_enabled: false,

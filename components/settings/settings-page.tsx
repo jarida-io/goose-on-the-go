@@ -56,6 +56,7 @@ import {
 } from './special-rows';
 import { SettingsScroll } from './settings-scroll';
 import { VisionStatusCard, visionEventTypeRows } from './vision-rows';
+import { ExtraCameraRows } from './extra-camera-rows';
 import { DebugScreenGroup } from './debug-row';
 import { VoicePicker } from './voice-picker';
 import { RoomInterruptRow, RoomVoiceRows } from './room-voice-rows';
@@ -235,6 +236,8 @@ function specialRows(id: SpecialId, ctx: Context): ReactElement[] {
       return [<DebugScreenGroup key={id} onOpen={() => ctx.go('/(stack)/debug')} />];
     case 'visionEventTypes':
       return visionEventTypeRows({ ...props, t });
+    case 'extraCameras':
+      return [<ExtraCameraRows key={id} {...props} />];
     case 'theme':
       return radioRows({
         name: 'theme',

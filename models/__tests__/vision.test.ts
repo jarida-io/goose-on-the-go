@@ -19,6 +19,7 @@ import {
   fractionFromPercent,
   matchesFilter,
   measureOfSignal,
+  recordedTypes,
   peopleBlock,
   percentText,
   requestFromEvent,
@@ -52,6 +53,23 @@ const known = event({ metadata: { face_detected: true, face_unknown: false, iden
 const stranger = event({ metadata: { face_detected: true, face_unknown: true, face_confidence: 0.41 } });
 const motion = event({ event_type: 'motion', confidence: 0.12, metadata: { changed_fraction: 0.12, source: 'vision' } });
 
+const parcel = event({
+  event_type: 'package',
+  confidence: 0.71,
+  metadata: { parcel_id: 7, parcel_source: 'detector', confirmed: true, judge_reason: 'a brown box on the step' },
+});
+const speech = event({
+  event_type: 'delivery_speech',
+  confidence: null,
+  metadata: {
+    source: 'doorstep_audio',
+    phrase: 'delivery',
+    transcript: 'Hello, I have a delivery for Amina',
+    confirmed: true,
+    judge_reason: 'a courier with a parcel at the gate',
+  },
+});
+
 const names = (id: string) => ({ amina: 'Amina', baraka: 'Baraka' })[id as 'amina'] ?? null;
 
 describe('the kinds of event the pond watches for', () => {
@@ -71,6 +89,18 @@ describe('the kinds of event the pond watches for', () => {
   // An empty list would mean every kind, so switching off the last one would switch all of them on.
   it('refuses to leave none', () => {
     expect(toggleWatchedType(['pet'], 'pet', false)).toBeNull();
+  });
+
+  it('knows the kinds a delivery brings, in the order the Pond lists them', () => {
+    expect(EVENT_TYPES.slice(4, 7)).toEqual(['package', 'package_removed', 'delivery_speech']);
+  });
+
+  // The Pond lets a parcel taken away and a delivery heard at the door through whenever packages are on.
+  it('counts what comes with packages as recorded whenever packages are', () => {
+    expect(recordedTypes(['motion', 'package'])).toEqual(['motion', 'package', 'package_removed', 'delivery_speech']);
+    expect(recordedTypes(['motion'])).toEqual(['motion']);
+    expect(recordedTypes(['delivery_speech'])).toEqual(['delivery_speech']);
+    expect(recordedTypes([])).toEqual([...EVENT_TYPES]);
   });
 });
 
@@ -136,6 +166,22 @@ describe('how the pond measured it', () => {
     expect(summaryLine(motion)).toBe('12% of the picture changed');
     expect(summaryLine(event({ confidence: null }))).toBeNull();
   });
+
+  it('puts whether a parcel was confirmed on its row, and the detector score when the Pond did not say', () => {
+    expect(summaryLine(parcel)).toBe("Confirmed by your Pond's check");
+    expect(summaryLine(event({ event_type: 'package', metadata: { confirmed: false } }))).toBe('Unconfirmed: your Pond could not check');
+    expect(summaryLine(event({ event_type: 'package' }))).toBe('94% sure');
+  });
+
+  // What was said at the door is for the event's own page, never a list row someone glances past.
+  it('puts the word heard on a delivery’s row, and never what was said', () => {
+    expect(summaryLine(speech)).toBe('Heard "delivery", confirmed');
+    expect(summaryLine(speech)).not.toContain('Amina');
+    expect(summaryLine(event({ event_type: 'delivery_speech', confidence: null, metadata: { phrase: 'parcel', confirmed: false } }))).toBe(
+      'Heard "parcel", not confirmed',
+    );
+    expect(summaryLine(event({ event_type: 'delivery_speech', confidence: null, metadata: { phrase: 'parcel' } }))).toBe('Heard "parcel"');
+  });
 });
 
 describe('the facts of an event', () => {
@@ -178,6 +224,34 @@ describe('the facts of an event', () => {
     const f = facts(event({ confidence: null, camera_id: '', created_at: '' }));
     expect(Object.keys(f)).toEqual(['Detected']);
   });
+
+  it('says whether the Pond’s own check saw the parcel, and why', () => {
+    const f = facts(parcel);
+    expect(f.Detected).toBe('A package');
+    expect(f["Your Pond's check"]).toBe('Confirmed');
+    expect(f.Why).toBe('a brown box on the step');
+    const unchecked = facts(event({ event_type: 'package', metadata: { confirmed: false, judge_reason: 'picture model not loaded' } }));
+    expect(unchecked["Your Pond's check"]).toBe('Could not check');
+    expect(unchecked.Why).toBe('picture model not loaded');
+  });
+
+  it('names a parcel taken away, with no check it never had', () => {
+    const f = facts(event({ event_type: 'package_removed', confidence: null, metadata: { parcel_id: 3, parcel_source: 'scene' } }));
+    expect(f.Detected).toBe('A package was taken');
+    expect(f["Your Pond's check"]).toBeUndefined();
+  });
+
+  it('gives the word heard, the check, and what was said for a delivery at the door', () => {
+    const f = facts(speech);
+    expect(f.Detected).toBe('Someone said they have a delivery');
+    expect(f['Delivery word heard']).toBe('delivery');
+    expect(f["Your Pond's check"]).toBe('Confirmed');
+    expect(f.Why).toBe('a courier with a parcel at the gate');
+    expect(f['What was said']).toBe('Hello, I have a delivery for Amina');
+    expect(facts(event({ event_type: 'delivery_speech', metadata: { phrase: 'parcel', confirmed: false } }))["Your Pond's check"]).toBe(
+      'Not confirmed',
+    );
+  });
 });
 
 describe('the filters', () => {
@@ -189,11 +263,13 @@ describe('the filters', () => {
     { ...motion, id: 5 },
     { ...known, id: 6 },
     { ...stranger, id: 7 },
+    event({ id: 8, event_type: 'package_removed', acknowledged: true }),
+    event({ id: 9, event_type: 'delivery_speech', acknowledged: true }),
   ];
   const ids = (filter: (typeof EVENT_FILTERS)[number]) => batch.filter((e) => matchesFilter(e, filter)).map((e) => e.id);
 
   it('keeps every event under All', () => {
-    expect(ids('all')).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(ids('all')).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
   it('counts a person, and anyone whose face was found, as people', () => {
@@ -209,7 +285,7 @@ describe('the filters', () => {
     expect(ids('motion')).toEqual([5]);
     expect(ids('pets')).toEqual([2]);
     expect(ids('vehicles')).toEqual([3]);
-    expect(ids('packages')).toEqual([4]);
+    expect(ids('packages')).toEqual([4, 8, 9]);
   });
 
   it('keeps what nobody has acknowledged', () => {
@@ -335,6 +411,8 @@ describe('signals', () => {
     expect(describeSignal('face:gone', names)).toBe('a specific person is seen');
     expect(describeSignal(undefined, names)).toBe('the camera sees anything');
     expect(describeSignal('raccoon', names)).toBe('raccoon');
+    expect(describeSignal('package_removed', names)).toBe('a package is taken away');
+    expect(describeSignal('delivery_speech', names)).toBe('someone at the door says they have a delivery');
   });
 
   it('writes a camera rule’s trigger as one line', () => {
@@ -368,6 +446,12 @@ describe('signals', () => {
     expect(byValue.face_detected.hint).toContain('Not being watched');
     expect(byValue['face:amina']).toMatchObject({ label: 'Amina', hint: 'When their face is recognised' });
     expect(byValue['face:baraka'].hint).toBe("Your Pond doesn't know their face yet");
+  });
+
+  it('counts what comes with packages as watched whenever packages are', () => {
+    const byValue = Object.fromEntries(signalOptions([], ['package'], true).map((o) => [o.value, o]));
+    expect(byValue.package_removed).toMatchObject({ label: 'A package taken away', hint: null });
+    expect(byValue.delivery_speech).toMatchObject({ label: 'A delivery announced at the door', hint: null });
   });
 
   it('offers every kind as watched when the pond watches for all', () => {

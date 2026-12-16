@@ -285,6 +285,7 @@ import type {
   FaceRegistration,
   FaceThreshold,
   VisionConfig,
+  VisionConfigUpdate,
   VisionStatus,
   PromptTemplate,
 } from './types';
@@ -2272,7 +2273,7 @@ export class PondApiClient {
     return this.get<VisionConfig>('/api/v1/vision/config');
   }
 
-  updateVisionConfig(patch: Partial<Omit<VisionConfig, 'supported_signals' | 'active_cameras' | 'event_listener_count'>>): Promise<VisionConfig> {
+  updateVisionConfig(patch: VisionConfigUpdate): Promise<VisionConfig> {
     return this.put<VisionConfig>('/api/v1/vision/config', patch);
   }
 

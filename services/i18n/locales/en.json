@@ -863,7 +863,9 @@
       "inTheRoom": "In this room",
       "whisperDetector": "Whisper detector",
       "phoneAssistant": "On this phone",
-      "phones": "Phones"
+      "phones": "Phones",
+      "deliveries": "Deliveries",
+      "extraCameras": "More cameras"
     },
     "footer": {
       "standingInstructions": "Added to everything Goose already knows, in every conversation.",
@@ -887,7 +889,9 @@
       "faces": "Face data stays on your Pond. It is never sent to the cloud.",
       "stayConnected": "Keeps a connection to your Pond open after you leave the app, so notices arrive straight away. Android shows an ongoing notification while it is on, and it uses some battery. With it off, your Pond still wakes the phone with a push, which can arrive later when the phone is idle.",
       "voiceAgent": "Everything said out loud, at your Pond or on this phone, is answered by the Voice agent.",
-      "whisperDetector": "These tune Whisper listening for the wake phrase. The “hey goose” detector doesn’t use them. They take effect the next time your Pond starts listening."
+      "whisperDetector": "These tune Whisper listening for the wake phrase. The “hey goose” detector doesn’t use them. They take effect the next time your Pond starts listening.",
+      "deliveries": "Listening picks up anyone near the camera, passers-by included, not only couriers. What is heard stays on your Pond. In Kenya the Data Protection Act expects people to be told they are being recorded, so you may need a notice at your door. This is not legal advice.",
+      "extraCameras": "Each camera records its events under its own name. A USB camera has no sound of its own, so to listen for deliveries on one, give the microphone as its audio address."
     },
     "link": {
       "whatItRemembers": "What Goose remembers",
@@ -1325,6 +1329,15 @@
       "lone_voice_sets_reminders": {
         "label": "A voice the Pond does not know may set reminders",
         "hint": "In a household of one, a voice the Pond cannot identify may set reminders and to-dos as that member."
+      },
+      "vision_listen_for_deliveries": {
+        "label": "Listen for deliveries",
+        "hint": "Listen to the camera's sound for someone at the door saying they have a delivery, after a person is seen. It hears passers-by too, so you may need to put up a notice at your door."
+      },
+      "vision_audio_url": {
+        "label": "Camera sound address",
+        "hint": "Where the main camera's sound comes from. Leave it empty to use the camera address, or name a microphone plugged into your Pond as alsa:<device> or pulse:<source>.",
+        "placeholder": "rtsp://… or alsa:hw:CARD=C920,DEV=0"
       }
     },
     "option": {
@@ -1774,7 +1787,16 @@
       "face_unknown": {
         "label": "Faces it doesn't know",
         "hint": "A face matches nobody."
-      }
+      },
+      "package_removed": {
+        "label": "Packages taken away",
+        "hint": "A counted package is no longer there."
+      },
+      "delivery_speech": {
+        "label": "Deliveries announced",
+        "hint": "Someone at the door says they have a delivery. Needs Listen for deliveries, below."
+      },
+      "withPackages": "Comes with Packages. Turn Packages off to choose this on its own."
     },
     "stayConnected": {
       "label": "Stay connected in the background",
@@ -1813,6 +1835,52 @@
       "voices_one": "Only the voice taught on this phone can wake it.",
       "voices_other": "Only the {{count}} voices taught on this phone can wake it.",
       "anyVoice": "Any voice can wake it until someone teaches Goose their voice on this phone."
+    },
+    "extraCameras": {
+      "add": "Add a camera",
+      "save": "Save camera",
+      "saving": "Saving…",
+      "remove": "Remove camera",
+      "removeTitle": "Remove {{id}}?",
+      "removeBody": "Your Pond stops watching it. Events it already recorded stay.",
+      "live": "Live",
+      "notLive": "No picture",
+      "mainEar": "{{id}}, the main camera",
+      "unreadable": "Could not read which cameras are live",
+      "ear": {
+        "listening": "Listening",
+        "waiting": "Waiting to see someone",
+        "level": "{{level}} dBFS",
+        "silent": "No sound arriving",
+        "lastSpeech": "heard speech {{ago}} ago"
+      },
+      "field": {
+        "id": {
+          "label": "Name",
+          "hint": "Its events carry this name. Use one word, such as gate.",
+          "placeholder": "gate"
+        },
+        "url": {
+          "label": "Camera address",
+          "hint": "A network address, or a USB camera's device path.",
+          "placeholder": "rtsp://… or /dev/video2"
+        },
+        "audio": {
+          "label": "Sound address",
+          "hint": "Leave it empty to use the camera address. A USB camera has no sound, so name its microphone.",
+          "placeholder": "alsa:hw:CARD=C920,DEV=0"
+        },
+        "listen": {
+          "label": "Listen for deliveries"
+        }
+      },
+      "problem": {
+        "noId": "Give the camera a name.",
+        "noAddress": "Give the camera an address.",
+        "mainId": "That is the main camera's name. Choose another.",
+        "repeated": "Another camera already has that name.",
+        "deviceNeedsAudio": "A USB camera has no sound. Add its microphone as the sound address, or turn listening off."
+      }
     }
   },
   "screens": {
@@ -3921,7 +3989,9 @@
       "face_detected": "A face",
       "face_recognized": "A face it knows",
       "face_unknown": "A face it doesn't know",
-      "unknown": "Something"
+      "unknown": "Something",
+      "package_removed": "A package was taken",
+      "delivery_speech": "Someone said they have a delivery"
     },
     "title": {
       "known": "{{name}} was seen",
@@ -3947,10 +4017,26 @@
       "makeAutomation": "Make an automation from this",
       "percent": "{{percent}}%",
       "automationAdded": "Automation added. It is listed under Vision automations.",
-      "back": "Back to the event"
+      "back": "Back to the event",
+      "phrase": "Delivery word heard",
+      "check": "Your Pond's check",
+      "confirmed": "Confirmed",
+      "couldNotCheck": "Could not check",
+      "notConfirmed": "Not confirmed",
+      "reason": "Why",
+      "transcript": "What was said"
     },
     "errors": {
       "acknowledgeFailed": "Could not acknowledge that event."
+    },
+    "delivery": {
+      "parcelConfirmed": "Confirmed by your Pond's check",
+      "parcelUnconfirmed": "Unconfirmed: your Pond could not check",
+      "heard": "Heard \"{{phrase}}\"",
+      "heardConfirmed": "Heard \"{{phrase}}\", confirmed",
+      "heardUnconfirmed": "Heard \"{{phrase}}\", not confirmed",
+      "speechConfirmed": "Confirmed by your Pond's check",
+      "speechUnconfirmed": "Not confirmed by your Pond's check"
     }
   },
   "visionAutomations": {
@@ -4012,7 +4098,9 @@
       "face_recognized": "someone your Pond knows is seen",
       "face_unknown": "someone your Pond doesn't know is seen",
       "someone": "{{name}} is seen",
-      "someoneUnnamed": "a specific person is seen"
+      "someoneUnnamed": "a specific person is seen",
+      "package_removed": "a package is taken away",
+      "delivery_speech": "someone at the door says they have a delivery"
     },
     "pick": {
       "any": "Anything the camera sees",
@@ -4026,7 +4114,9 @@
       "face_unknown": "A face it doesn't know",
       "notWatched": "Not being watched for right now. Turn it on in Cameras and vision.",
       "personHint": "When their face is recognised",
-      "personHintNone": "Your Pond doesn't know their face yet"
+      "personHintNone": "Your Pond doesn't know their face yet",
+      "package_removed": "A package taken away",
+      "delivery_speech": "A delivery announced at the door"
     },
     "form": {
       "signal": "When the camera sees",

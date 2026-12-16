@@ -60,7 +60,7 @@ afterEach(async () => {
 it('offers each signal, then each person by name', async () => {
   const m = await mount();
   expect(m.vm.options.map((o) => o.value)).toEqual([
-    '', 'motion', 'person', 'pet', 'vehicle', 'package', 'face_detected', 'face_recognized', 'face_unknown', 'face:amina',
+    '', 'motion', 'person', 'pet', 'vehicle', 'package', 'package_removed', 'delivery_speech', 'face_detected', 'face_recognized', 'face_unknown', 'face:amina',
   ]);
   expect(m.vm.options.at(-1)?.label).toBe('Amina');
   expect(m.vm.nameOf('amina')).toBe('Amina');

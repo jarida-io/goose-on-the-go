@@ -1,0 +1,272 @@
+/**
+ * The cameras beside the main one, as rows of their group: each with whether its picture is
+ * arriving and, when its doorstep ear is running, how loud the last second was. The main camera's
+ * ear leads when one is running. A camera opens into a small form in place; saving it saves the
+ * whole list, because the Pond replaces the list on every save.
+ */
+
+import React, { Fragment, useCallback, useState, type ReactElement } from 'react';
+import { TextInput } from 'react-native';
+import { useTranslation } from 'react-i18next';
+
+import { Spacing } from '@/constants/spacing';
+import {
+  cameraProblem,
+  describeEar,
+  earFor,
+  emptyCamera,
+  liveLabel,
+  problemText,
+  statusFor,
+  withCamera,
+  withoutCamera,
+} from '@/models/extra-cameras';
+import { useConfirm } from '@/providers/confirm-provider';
+import { selectionTick } from '@/services/haptics';
+import type { PondSettings, VisionExtraCamera } from '@/services/types';
+import type { UsePondSettings } from '@/view-models/use-pond-settings';
+import { useReloadOnPull } from '@/view-models/use-pull-to-refresh';
+import { useVisionCameras } from '@/view-models/use-vision-cameras';
+import { SwitchRow } from './setting-controls';
+import { RowSeparator, SettingsRow } from './settings-list';
+import { useSettingsColors, useSettingsStyles, type SettingsColors, type SettingsMetrics, type SettingsType } from './settings-theme';
+
+interface Editing {
+  /** The entry being changed, or null for a new camera. */
+  index: number | null;
+  draft: VisionExtraCamera;
+}
+
+/**
+ * One field of the form. It writes straight into the draft as it is typed, rather than on blur, so
+ * a Save tapped while the keyboard is still up saves what is on screen.
+ */
+function DraftField({
+  label,
+  description,
+  value,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  description?: string;
+  value: string;
+  placeholder?: string;
+  onChange: (next: string) => void;
+}) {
+  const styles = useSettingsStyles(makeStyles);
+  const colors = useSettingsColors();
+  return (
+    <SettingsRow label={label} description={description}>
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        placeholderTextColor={colors.textTertiary}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="url"
+        returnKeyType="done"
+        accessibilityLabel={label}
+        style={styles.field}
+      />
+    </SettingsRow>
+  );
+}
+
+export function ExtraCameraRows({ settings, vm }: { settings: PondSettings; vm: UsePondSettings }) {
+  const { t } = useTranslation();
+  const confirm = useConfirm();
+  const live = useVisionCameras();
+  useReloadOnPull(live.actions.refresh);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const list = settings.vision_extra_cameras;
+  const mainId = settings.vision_camera_id;
+  const saving = !!vm.saving.vision_extra_cameras;
+  const saveError = vm.fieldErrors.vision_extra_cameras ?? null;
+  // Ears only arrive with a read, and every read sets `readAt`, so the fallback is never used for an age.
+  const now = live.readAt ?? 0;
+
+  const open = useCallback(
+    (index: number | null) => {
+      void selectionTick();
+      vm.actions.clearFieldError('vision_extra_cameras');
+      setProblem(null);
+      setEditing({ index, draft: index === null ? emptyCamera() : { ...list[index] } });
+    },
+    [list, vm.actions],
+  );
+
+  const change = (patch: Partial<VisionExtraCamera>) => {
+    setProblem(null);
+    setEditing((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current));
+  };
+
+  const save = async () => {
+    if (!editing) return;
+    const why = cameraProblem(editing.draft, list, editing.index, mainId);
+    if (why) {
+      setProblem(problemText(why));
+      return;
+    }
+    if (await vm.actions.update('vision_extra_cameras', withCamera(list, editing.index, editing.draft))) {
+      setEditing(null);
+      void live.actions.refresh();
+    }
+  };
+
+  const remove = async (index: number) => {
+    const yes = await confirm({
+      title: t('settings.extraCameras.removeTitle', { id: list[index].id }),
+      message: t('settings.extraCameras.removeBody'),
+      confirmLabel: t('settings.extraCameras.remove'),
+      destructive: true,
+    });
+    if (!yes) return;
+    if (await vm.actions.update('vision_extra_cameras', withoutCamera(list, index))) {
+      setEditing(null);
+      void live.actions.refresh();
+    }
+  };
+
+  const rows: ReactElement[] = [];
+
+  const mainEar = earFor(live.ears, mainId);
+  if (mainEar) {
+    rows.push(
+      <SettingsRow
+        key="main-ear"
+        label={t('settings.extraCameras.mainEar', { id: mainId })}
+        description={describeEar(mainEar, now)}
+      />,
+    );
+  }
+
+  list.forEach((camera, index) => {
+    if (editing && editing.index === index) {
+      rows.push(...formRows(index));
+      return;
+    }
+    const status = statusFor(live.cameras, camera.id);
+    const ear = earFor(live.ears, camera.id);
+    // The address shown is the Pond's, with any password taken out; the stored one may carry it.
+    const lines = [status?.url, ear ? describeEar(ear, now) : null].filter((line): line is string => !!line);
+    rows.push(
+      <SettingsRow
+        key={`camera:${camera.id}:${index}`}
+        label={camera.id}
+        description={lines.length > 0 ? lines.join('\n') : null}
+        value={liveLabel(status)}
+        accessory="next"
+        // One camera opens at a time, so a draft is never dropped by tapping another.
+        disabled={saving || editing !== null}
+        onPress={() => open(index)}
+      />,
+    );
+  });
+
+  if (editing && editing.index === null) rows.push(...formRows(null));
+  else {
+    rows.push(
+      <SettingsRow
+        key="add"
+        label={t('settings.extraCameras.add')}
+        action
+        disabled={saving || editing !== null}
+        error={editing === null ? saveError : null}
+        onPress={() => open(null)}
+      />,
+    );
+  }
+
+  function formRows(index: number | null): ReactElement[] {
+    if (!editing) return [];
+    const { draft } = editing;
+    const form = [
+      <DraftField
+        key="id"
+        label={t('settings.extraCameras.field.id.label')}
+        description={t('settings.extraCameras.field.id.hint')}
+        placeholder={t('settings.extraCameras.field.id.placeholder')}
+        value={draft.id}
+        onChange={(id) => change({ id })}
+      />,
+      <DraftField
+        key="url"
+        label={t('settings.extraCameras.field.url.label')}
+        description={t('settings.extraCameras.field.url.hint')}
+        placeholder={t('settings.extraCameras.field.url.placeholder')}
+        value={draft.url}
+        onChange={(url) => change({ url })}
+      />,
+      <DraftField
+        key="audio"
+        label={t('settings.extraCameras.field.audio.label')}
+        description={t('settings.extraCameras.field.audio.hint')}
+        placeholder={t('settings.extraCameras.field.audio.placeholder')}
+        value={draft.audio_url}
+        onChange={(audio_url) => change({ audio_url })}
+      />,
+      <SwitchRow
+        key="listen"
+        label={t('settings.extraCameras.field.listen.label')}
+        description={t('settings.field.vision_listen_for_deliveries.hint')}
+        value={draft.listen_for_deliveries}
+        onChange={(listen_for_deliveries) => change({ listen_for_deliveries })}
+      />,
+      <SettingsRow
+        key="save"
+        label={saving ? t('settings.extraCameras.saving') : t('settings.extraCameras.save')}
+        action
+        disabled={saving}
+        error={problem ?? saveError}
+        accessibilityState={{ busy: saving }}
+        onPress={() => void save()}
+      />,
+      <SettingsRow key="cancel" label={t('common.cancel')} disabled={saving} onPress={() => setEditing(null)} />,
+    ];
+    if (index !== null) {
+      form.push(
+        <SettingsRow
+          key="remove"
+          label={t('settings.extraCameras.remove')}
+          destructive
+          disabled={saving}
+          onPress={() => void remove(index)}
+        />,
+      );
+    }
+    return form;
+  }
+
+  if (live.error) {
+    rows.push(<SettingsRow key="error" label={t('settings.extraCameras.unreadable')} error={live.error} />);
+  }
+
+  return (
+    <>
+      {rows.map((row, i) => (
+        <Fragment key={row.key ?? i}>
+          {i > 0 ? <RowSeparator /> : null}
+          {row}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+const makeStyles = (c: SettingsColors, type: SettingsType, m: SettingsMetrics) => ({
+  field: {
+    ...type.body,
+    marginTop: Spacing.xs,
+    borderRadius: m.radius.md,
+    borderWidth: m.hairline,
+    borderColor: c.edge,
+    backgroundColor: c.group,
+    paddingHorizontal: m.gap,
+    paddingVertical: Spacing.sm,
+    minHeight: m.tapMin,
+  },
+});

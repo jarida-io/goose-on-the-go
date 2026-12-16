@@ -18,7 +18,7 @@ import { useReloadOnPull } from '@/view-models/use-pull-to-refresh';
 import { CameraFrameView } from '@/components/patterns/camera-frame-view';
 import { GIcon } from '@/components/ui/g-icon';
 import { Spacing } from '@/constants/spacing';
-import { EVENT_TYPES, FACE_EVENT_TYPES, toggleWatchedType, watchedTypes, type EventType } from '@/models/vision';
+import { comesWithPackages, EVENT_TYPES, FACE_EVENT_TYPES, toggleWatchedType, watchedTypes, type EventType } from '@/models/vision';
 import type { TranslationKey } from '@/services/i18n';
 import { selectionTick } from '@/services/haptics';
 import type { PondSettings } from '@/services/types';
@@ -111,6 +111,10 @@ function typeWords(type: EventType): { label: TranslationKey; hint: TranslationK
       return { label: 'settings.visionTypes.vehicle.label', hint: 'settings.visionTypes.vehicle.hint' };
     case 'package':
       return { label: 'settings.visionTypes.package.label', hint: 'settings.visionTypes.package.hint' };
+    case 'package_removed':
+      return { label: 'settings.visionTypes.package_removed.label', hint: 'settings.visionTypes.package_removed.hint' };
+    case 'delivery_speech':
+      return { label: 'settings.visionTypes.delivery_speech.label', hint: 'settings.visionTypes.delivery_speech.hint' };
     case 'face_detected':
       return { label: 'settings.visionTypes.face_detected.label', hint: 'settings.visionTypes.face_detected.hint' };
     case 'face_recognized':
@@ -123,23 +127,30 @@ function typeWords(type: EventType): { label: TranslationKey; hint: TranslationK
 /**
  * One switch per kind of event, as rows of the group they sit in. An empty stored list means every
  * kind to the pond, so the rows read it that way, and the last kind left on cannot be switched off:
- * saving an empty list would switch them all back on.
+ * saving an empty list would switch them all back on. What packages bring along reads as on, and
+ * fixed, while packages are on.
  */
 export function visionEventTypeRows({ settings, vm, t }: { settings: PondSettings; vm: UsePondSettings; t: TFunction }): ReactElement[] {
   const watched = watchedTypes(settings.vision_event_types);
   return EVENT_TYPES.map((type, i) => {
-    const on = watched.includes(type);
-    const last = on && watched.length === 1;
+    // Packages bring these along, so on its own the switch would change nothing.
+    const withPackages = comesWithPackages(settings.vision_event_types, type);
+    const on = withPackages || watched.includes(type);
+    const last = on && !withPackages && watched.length === 1;
     const needsFaces = FACE_EVENT_TYPES.includes(type) && !settings.vision_face_recognition_enabled;
     const words = typeWords(type);
+    let note: string | null = null;
+    if (withPackages) note = t('settings.visionTypes.withPackages');
+    else if (last) note = t('settings.visionTypes.keepOne');
+    else if (needsFaces) note = t('settings.visionTypes.needsRecognition');
     return (
       <SwitchRow
         key={type}
         label={t(words.label)}
         description={t(words.hint)}
         value={on}
-        disabled={last}
-        note={last ? t('settings.visionTypes.keepOne') : needsFaces ? t('settings.visionTypes.needsRecognition') : null}
+        disabled={last || withPackages}
+        note={note}
         error={i === 0 ? vm.fieldErrors.vision_event_types : null}
         onChange={(next) => {
           const list = toggleWatchedType(settings.vision_event_types, type, next);
