@@ -21,14 +21,6 @@ function indexOf(haystack: Uint8Array, needle: readonly number[], from = 0): num
   return -1;
 }
 
-function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
-  if (a.length === 0) return b;
-  const out = new Uint8Array(a.length + b.length);
-  out.set(a);
-  out.set(b, a.length);
-  return out;
-}
-
 /** The runtime gives no streamed body to read, so a stream cannot be shown here at all. */
 export class StreamUnsupportedError extends Error {}
 
@@ -41,30 +33,59 @@ export interface MjpegParser {
  * Throws on a header it cannot read, so the caller drops the stream instead of showing garbage.
  */
 export function createMjpegParser(onFrame: (jpeg: Uint8Array) => void): MjpegParser {
-  let buffer: Uint8Array = new Uint8Array(0);
+  // A part header is looked for in `head`; a frame's bytes are kept as the chunks they came in and
+  // joined once, so a large frame (a C920's are ~95 KB) is not copied again for every chunk.
+  let head: Uint8Array = new Uint8Array(0);
   let need: number | null = null;
+  let pieces: Uint8Array[] = [];
+  let have = 0;
+
+  const takeFrame = (): Uint8Array => {
+    const frame = new Uint8Array(need ?? 0);
+    let at = 0;
+    for (const piece of pieces) {
+      const part = piece.subarray(0, frame.length - at);
+      frame.set(part, at);
+      at += part.length;
+    }
+    return frame;
+  };
 
   return {
     push(chunk: Uint8Array) {
-      buffer = concat(buffer, chunk);
-      for (;;) {
+      let rest = chunk;
+      while (rest.length > 0) {
         if (need === null) {
-          const end = indexOf(buffer, HEADER_END);
+          const joined = new Uint8Array(head.length + rest.length);
+          joined.set(head);
+          joined.set(rest, head.length);
+          const end = indexOf(joined, HEADER_END);
           if (end < 0) {
-            if (buffer.length > MAX_HEADER_BYTES) throw new Error('MJPEG part header too long');
+            if (joined.length > MAX_HEADER_BYTES) throw new Error('MJPEG part header too long');
+            head = joined;
             return;
           }
-          const header = String.fromCharCode(...buffer.subarray(0, end));
+          const header = String.fromCharCode(...joined.subarray(0, end));
           const length = /content-length:\s*(\d+)/i.exec(header);
           if (!length) throw new Error('MJPEG part has no Content-Length');
           need = Number(length[1]);
           if (need > MAX_FRAME_BYTES) throw new Error('MJPEG frame too large');
-          buffer = buffer.subarray(end + HEADER_END.length);
+          head = new Uint8Array(0);
+          pieces = [];
+          have = 0;
+          rest = joined.subarray(end + HEADER_END.length);
+          continue;
         }
-        if (buffer.length < need) return;
-        onFrame(buffer.slice(0, need));
-        buffer = buffer.subarray(need);
-        need = null;
+        const take = Math.min(need - have, rest.length);
+        pieces.push(rest.subarray(0, take));
+        have += take;
+        rest = rest.subarray(take);
+        if (have === need) {
+          onFrame(takeFrame());
+          need = null;
+          pieces = [];
+          have = 0;
+        }
       }
     },
   };
