@@ -24,6 +24,7 @@ import type { TranslationKey } from '@/services/i18n';
 import { selectionTick } from '@/services/haptics';
 import type { PondSettings } from '@/services/types';
 import { usePondSettings, type UsePondSettings } from '@/view-models/use-pond-settings';
+import { useMirroredCameras } from '@/view-models/use-mirrored-cameras';
 import { useCameraFrame, useVisionStatus } from '@/view-models/use-vision-status';
 import { SwitchRow } from './setting-controls';
 import { useSettingsColors, useSettingsMetrics, useSettingsStyles, type SettingsColors, type SettingsMetrics, type SettingsType } from './settings-theme';
@@ -56,6 +57,7 @@ export function VisionStatusCard() {
   // Another camera's frame while one is chosen and still listed; otherwise the main camera's.
   const other = chosen !== null && chosen !== mainCamera && cameras.includes(chosen) ? chosen : null;
   const otherFrame = useCameraFrame(other, other !== null);
+  const mirror = useMirroredCameras();
 
   // A Pond that cannot say what its camera is doing has nothing to show here.
   if (unsupported) return null;
@@ -80,30 +82,42 @@ export function VisionStatusCard() {
           sentence={sentence}
           camera={camera}
           loading={loading}
+          mirrored={camera ? mirror.isMirrored(camera) : false}
         />
 
-        {cameras.length > 1 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.cameraChips}
-            accessibilityRole="radiogroup"
-            accessibilityLabel={t('vision.cameraPicker')}
-          >
-            {cameras.map((id) => (
-              <InkChip
-                key={id}
-                selected={camera === id}
-                onPress={() => {
-                  void selectionTick();
-                  setChosen(id);
-                }}
-              >
-                {id}
-              </InkChip>
-            ))}
-          </ScrollView>
-        ) : null}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.cameraChips}
+        >
+          {cameras.length > 1 ? (
+            <View accessibilityRole="radiogroup" accessibilityLabel={t('vision.cameraPicker')} style={styles.chipGroup}>
+              {cameras.map((id) => (
+                <InkChip
+                  key={id}
+                  selected={camera === id}
+                  onPress={() => {
+                    void selectionTick();
+                    setChosen(id);
+                  }}
+                >
+                  {id}
+                </InkChip>
+              ))}
+            </View>
+          ) : null}
+          {camera ? (
+            <InkChip
+              selected={mirror.isMirrored(camera)}
+              onPress={() => {
+                void selectionTick();
+                mirror.toggle(camera);
+              }}
+            >
+              {t('vision.mirror')}
+            </InkChip>
+          ) : null}
+        </ScrollView>
 
         <View style={styles.words}>
           {sentence ? (
@@ -209,6 +223,7 @@ const makeStyles = (c: SettingsColors, type: SettingsType, m: SettingsMetrics) =
   card: { overflow: 'hidden' as const },
   words: { paddingHorizontal: m.rowH, paddingVertical: m.rowV, gap: Spacing.xs },
   cameraChips: { flexDirection: 'row' as const, gap: Spacing.xs, paddingHorizontal: m.rowH, paddingTop: m.rowV },
+  chipGroup: { flexDirection: 'row' as const, gap: Spacing.xs },
   sentence: type.label,
   detail: type.description,
   problem: { ...type.note, color: c.danger },

@@ -3864,6 +3864,7 @@
       }
     },
     "cameraPicker": "Camera to show",
+    "mirror": "Mirror",
     "frame": {
       "alt": "The latest picture from {{camera}}",
       "waiting": "Waiting for a picture",
