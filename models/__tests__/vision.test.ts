@@ -237,13 +237,13 @@ describe('the facts of an event', () => {
 
   it('names a parcel taken away, with no check it never had', () => {
     const f = facts(event({ event_type: 'package_removed', confidence: null, metadata: { parcel_id: 3, parcel_source: 'scene' } }));
-    expect(f.Detected).toBe('A package was taken');
+    expect(f.Detected).toBe('A package taken away');
     expect(f["Your Pond's check"]).toBeUndefined();
   });
 
   it('gives the word heard, the check, and what was said for a delivery at the door', () => {
     const f = facts(speech);
-    expect(f.Detected).toBe('Someone said they have a delivery');
+    expect(f.Detected).toBe('A delivery announced');
     expect(f['Delivery word heard']).toBe('delivery');
     expect(f["Your Pond's check"]).toBe('Confirmed');
     expect(f.Why).toBe('a courier with a parcel at the gate');
@@ -412,7 +412,7 @@ describe('signals', () => {
     expect(describeSignal(undefined, names)).toBe('the camera sees anything');
     expect(describeSignal('raccoon', names)).toBe('raccoon');
     expect(describeSignal('package_removed', names)).toBe('a package is taken away');
-    expect(describeSignal('delivery_speech', names)).toBe('someone at the door says they have a delivery');
+    expect(describeSignal('delivery_speech', names)).toBe('a delivery is announced');
   });
 
   it('writes a camera rule’s trigger as one line', () => {
@@ -451,7 +451,7 @@ describe('signals', () => {
   it('counts what comes with packages as watched whenever packages are', () => {
     const byValue = Object.fromEntries(signalOptions([], ['package'], true).map((o) => [o.value, o]));
     expect(byValue.package_removed).toMatchObject({ label: 'A package taken away', hint: null });
-    expect(byValue.delivery_speech).toMatchObject({ label: 'A delivery announced at the door', hint: null });
+    expect(byValue.delivery_speech).toMatchObject({ label: 'A delivery announced', hint: null });
   });
 
   it('offers every kind as watched when the pond watches for all', () => {

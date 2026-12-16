@@ -3990,8 +3990,8 @@
       "face_recognized": "A face it knows",
       "face_unknown": "A face it doesn't know",
       "unknown": "Something",
-      "package_removed": "A package was taken",
-      "delivery_speech": "Someone said they have a delivery"
+      "package_removed": "A package taken away",
+      "delivery_speech": "A delivery announced"
     },
     "title": {
       "known": "{{name}} was seen",
@@ -4100,7 +4100,7 @@
       "someone": "{{name}} is seen",
       "someoneUnnamed": "a specific person is seen",
       "package_removed": "a package is taken away",
-      "delivery_speech": "someone at the door says they have a delivery"
+      "delivery_speech": "a delivery is announced"
     },
     "pick": {
       "any": "Anything the camera sees",
@@ -4116,7 +4116,7 @@
       "personHint": "When their face is recognised",
       "personHintNone": "Your Pond doesn't know their face yet",
       "package_removed": "A package taken away",
-      "delivery_speech": "A delivery announced at the door"
+      "delivery_speech": "A delivery announced"
     },
     "form": {
       "signal": "When the camera sees",
