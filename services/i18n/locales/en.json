@@ -3949,6 +3949,9 @@
   },
   "visionEvents": {
     "showing": "From the camera named {{camera}}.",
+    "camera": {
+      "label": "Camera"
+    },
     "live": "Live. New events appear as they happen.",
     "polling": "Checking every 30 seconds.",
     "privacyOff": "Cameras are off in Privacy, so no new events will arrive.",

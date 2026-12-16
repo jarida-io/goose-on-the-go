@@ -4,6 +4,7 @@
  */
 
 import {
+  cameraIdsOf,
   cameraProblem,
   describeEar,
   earFor,
@@ -124,5 +125,19 @@ describe('a doorstep ear', () => {
     expect(describeEar(ear({ listening: false, level_dbfs: null, last_speech_at: null }), NOW)).toBe(
       'Waiting to see someone · No sound arriving',
     );
+  });
+});
+
+describe('cameraIdsOf', () => {
+  const cam = (id: string, url = 'rtsp://x') => ({ id, url, audio_url: '', listen_for_deliveries: false });
+
+  it('lists the main camera first, then each extra the Pond would run', () => {
+    expect(
+      cameraIdsOf('camera-1', [cam(' c920 ', '/dev/video0'), cam('C920'), cam('camera-1'), cam(''), cam('porch', ' '), cam('gate')]),
+    ).toEqual(['camera-1', 'c920', 'gate']);
+  });
+
+  it('is just the main camera when there are no others', () => {
+    expect(cameraIdsOf('camera-1', [])).toEqual(['camera-1']);
   });
 });

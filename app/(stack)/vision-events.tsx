@@ -2,8 +2,9 @@
  * VisionEventsScreen -- what the Pond's camera saw, newest first: its picture, who or what it was,
  * how sure the pond was, filtered to the kind of thing wanted, and arriving as it happens.
  *
- * Reached from Settings > Cameras and vision. The list is for the camera those settings name
- * (`vision_camera_id`), because the Pond lists one camera per read. A row opens the event in a
+ * Reached from Settings > Cameras and vision. The list is for one camera at a time, because the
+ * Pond lists one camera per read: the main camera (`vision_camera_id`) until another of
+ * `vision_extra_cameras` is chosen above the filters. A row opens the event in a
  * sheet, where it can be acknowledged or made into an automation. There is no "acknowledge all"
  * and no delete: the Pond offers neither.
  */
@@ -18,6 +19,7 @@ import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { VisionEventRow } from '@/components/patterns/vision-event-row';
 import { VisionEventSheet } from '@/components/patterns/vision-event-sheet';
 import { isUnavailable } from '@/models/content-state';
+import { cameraIdsOf } from '@/models/extra-cameras';
 import { EVENT_FILTERS, filterLabel } from '@/models/vision';
 import { selectionTick } from '@/services/haptics';
 import type { CameraEvent } from '@/services/types';
@@ -43,7 +45,16 @@ export default function VisionEventsScreen() {
   const router = useRouter();
   const styles = useThemedStyles(makeStyles);
   const settings = usePondSettings();
-  const cameraId = settings.settings ? settings.settings.vision_camera_id : null;
+  const cameras = useMemo(
+    () =>
+      settings.settings
+        ? cameraIdsOf(settings.settings.vision_camera_id, settings.settings.vision_extra_cameras ?? [])
+        : [],
+    [settings.settings],
+  );
+  const [chosen, setChosen] = useState<string | null>(null);
+  // A chosen camera that has since left the list falls back to the main one.
+  const cameraId = chosen !== null && cameras.includes(chosen) ? chosen : (cameras[0] ?? null);
   const { data, live, streamBlocked, loading, error, failed, acknowledging, actions } = useVisionEvents(cameraId);
   const { nameOf } = useFaces();
   const createRule = useCreateRule();
@@ -93,6 +104,29 @@ export default function VisionEventsScreen() {
             {t('vision.openPrivacy')}
           </InkButton>
         </View>
+      ) : null}
+
+      {cameras.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+          accessibilityRole="radiogroup"
+          accessibilityLabel={t('visionEvents.camera.label')}
+        >
+          {cameras.map((id) => (
+            <InkChip
+              key={id}
+              selected={cameraId === id}
+              onPress={() => {
+                void selectionTick();
+                setChosen(id);
+              }}
+            >
+              {id}
+            </InkChip>
+          ))}
+        </ScrollView>
       ) : null}
 
       {/* Filters are chrome, so they stay on a hairline: the chosen one is tinted, not raised. */}

@@ -115,3 +115,17 @@ export function describeEar(ear: VisionEar, now: number): string {
   if (!Number.isNaN(heard)) parts.push(i18n.t('settings.extraCameras.ear.lastSpeech', { ago: ago((now - heard) / 1000) }));
   return parts.join(' · ');
 }
+
+/**
+ * Every camera whose events the Pond can list: the main one first, then each extra camera the
+ * Pond would run (a name and an address, not the main camera's name, not a name already listed).
+ */
+export function cameraIdsOf(mainId: string, extras: readonly VisionExtraCamera[]): string[] {
+  const ids = [mainId];
+  for (const camera of extras) {
+    const id = camera.id.trim();
+    if (!id || !camera.url.trim() || ids.some((known) => known.toLowerCase() === id.toLowerCase())) continue;
+    ids.push(id);
+  }
+  return ids;
+}
