@@ -73,6 +73,7 @@ import {
   type PairingLock,
   type PairingRequest,
 } from '@/models/pairing-lock';
+import { readDeviceLinks, type DeviceLinkRequest } from '@/models/device-link';
 import { readScreenshots, type Screenshots } from '@/models/screenshots';
 import {
   readAnchor,
@@ -3053,6 +3054,20 @@ export class PondApiClient {
 
   async declinePairingRequest(id: string): Promise<void> {
     await this.post<unknown>(`/api/v1/pairing/requests/${encodeURIComponent(id)}/decline`, {});
+  }
+
+  /** Dashboards asking to become this phone's member, or any member's for the main member. */
+  async deviceLinks(): Promise<DeviceLinkRequest[]> {
+    return readDeviceLinks(await this.get<unknown>('/api/v1/device-links'));
+  }
+
+  /** The dashboard becomes that member's and reads their conversations. */
+  async approveDeviceLink(id: string): Promise<void> {
+    await this.post<unknown>(`/api/v1/device-links/${encodeURIComponent(id)}/approve`, {});
+  }
+
+  async declineDeviceLink(id: string): Promise<void> {
+    await this.post<unknown>(`/api/v1/device-links/${encodeURIComponent(id)}/decline`, {});
   }
 
   // My Pond: every route below but status, unlock and lock answers 403 `admin_locked` until unlocked.
