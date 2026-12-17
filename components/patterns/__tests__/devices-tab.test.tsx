@@ -18,7 +18,8 @@ import type { UseDevices } from '@/view-models/use-devices';
 
 // lucide ships ES modules Jest does not transform; the glyph is not under test.
 jest.mock('@/components/ui/g-icon', () => ({ GIcon: () => null }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+// The screen sets its header buttons through Stack.Screen, which draws nothing in a test.
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), Stack: { Screen: () => null } }));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
   return { SafeAreaView: View };

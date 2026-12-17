@@ -20,23 +20,6 @@ const assistant: SettingsPage = {
       ],
     },
     {
-      titleKey: 'settings.section.writingStyle',
-      items: [
-        {
-          kind: 'choice',
-          key: 'prompt_style',
-          display: 'radio',
-          labelKey: 'settings.field.prompt_style.label',
-          options: [
-            { value: 'balanced', labelKey: 'settings.option.prompt_style.balanced.label', hintKey: 'settings.option.prompt_style.balanced.hint' },
-            { value: 'concise', labelKey: 'settings.option.prompt_style.concise.label', hintKey: 'settings.option.prompt_style.concise.hint' },
-            { value: 'technical', labelKey: 'settings.option.prompt_style.technical.label', hintKey: 'settings.option.prompt_style.technical.hint' },
-            { value: 'warm', labelKey: 'settings.option.prompt_style.warm.label', hintKey: 'settings.option.prompt_style.warm.hint' },
-          ],
-        },
-      ],
-    },
-    {
       titleKey: 'settings.section.standingInstructions',
       footerKey: 'settings.footer.standingInstructions',
       items: [
@@ -433,6 +416,12 @@ const household: SettingsPage = {
       ],
     },
     {
+      titleKey: 'settings.section.inTheRoom',
+      items: [
+        { kind: 'switch', key: 'lone_voice_sets_reminders', labelKey: 'settings.field.lone_voice_sets_reminders.label', hintKey: 'settings.field.lone_voice_sets_reminders.hint' },
+      ],
+    },
+    {
       titleKey: 'settings.section.writingStyle',
       items: [
         {
@@ -668,7 +657,8 @@ const phoneNotifications: SettingsPage = {
   sections: [
     { footerKey: 'settings.footer.stayConnected', items: [{ kind: 'special', id: 'stayConnected' }] },
     { footerKey: 'settings.footer.replyNotices', items: [{ kind: 'special', id: 'replyNotices' }] },
-    ...announcements.sections,
+    // Each setting has one page: what the Pond says out loud and when lives on Announcements.
+    { items: [{ kind: 'link', route: '/(stack)/settings-announcements', icon: 'bell', tile: 'red', labelKey: 'screens.settingsAnnouncements', summary: 'announcements' }] },
   ],
 };
 

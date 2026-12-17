@@ -60,25 +60,34 @@ function render(shown: IdeaCard, onDo = jest.fn()) {
 }
 
 describe('a collapsed idea card', () => {
-  it('shows the kind, title, why with its source, and the structured fields', () => {
+  it('shows the kind, title and why, and keeps the source, fields and notes for when it is opened', () => {
     const tree = render(card);
-    const shown = words(tree.root);
-    for (const part of ['Something to do', 'Walk the Karura waterfall trail', 'You said you want more time outdoors', 'From what you said: More time outside', 'Saturday 2 pm, Karura Forest', 'KSh 600 entry, 2 hours']) {
-      expect(shown).toContain(part);
+    const collapsed = words(tree.root);
+    for (const part of ['Something to do', 'Walk the Karura waterfall trail', 'You said you want more time outdoors']) {
+      expect(collapsed).toContain(part);
     }
-    // The notes wait for the card to be opened.
-    expect(shown).not.toContain('Entry is KSh 600.');
+    for (const part of ['From what you said: More time outside', 'Saturday 2 pm, Karura Forest', 'Entry is KSh 600.']) {
+      expect(collapsed).not.toContain(part);
+    }
+
+    press(tree, 'Walk the Karura waterfall trail');
+    const opened = words(tree.root);
+    for (const part of ['From what you said: More time outside', 'Saturday 2 pm, Karura Forest', 'KSh 600 entry, 2 hours', 'Entry is KSh 600.']) {
+      expect(opened).toContain(part);
+    }
     act(() => tree.unmount());
   });
 
-  it('labels Do it with the action, and offers Go deeper, Save and Not this', () => {
+  it('labels Do it with the action, and offers Go deeper, Save and Not this once opened', () => {
     const onDo = jest.fn();
     const tree = render(card, onDo);
-    const shown = words(tree.root);
-    expect(shown).toContain('Remind me Saturday');
-    expect(shown).toContain('Save');
-    expect(shown).toContain('Not this');
-    expect(shown).toContain('Go deeper');
+    const collapsed = words(tree.root);
+    expect(collapsed).toContain('Remind me Saturday');
+    expect(collapsed).not.toContain('Not this');
+
+    press(tree, 'Walk the Karura waterfall trail');
+    const opened = words(tree.root);
+    for (const label of ['Save', 'Not this', 'Go deeper']) expect(opened).toContain(label);
     act(() => tree.unmount());
   });
 

@@ -36,6 +36,7 @@ export const PROFILE_NAV: NavGroup[] = [
     items: [
       { id: 'profiles', labelKey: 'screens.addUsers', icon: 'users', tile: 'green', route: '/(stack)/add-users', summary: 'people' },
       { id: 'home', labelKey: 'screens.settingsHome', icon: 'home', tile: 'green', route: '/(stack)/settings-home', summary: 'home' },
+      { id: 'cameras', labelKey: 'screens.settingsCameras', icon: 'camera', tile: 'slate', route: '/(stack)/settings-cameras', summary: 'cameras' },
     ],
   },
   {
@@ -45,6 +46,9 @@ export const PROFILE_NAV: NavGroup[] = [
       { id: 'voice', labelKey: 'screens.settingsVoice', icon: 'voice', tile: 'pink', route: '/(stack)/settings-voice', summary: 'voice' },
       { id: 'models', labelKey: 'screens.models', icon: 'models', tile: 'purple', route: '/(stack)/models', summary: 'models' },
       { id: 'thinking', labelKey: 'screens.settingsThinking', icon: 'sparkle', tile: 'indigo', route: '/(stack)/settings-thinking', summary: 'thinking' },
+      { id: 'memory', labelKey: 'screens.settingsMemory', icon: 'memory', tile: 'teal', route: '/(stack)/settings-memory', summary: 'memory' },
+      { id: 'tools', labelKey: 'screens.settingsTools', icon: 'skills', tile: 'orange', route: '/(stack)/settings-tools', summary: 'tools' },
+      { id: 'advanced', labelKey: 'screens.settingsAdvanced', icon: 'sliders', tile: 'slate', route: '/(stack)/settings-advanced' },
     ],
   },
   {
@@ -70,7 +74,10 @@ export const PROFILE_NAV: NavGroup[] = [
     groupKey: 'settings.menu.help',
     items: [
       { id: 'help', labelKey: 'screens.help', icon: 'info', tile: 'blue', route: '/(stack)/help' },
-      { id: 'developer', labelKey: 'nav.developerMode', icon: 'cpu', tile: 'slate', route: '/(stack)/developer' },
+      // Dev-only: the per-screen mock/real backend toggle. Absent entirely from a release build.
+      ...(__DEV__
+        ? [{ id: 'developer', labelKey: 'nav.developerMode', icon: 'cpu', tile: 'slate', route: '/(stack)/developer' } as const]
+        : []),
     ],
   },
 ];

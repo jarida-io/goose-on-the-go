@@ -52,8 +52,8 @@ it('finds a page by the name of one of its choices', () => {
   const found = find('concise');
   expect(found.map((entry) => entry.label)).toContain(t('settings.field.prompt_style.label'));
   expect(found.find((entry) => entry.label === t('settings.field.prompt_style.label'))).toMatchObject({
-    parent: 'Assistant',
-    route: '/(stack)/settings-assistant',
+    parent: t('screens.settingsHousehold'),
+    route: '/(stack)/settings-household',
   });
 });
 
