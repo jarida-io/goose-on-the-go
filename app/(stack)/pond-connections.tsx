@@ -47,8 +47,11 @@ function pairingFailure(code: string | null | undefined) {
       return 'pondConnections.pairNotVisible' as const;
     case 'bluetooth_pairing_timed_out':
       return 'pondConnections.pairTimedOut' as const;
-    case 'bluetooth_pairing_failed':
+    // Declined on the device. Anything else BlueZ reports is a failure, not a refusal.
+    case 'bluetooth_pairing_refused':
       return 'pondConnections.pairRefused' as const;
+    case 'bluetooth_pairing_failed':
+      return 'pondConnections.pairFailed' as const;
     default:
       return null;
   }

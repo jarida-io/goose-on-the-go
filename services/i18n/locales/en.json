@@ -6389,8 +6389,9 @@
     "findThisPhoneFailed": "Could not ask Android to make this phone visible.",
     "paired": "Paired with {{name}}",
     "pairNotVisible": "{{name}} is out of range or hidden. For this phone, tap Find this phone first.",
-    "pairTimedOut": "Nobody accepted the pairing on {{name}} in time. Try again and accept the prompt on it.",
-    "pairRefused": "{{name}} turned the pairing down."
+    "pairTimedOut": "{{name}} did not answer the pairing in time. Make sure it is on and nearby, accept any prompt on it, and try again.",
+    "pairRefused": "{{name}} turned the pairing down.",
+    "pairFailed": "Could not pair with {{name}}. Try again, or forget it on the Pond and pair it afresh."
   },
   "pairingLock": {
     "pinPlaceholder": "6 to 12 digits",
