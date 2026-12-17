@@ -133,6 +133,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { confirmationMatches, NONCE_BYTES, respond, type PakeCredential } from './cpace';
 import { randomBytes } from './secure-random';
 import { timeoutSignal } from './http';
+import { readMjpeg } from './mjpeg';
 import { readSse, type SseEvent } from './sse';
 import type { ServerNotification } from './notification-stream';
 import type {
@@ -285,6 +286,7 @@ import type {
   FaceRegistration,
   FaceThreshold,
   VisionConfig,
+  VisionConfigUpdate,
   VisionStatus,
   PromptTemplate,
 } from './types';
@@ -435,9 +437,15 @@ export class PondOutdatedError extends Error {
 
 /** Standard base64 of `bytes`. */
 function toBase64(bytes: Uint8Array): string {
+  // In slices: one character at a time is too slow for a live picture's frames.
   let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
+}
+
+/** A JPEG's bytes as a data URI an `<Image>` can show. */
+export function jpegDataUri(jpeg: Uint8Array): string {
+  return `data:image/jpeg;base64,${toBase64(jpeg)}`;
 }
 
 /** Bytes of standard base64 `b64`; throws on anything that is not. */
@@ -519,6 +527,8 @@ const CHAT_TIMEOUT_MS = 180_000;
  * for long, and a minute of nothing means the connection has gone.
  */
 const STREAM_IDLE_MS = 60_000;
+/** A camera stream with no frame for this long has stalled; it is reopened. */
+const CAMERA_STREAM_IDLE_MS = 10_000;
 
 /**
  * A turn waiting on Goose's questions: the Pond holds the stream silent for up to 10 minutes
@@ -2260,6 +2270,27 @@ export class PondApiClient {
     );
   }
 
+  /**
+   * A camera's live frames, as JPEG bytes, from its MJPEG stream: every frame the camera produces
+   * over one request, so a smooth picture costs one request against the rate limit, not one per
+   * frame. Resolves when the stream ends, whichever way; `onOpen` is called once the Pond has
+   * accepted it. A Pond without the route answers 404, and cameras off in Privacy 403
+   * `cameras_disabled`, both as an `ApiError`.
+   */
+  async streamCameraFrames(
+    cameraId: string,
+    onFrame: (jpeg: Uint8Array) => void,
+    signal: AbortSignal,
+    onOpen?: () => void,
+  ): Promise<void> {
+    const res = await this.open(`/api/v1/camera/${encodeURIComponent(cameraId)}/stream`, {
+      headers: { Accept: 'multipart/x-mixed-replace' },
+      signal,
+    });
+    onOpen?.();
+    await readMjpeg(res, onFrame, CAMERA_STREAM_IDLE_MS);
+  }
+
   // ── Vision ──────────────────────────────────────────────────
 
   /** What the pipeline is doing now: running, reconnecting, off, or held back by Privacy. */
@@ -2272,7 +2303,7 @@ export class PondApiClient {
     return this.get<VisionConfig>('/api/v1/vision/config');
   }
 
-  updateVisionConfig(patch: Partial<Omit<VisionConfig, 'supported_signals' | 'active_cameras' | 'event_listener_count'>>): Promise<VisionConfig> {
+  updateVisionConfig(patch: VisionConfigUpdate): Promise<VisionConfig> {
     return this.put<VisionConfig>('/api/v1/vision/config', patch);
   }
 

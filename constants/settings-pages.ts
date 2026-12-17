@@ -484,6 +484,7 @@ const cameras: SettingsPage = {
         { kind: 'switch', key: 'picture_support_download_enabled', labelKey: 'settings.field.picture_support_download_enabled.label', hintKey: 'settings.field.picture_support_download_enabled.hint' },
         { kind: 'text', key: 'vision_camera_url', address: true, labelKey: 'settings.field.vision_camera_url.label', hintKey: 'settings.field.vision_camera_url.hint', placeholderKey: 'settings.field.vision_camera_url.placeholder' },
         { kind: 'text', key: 'vision_camera_id', labelKey: 'settings.field.vision_camera_id.label', hintKey: 'settings.field.vision_camera_id.hint', placeholderKey: 'settings.field.vision_camera_id.placeholder' },
+        { kind: 'special', id: 'mainCameraMirror' },
         { kind: 'number', key: 'vision_fps', min: 1, max: 30, step: 1, stops: [1, 2, 3, 5, 10, 15, 24, 30], unitKey: 'settings.unit.fps', labelKey: 'settings.field.vision_fps.label', hintKey: 'settings.field.vision_fps.hint' },
         { kind: 'slider', key: 'vision_motion_threshold', min: 0.01, max: 0.5, step: 0.01, format: 'fraction', labelKey: 'settings.field.vision_motion_threshold.label', hintKey: 'settings.field.vision_motion_threshold.hint' },
         // The contract's live list leaves the detector out, so a change still waits for a restart.
@@ -506,6 +507,19 @@ const cameras: SettingsPage = {
         { kind: 'switch', key: 'vision_face_recognition_enabled', labelKey: 'settings.field.vision_face_recognition_enabled.label', hintKey: 'settings.field.vision_face_recognition_enabled.hint' },
         { kind: 'switch', key: 'vision_face_on_motion', labelKey: 'settings.field.vision_face_on_motion.label', hintKey: 'settings.field.vision_face_on_motion.hint' },
       ],
+    },
+    {
+      titleKey: 'settings.section.deliveries',
+      footerKey: 'settings.footer.deliveries',
+      items: [
+        { kind: 'switch', key: 'vision_listen_for_deliveries', labelKey: 'settings.field.vision_listen_for_deliveries.label', hintKey: 'settings.field.vision_listen_for_deliveries.hint' },
+        { kind: 'text', key: 'vision_audio_url', address: true, labelKey: 'settings.field.vision_audio_url.label', hintKey: 'settings.field.vision_audio_url.hint', placeholderKey: 'settings.field.vision_audio_url.placeholder' },
+      ],
+    },
+    {
+      titleKey: 'settings.section.extraCameras',
+      footerKey: 'settings.footer.extraCameras',
+      items: [{ kind: 'special', id: 'extraCameras' }],
     },
     {
       titleKey: 'settings.section.smartHome',

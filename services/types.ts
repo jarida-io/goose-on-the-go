@@ -980,13 +980,29 @@ export interface CameraEventMetadata {
   identified_profile?: string;
   /** How closely the face matched, 0 to 1; for an unknown face, its nearest candidate. */
   face_confidence?: number;
+  /** `package` and `package_removed`: which counted parcel this is. */
+  parcel_id?: number | string;
+  /** `package` and `package_removed`: `detector` found it, or `scene` noticed it in the picture's change. */
+  parcel_source?: string;
+  /**
+   * `package` and `delivery_speech`: the Pond's own picture check agreed. For a parcel, false means
+   * the Pond could not check.
+   */
+  confirmed?: boolean;
+  /** The check's short reason. */
+  judge_reason?: string;
+  /** `delivery_speech`: the delivery word that was matched. */
+  phrase?: string;
+  /** `delivery_speech`: what was said at the door. Shown on the event's own page only. */
+  transcript?: string;
 }
 
 /**
  * One thing a camera saw.
  *
  * `event_type` is the Pond's own free-form string; its documented values are
- * `motion`, `person`, `pet`, `package` and `vehicle`. `confidence` is the detector's score,
+ * `motion`, `person`, `pet`, `vehicle`, `package`, `package_removed`, `delivery_speech` and the
+ * three `face_*` kinds. `confidence` is the detector's score,
  * except for plain `motion`, where it is the fraction of the picture that changed.
  * `snapshot_path` is a file path on the Pond itself and is never shown: the picture is
  * `snapshot_url`, and the client reads both as null on a Pond that sends neither.
@@ -1061,6 +1077,56 @@ export interface VisionConfig {
   supported_signals: string[];
   active_cameras: string[];
   event_listener_count: number;
+  /** Absent on a Pond older than doorstep listening. */
+  vision_listen_for_deliveries?: boolean;
+  /** Whether an audio address is set, never the address: it can carry a password. */
+  vision_audio_url_set?: boolean;
+  vision_extra_cameras?: VisionCameraStatus[];
+  /** One per doorstep ear that is running. */
+  ears?: VisionEar[];
+}
+
+/** `PUT /vision/config`. The extra cameras replace the whole list. */
+export type VisionConfigUpdate = Partial<
+  Omit<
+    VisionConfig,
+    'supported_signals' | 'active_cameras' | 'event_listener_count' | 'vision_audio_url_set' | 'vision_extra_cameras' | 'ears'
+  >
+> & { vision_audio_url?: string; vision_extra_cameras?: VisionExtraCamera[] };
+
+/**
+ * A camera beside the main one, as the `vision_extra_cameras` setting stores it. Its events carry
+ * `id` as their `camera_id`. The Pond drops one with an empty `id` or `url`, a repeated `id`, or
+ * the main camera's `id`.
+ */
+export interface VisionExtraCamera {
+  id: string;
+  /** An RTSP or HTTP address, or a device path such as `/dev/video2`. May carry a password. */
+  url: string;
+  /** Where its audio comes from; empty takes it from `url`. `alsa:<device>` or `pulse:<source>` names a microphone. */
+  audio_url: string;
+  listen_for_deliveries: boolean;
+}
+
+/** An extra camera as `GET /vision/config` reports it: no password, and whether frames arrive. */
+export interface VisionCameraStatus {
+  id: string;
+  /** The address with any password taken out. */
+  url: string;
+  audio_url_set: boolean;
+  listen_for_deliveries: boolean;
+  live: boolean;
+}
+
+/** One running doorstep ear: a camera's audio, listened to for a delivery announced at the door. */
+export interface VisionEar {
+  camera_id: string;
+  /** Loudness over the last second in dBFS (0 is the loudest), or null before any sound arrived. */
+  level_dbfs: number | null;
+  /** A person was seen recently enough for it to listen. */
+  listening: boolean;
+  /** RFC 3339, or null when it has heard none. */
+  last_speech_at: string | null;
 }
 
 /** One household member as `GET /faces` lists them, whether or not the pond knows their face. */
@@ -1665,8 +1731,14 @@ export interface PondSettings {
   vision_classifier_confidence: number;
   vision_face_recognition_enabled: boolean;
   vision_face_on_motion: boolean;
-  /** Which kinds of event the pond records. Empty means every kind. */
+  /** Which kinds of event the pond records. Empty means every kind; `package` also lets its companions through. */
   vision_event_types: string[];
+  /** Listen to the main camera's audio for a delivery announced at the door. Hears passers-by too. */
+  vision_listen_for_deliveries: boolean;
+  /** Where the main camera's audio comes from; empty takes it from the camera's address. May carry a password. */
+  vision_audio_url: string;
+  /** Cameras beside the main one. Saving replaces the whole list. */
+  vision_extra_cameras: VisionExtraCamera[];
   picture_support_download_enabled: boolean;
   matter_ws_url: string;
   matter_ble_enabled: boolean;

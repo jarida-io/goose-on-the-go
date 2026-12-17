@@ -45,6 +45,8 @@ const KEYS = {
   interestOrder: '@goose/interest-order',
   /** Which of My Goose's following groups the member folded away. */
   followingFolded: '@goose/following-folded',
+  /** Cameras this phone shows mirrored, by id: a preference of how this phone shows them. */
+  mirroredCameras: '@goose/mirrored-cameras',
 } as const;
 
 /**
