@@ -4,7 +4,7 @@
  * keyboard (Pond Wi-Fi, 2026-12-17). The sheet now lifts by the keyboard's measured height.
  */
 import React from 'react';
-import { Keyboard, Platform, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { InkProvider } from '@jarida/ink/native';
 
@@ -20,6 +20,10 @@ const emit = (event: string, height = 0) =>
 
 beforeEach(() => {
   listeners.clear();
+  jest.spyOn(global, 'requestAnimationFrame').mockImplementation((cb) => {
+    cb(0);
+    return 0;
+  });
   jest.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, fn: Listener) => {
     if (!listeners.has(event)) listeners.set(event, new Set());
     listeners.get(event)!.add(fn);
@@ -28,6 +32,7 @@ beforeEach(() => {
 });
 
 afterEach(() => jest.restoreAllMocks());
+
 
 function render() {
   let tree!: ReactTestRenderer;
@@ -61,5 +66,13 @@ describe('InkSheet and the keyboard', () => {
     expect(lift(tree)).toBe(320);
     emit(ios ? 'keyboardWillHide' : 'keyboardDidHide');
     expect(lift(tree)).toBe(0);
+  });
+
+  it('scrolls to its end when the keyboard comes up, so the button under the field shows', () => {
+    const scrollToEnd = jest.fn();
+    jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockImplementation(scrollToEnd);
+    render();
+    emit(ios ? 'keyboardWillShow' : 'keyboardDidShow', 320);
+    expect(scrollToEnd).toHaveBeenCalledWith({ animated: true });
   });
 });

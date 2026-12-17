@@ -139,7 +139,12 @@ export function InkSheet(props: InkSheetProps) {
   const { open, onClose, side = 'bottom', title, description, dismissible = true, scroll = true, children, style } = props;
   const theme = useInkTheme();
   const insets = useInkInsets();
-  const keyboard = useKeyboardHeight();
+  const scrollRef = useRef<ScrollView>(null);
+  // A sheet's action sits under its fields: once the keyboard is up, bring the end into view, or
+  // the button under the focused field stays behind the keyboard's toolbar.
+  const keyboard = useKeyboardHeight(() => {
+    requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+  });
   const dragY = useRef(new Animated.Value(0)).current;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -220,7 +225,8 @@ export function InkSheet(props: InkSheetProps) {
                 backgroundColor: theme.color.surface,
                 borderTopLeftRadius: radius,
                 borderTopRightRadius: radius,
-                paddingBottom: Math.max(theme.space[5], insets.bottom + theme.space[2]),
+                // The keyboard covers the navigation bar, so its inset is not wanted while it is up.
+                paddingBottom: keyboard > 0 ? theme.space[3] : Math.max(theme.space[5], insets.bottom + theme.space[2]),
                 transform: [{ translateY: dragY }],
               },
               style,
@@ -254,6 +260,7 @@ export function InkSheet(props: InkSheetProps) {
             </View>
             {scroll ? (
               <ScrollView
+                ref={scrollRef}
                 keyboardShouldPersistTaps="handled"
                 alwaysBounceVertical={false}
                 style={sheetStyles.scroll}
