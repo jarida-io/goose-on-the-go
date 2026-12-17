@@ -1935,7 +1935,8 @@
     "gooseLedger": "Budget",
     "gooseWork": "What Goose is working on",
     "gooseCaptures": "Pictures you send Goose",
-    "gooseCards": "Ideas for you"
+    "gooseCards": "Ideas for you",
+    "pondBluetooth": "Reach your Pond over Bluetooth"
   },
   "nav": {
     "goose": "Goose",
@@ -6509,6 +6510,26 @@
       "noToken": "Add your ngrok authtoken first.",
       "badAddress": "Enter the address as ngrok shows it, like 1.tcp.eu.ngrok.io:12345.",
       "builtInUnavailable": "The built-in network couldn't start, so the ngrok tunnel is still on."
+    }
+  },
+  "pondBluetooth": {
+    "action": "Give it Wi-Fi over Bluetooth",
+    "intro": "When the home network is down, or your Pond lost it, this phone can still reach the Pond over Bluetooth and give it a Wi-Fi network that works. Stay near the Pond.",
+    "looking": "Looking for your Pond nearby",
+    "greeting": "Checking a Pond nearby",
+    "resuming": "Found your Pond. Signing in",
+    "notFound": "Your Pond did not answer over Bluetooth.",
+    "notFoundTips": "Stand near the Pond and keep Bluetooth on. The Pond shows itself over Bluetooth only once it has no network, and only while Set up over Bluetooth is on in its settings.",
+    "tryAgain": "Try again",
+    "turnOn": "Turn on Bluetooth",
+    "bluetoothOff": "Bluetooth is off or not allowed for this app, so the Pond cannot be reached that way.",
+    "unsupported": "This build of the app cannot use Bluetooth.",
+    "failed": {
+      "notPaired": "This phone is not paired with a Pond yet, so there is nothing to sign back in to.",
+      "refused": "Your Pond did not accept this phone's sign-in. Pair again with a spoken code.",
+      "cooling_one": "Too many tries. Wait {{count}} second and try again.",
+      "cooling_other": "Too many tries. Wait {{count}} seconds and try again.",
+      "connection": "The Bluetooth connection to your Pond dropped. Stay close and try again."
     }
   }
 }

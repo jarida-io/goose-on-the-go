@@ -175,6 +175,7 @@ export default function StackLayout() {
       <Stack.Screen name="commission-device" options={{ title: t('screens.commissionDevice') }} />
       <Stack.Screen name="switch-pond" options={{ title: t('screens.switchPond') }} />
       <Stack.Screen name="pond-connections" options={{ title: t('screens.pondWifi') }} />
+      <Stack.Screen name="pond-bluetooth" options={{ title: t('screens.pondBluetooth') }} />
       <Stack.Screen
         name="connect-desktop"
         options={{
