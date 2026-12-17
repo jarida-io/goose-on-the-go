@@ -1,3 +1,4 @@
+import type { PhonePresence } from '@/models/phone-presence';
 import { File, Paths } from 'expo-file-system';
 import {
   readCollection,
@@ -3178,6 +3179,20 @@ export class PondApiClient {
       ssid,
       ...(passphrase ? { passphrase } : {}),
     });
+  }
+
+  /** Whether this phone is linked for presence, and whether the Pond counts its member home. */
+  async phonePresence(): Promise<PhonePresence> {
+    return this.get('/api/v1/presence/phone');
+  }
+
+  /** Link this phone to the paired Bluetooth device the Pond knows by `deviceName`. */
+  async linkPhonePresence(deviceName: string): Promise<PhonePresence> {
+    return this.post('/api/v1/presence/phone', { device_name: deviceName });
+  }
+
+  async unlinkPhonePresence(): Promise<PhonePresence> {
+    return this.del('/api/v1/presence/phone');
   }
 
   async wifiForget(ssid: string): Promise<unknown> {
