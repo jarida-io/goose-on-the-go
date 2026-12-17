@@ -25,6 +25,7 @@ import type { ThemeColors } from '@/constants/colors';
 import { iconOr, type IconName } from '@/constants/icons';
 import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
+import { useToday } from '@/hooks/use-today';
 import { catalogHref, type CatalogItem } from '@/models/catalog';
 import { inUse } from '@/models/connectors';
 import { ADDABLE_KINDS, anchorKindKey, candidates, followed, readyWork } from '@/models/anchors';
@@ -104,7 +105,7 @@ function Header({ working, out }: { working: boolean; out: boolean }) {
   // The tab stays mounted behind the others, and a goose moving there costs the screen in front.
   const focused = useIsFocused();
   const title = inkText(theme, { role: 'display', size: '3xl', weight: 700, tracking: 'title', color: theme.color.text }).style;
-  const today = new Date().toLocaleDateString(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' });
+  const today = useToday().toLocaleDateString(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <View style={styles.head}>
       <View style={styles.headText}>
