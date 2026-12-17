@@ -6521,5 +6521,19 @@
       "badAddress": "Enter the address as ngrok shows it, like 1.tcp.eu.ngrok.io:12345.",
       "builtInUnavailable": "The built-in network couldn't start, so the ngrok tunnel is still on."
     }
+  },
+  "phonePresence": {
+    "title": "Let the Pond know when I'm home",
+    "hint": "The Pond checks over Bluetooth whether this phone is nearby. Pair this phone with the Pond first. Nothing leaves the Pond.",
+    "home": "Home now: this phone answered the Pond.",
+    "notSeen": "Not nearby: the Pond has not heard from this phone.",
+    "linked": "The Pond will know when you are home",
+    "errors": {
+      "phone_not_paired": "The Pond has no paired device called {{name}}. Tap Find this phone, then Connect it, and try again.",
+      "phone_name_ambiguous": "The Pond has more than one device called {{name}}. Forget the extra one on the Pond and try again.",
+      "device_has_no_member": "This phone does not belong to a household member yet.",
+      "bluetooth_unavailable": "The Pond's Bluetooth is not available.",
+      "failed": "Could not change this on the Pond. Try again."
+    }
   }
 }

@@ -23,6 +23,8 @@ import { ApiError, api } from '@/services/api-client';
 import { selectionTick } from '@/services/haptics';
 import { showSnackbar } from '@/services/snackbar';
 import { makePhoneDiscoverable } from '@/services/phone-discoverable';
+import { phonePresenceSummaryKey } from '@/models/phone-presence';
+import { usePhonePresence } from '@/view-models/use-phone-presence';
 
 interface WifiNet {
   ssid: string;
@@ -59,6 +61,7 @@ export default function PondConnectionsScreen() {
   const [loading, setLoading] = useState(true);
   const [scanningWifi, setScanningWifi] = useState(false);
   const { t } = useTranslation();
+  const presence = usePhonePresence();
   const [scanningBt, setScanningBt] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -368,6 +371,24 @@ export default function PondConnectionsScreen() {
                 </InkButton>
               </View>
             ) : null}
+
+            <View style={styles.row}>
+              <View style={styles.rowText}>
+                <InkText weight="semibold">{t('phonePresence.title')}</InkText>
+                <InkText size="sm" tone="secondary">
+                  {t(phonePresenceSummaryKey(presence.status))}
+                </InkText>
+              </View>
+              <InkSwitch
+                checked={presence.status?.linked ?? false}
+                disabled={presence.busy}
+                onChange={(on) => {
+                  void selectionTick();
+                  presence.setEnabled(on);
+                }}
+                label={t('phonePresence.title')}
+              />
+            </View>
 
             <View style={styles.row}>
               <View style={styles.rowText}>
