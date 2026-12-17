@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, RefreshControl, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import {
@@ -19,18 +19,11 @@ import {
 import { SettingsScroll } from '@/components/settings/settings-scroll';
 import { GIcon } from '@/components/ui/g-icon';
 import { Spacing } from '@/constants/spacing';
+import { pondWifiJoinErrorKey, pondWifiRows, type PondWifiNetwork, type PondWifiRow } from '@/models/pond-wifi';
 import { ApiError, api } from '@/services/api-client';
 import { selectionTick } from '@/services/haptics';
 import { showSnackbar } from '@/services/snackbar';
 import { makePhoneDiscoverable } from '@/services/phone-discoverable';
-
-interface WifiNet {
-  ssid: string;
-  signal: number | null;
-  secured: boolean;
-  saved: boolean;
-  active: boolean;
-}
 
 interface BtDevice {
   address: string;
@@ -56,23 +49,24 @@ function pairingFailure(code: string | null | undefined) {
 
 export default function PondConnectionsScreen() {
   const theme = useInkTheme();
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(true);
   const [scanningWifi, setScanningWifi] = useState(false);
-  const { t } = useTranslation();
   const [scanningBt, setScanningBt] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [wifiSsid, setWifiSsid] = useState<string | null>(null);
   const [wifiState, setWifiState] = useState<string>('unknown');
-  const [networks, setNetworks] = useState<WifiNet[]>([]);
+  const [networks, setNetworks] = useState<PondWifiNetwork[]>([]);
+  const wifiRows = useMemo(() => pondWifiRows(networks, wifiSsid), [networks, wifiSsid]);
 
   const [btState, setBtState] = useState<string>('unknown');
   const [btPowered, setBtPowered] = useState<boolean>(true);
   const [btDiscoverable, setBtDiscoverable] = useState<boolean>(false);
   const [btDevices, setBtDevices] = useState<BtDevice[]>([]);
 
-  const [joiningNet, setJoiningNet] = useState<WifiNet | null>(null);
+  const [joiningNet, setJoiningNet] = useState<PondWifiRow | null>(null);
   const [passphrase, setPassphrase] = useState('');
 
   const load = useCallback(async () => {
@@ -103,30 +97,39 @@ export default function PondConnectionsScreen() {
     void load();
   }, [load]);
 
-  const scanWifi = async () => {
+  const scanWifi = useCallback(async () => {
     setScanningWifi(true);
     setError(null);
     try {
       const res = await api.wifiNetworks();
       setNetworks(res.networks ?? []);
-    } catch {
-      setError('Could not scan Wi-Fi networks on the Pond.');
+    } catch (err) {
+      console.warn('[pond-wifi] scan failed', err instanceof ApiError ? { status: err.status, code: err.detail } : err);
+      setError(t('pondWifi.errors.scanFailed'));
     } finally {
       setScanningWifi(false);
     }
-  };
+  }, [t]);
+
+  // The list is what this screen is for: scan as soon as it opens.
+  useEffect(() => {
+    void scanWifi();
+  }, [scanWifi]);
 
   const joinWifi = async (ssid: string, password?: string) => {
     setBusy(`wifi:${ssid}`);
     setError(null);
     try {
       await api.wifiJoin(ssid, password);
-      showSnackbar({ message: `Connected Pond to ${ssid}`, tone: 'success' });
+      showSnackbar({ message: t('pondWifi.joined', { ssid }), tone: 'success' });
       setJoiningNet(null);
       setPassphrase('');
       await load();
-    } catch {
-      setError(`Could not join ${ssid}. Check the password and try again.`);
+      await scanWifi();
+    } catch (err) {
+      const code = err instanceof ApiError ? err.detail : null;
+      console.warn('[pond-wifi] join failed', { ssid, code, status: err instanceof ApiError ? err.status : null });
+      setError(t(pondWifiJoinErrorKey(code), { ssid }));
     } finally {
       setBusy(null);
     }
@@ -272,7 +275,7 @@ export default function PondConnectionsScreen() {
               </View>
             ) : null}
 
-            {networks.map((net) => (
+            {wifiRows.map((net) => (
               <View
                 key={net.ssid}
                 style={[styles.row, styles.divided, { borderTopColor: theme.color.chrome }]}
@@ -283,23 +286,24 @@ export default function PondConnectionsScreen() {
                   </InkText>
                   <InkText size="sm" tone="secondary">
                     {[
-                      net.active ? 'Connected' : null,
-                      net.secured ? 'Secured' : 'Open',
-                      net.signal !== null ? `${net.signal}%` : null,
+                      net.active ? t('pondWifi.connected') : net.saved ? t('pondWifi.saved') : null,
+                      net.security === 'open' ? t('pondWifi.open') : t('pondWifi.secured'),
+                      net.joinable ? null : t('pondWifi.unsupported'),
+                      `${net.signal}%`,
                     ]
                       .filter(Boolean)
                       .join(' · ')}
                   </InkText>
                 </View>
                 <View style={styles.actions}>
-                  {!net.active ? (
+                  {!net.active && net.joinable ? (
                     <InkButton
                       variant="primary"
                       size="sm"
                       loading={busy === `wifi:${net.ssid}`}
                       onPress={() => {
                         void selectionTick();
-                        if (net.secured && !net.saved) {
+                        if (net.needsPassword) {
                           setJoiningNet(net);
                           setPassphrase('');
                         } else {
