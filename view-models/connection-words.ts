@@ -11,6 +11,7 @@ import {
   type NextCheck,
   type UnreachableReason,
 } from '@/models/connection';
+import type { OutsideAccessHint } from '@/models/outside-access';
 import i18n from '@/services/i18n';
 
 export function connectionTitle(phase: ConnectionPhase, state: ConnectionState): string {
@@ -31,7 +32,11 @@ export function connectionTitle(phase: ConnectionPhase, state: ConnectionState):
   }
 }
 
-export function reasonWords(reason: UnreachableReason): string {
+/**
+ * Why nothing answered. With no outside access on mobile data, the Pond's last answer at home
+ * says what would let the phone in, so the words say that rather than only that it cannot.
+ */
+export function reasonWords(reason: UnreachableReason, hint: OutsideAccessHint = 'unknown'): string {
   switch (reason) {
     case 'local':
       return i18n.t('connection.reason.local');
@@ -42,6 +47,19 @@ export function reasonWords(reason: UnreachableReason): string {
     case 'remote_link':
       return i18n.t('connection.reason.remoteLink');
     case 'remote_off':
+      return remoteOffWords(hint);
+  }
+}
+
+function remoteOffWords(hint: OutsideAccessHint): string {
+  switch (hint) {
+    case 'phone':
+      return i18n.t('connection.reason.remoteOffPhone');
+    case 'dashboard':
+      return i18n.t('connection.reason.remoteOffDashboard');
+    case 'owner_phone':
+      return i18n.t('connection.reason.remoteOffOwner');
+    case 'unknown':
       return i18n.t('connection.reason.remoteOff');
   }
 }
@@ -77,7 +95,12 @@ export interface ConnectionWords {
   checking: boolean;
 }
 
-export function connectionWords(state: ConnectionState, outage: ConnectionOutage | null, now: number): ConnectionWords {
+export function connectionWords(
+  state: ConnectionState,
+  outage: ConnectionOutage | null,
+  now: number,
+  hint: OutsideAccessHint = 'unknown',
+): ConnectionWords {
   const phase = connectionPhase(state, outage);
   const waiting = phase === 'connecting' || phase === 'reconnecting' || phase === 'unreachable' || phase === 'trust';
   const next = waiting ? nextCheck(state, outage, now) : ({ kind: 'none' } as const);
@@ -85,7 +108,7 @@ export function connectionWords(state: ConnectionState, outage: ConnectionOutage
   return {
     phase,
     title: connectionTitle(phase, state),
-    reason: told && outage?.reason ? reasonWords(outage.reason) : null,
+    reason: told && outage?.reason ? reasonWords(outage.reason, hint) : null,
     next: nextCheckWords(next),
     lastConnected: told && outage?.lastConnectedAt != null ? lastConnectedWords(outage.lastConnectedAt) : null,
     retryable: phase === 'reconnecting' || phase === 'unreachable' || phase === 'trust',

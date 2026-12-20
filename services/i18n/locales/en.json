@@ -2946,6 +2946,8 @@
     "done": "Go to Home",
     "unconfigured": "Remote access is not set up on this Pond yet. Its operator must configure the coordination and relay service before cellular access can work. Local pairing is ready to use.",
     "approval": "Approve remote access on your Pond, then try again.",
+    "approvalDashboard": "Outside access is off. Turn it on from your Pond's dashboard, then try again.",
+    "approvalOwner": "Outside access is off. The owner can turn it on from their phone, or from your Pond's dashboard. Then try again.",
     "enrolling": "Registering this device",
     "connecting": "Checking remote access",
     "enabled": "Remote access enabled",
@@ -2978,7 +2980,10 @@
       "localAndRemote": "Not answering on this Wi-Fi or from outside",
       "remote": "Not answering from outside your home",
       "remoteLink": "Outside access on this phone has not started",
-      "remoteOff": "Outside access is not set up, so mobile data cannot reach it"
+      "remoteOff": "Outside access is not set up, so mobile data cannot reach it",
+      "remoteOffPhone": "Outside access is not on for this phone. Turn it on in Settings when you are home.",
+      "remoteOffDashboard": "Outside access is off. It can be turned on from your Pond's dashboard.",
+      "remoteOffOwner": "Outside access is off. The owner can turn it on from their phone at home, or from your Pond's dashboard."
     },
     "connected": "Connected",
     "offline": "Disconnected",

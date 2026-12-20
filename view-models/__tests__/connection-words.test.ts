@@ -84,3 +84,22 @@ describe('the words for each reason', () => {
     expect(reasonWords(reason)).toBe(words);
   });
 });
+
+describe('with no outside access on mobile data', () => {
+  it('says what would let the phone in, from what the Pond last said at home', () => {
+    expect(reasonWords('remote_off', 'phone')).toBe('Outside access is not on for this phone. Turn it on in Settings when you are home.');
+    expect(reasonWords('remote_off', 'dashboard')).toBe("Outside access is off. It can be turned on from your Pond's dashboard.");
+    expect(reasonWords('remote_off', 'owner_phone')).toBe(
+      "Outside access is off. The owner can turn it on from their phone at home, or from your Pond's dashboard.",
+    );
+  });
+
+  it('passes the hint through to the reason shown', () => {
+    const off = outage({ failures: 3, reason: 'remote_off', nextCheckAt: NOW + 30_000 });
+    expect(connectionWords('disconnected', off, NOW, 'dashboard').reason).toBe(reasonWords('remote_off', 'dashboard'));
+  });
+
+  it('keeps the hint out of every other reason', () => {
+    expect(reasonWords('local', 'dashboard')).toBe(reasonWords('local'));
+  });
+});

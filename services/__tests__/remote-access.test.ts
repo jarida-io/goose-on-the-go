@@ -21,6 +21,13 @@ it('makes no native coordination contact without local approval', async () => {
   await expect(enableRemoteAccess('profile', local, jest.fn(), jest.fn())).rejects.toThrow(i18n.t('remote.approval'));
   expect(bridge.beginRemote).not.toHaveBeenCalled();
 });
+it('says where outside access is turned on when the Pond names the place', async () => {
+  jest.mocked(api.requestLocal).mockResolvedValueOnce({ enabled: false, controlUrl: control, enableFrom: ['dashboard'] });
+  await expect(enableRemoteAccess('profile', local, jest.fn(), jest.fn())).rejects.toThrow(i18n.t('remote.approvalDashboard'));
+  jest.mocked(api.requestLocal).mockResolvedValueOnce({ enabled: false, controlUrl: control, enableFrom: ['dashboard', 'ownerPhone'] });
+  await expect(enableRemoteAccess('profile', local, jest.fn(), jest.fn())).rejects.toThrow(i18n.t('remote.approvalOwner'));
+  expect(bridge.beginRemote).not.toHaveBeenCalled();
+});
 it('explains missing infrastructure without requesting approval or contacting a coordinator', async () => {
   jest.mocked(api.requestLocal).mockResolvedValueOnce({ enabled: false, controlUrl: '' });
   const progress = jest.fn();

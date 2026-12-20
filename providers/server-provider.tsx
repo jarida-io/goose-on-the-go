@@ -1,4 +1,5 @@
 import { rememberCapabilities } from '@/services/pond-capabilities';
+import { forgetOutsideAccess, rememberOutsideAccess } from '@/services/outside-access';
 import { loadPairedProfile, commitPairedProfile, type PondIdentity as Identity, type SavedPond as Saved } from '@/services/paired-profile';
 /** Owns the saved identity, staged local pairing, and shared endpoint recovery. */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
@@ -300,6 +301,8 @@ export function ServerProvider({ children }: PropsWithChildren) {
     await Storage.remove('connectionProfile'); await Storage.remove('serverUrl');
     // When this Pond would drop remote access: a date about it, and wrong for the next one.
     await Storage.remove('remoteLapsesAt');
+    // So is what it said about its outside access.
+    await forgetOutsideAccess().catch(() => undefined);
     // The tool cards kept from its conversations are the household's too.
     await forgetAllCards().catch(() => undefined);
     // So are owner setup's unfinished answers and what it left on Home for later.
@@ -458,6 +461,23 @@ export function ServerProvider({ children }: PropsWithChildren) {
     const sub = AppState.addEventListener('change', (state) => { if (state === 'active') beat(); });
     return () => { stopped = true; clearInterval(timer); sub.remove(); };
   }, [identity, reachedUrl]);
+
+  /**
+   * Ask the Pond about its outside access while this phone is home without it, and keep the
+   * answer. Away on mobile data with no way in, that answer is all the app has to say how to turn
+   * it on. Asked again each time the phone comes home, so a change made meanwhile is caught.
+   */
+  const homeWithoutRemote = snapshot.state === 'local' && !remoteEnabled;
+  const pairedPin = identity?.pin ?? null;
+  useEffect(() => {
+    if (!homeWithoutRemote || !pairedPin || !reachedUrl) return;
+    let stopped = false;
+    void api
+      .requestLocal<unknown>(reachedUrl, '/api/v1/remote-access/configuration')
+      .then((config) => { if (!stopped) return rememberOutsideAccess(pairedPin, config); })
+      .catch((e: unknown) => console.warn('[outside access] not asked', e instanceof ApiError ? e.status : 'network'));
+    return () => { stopped = true; };
+  }, [homeWithoutRemote, pairedPin, reachedUrl]);
 
   // Address updates remain non-secret and tied to the saved secure identity.
   useEffect(() => {
