@@ -2,6 +2,7 @@
 import { AppState, NativeModules } from 'react-native';
 import { ApiError, api } from './api-client';
 import { isLocalPairingUrl, normalizeHttpsUrl } from '@/models/connection';
+import { outsideAccessHint, parseOutsideAccess } from '@/models/outside-access';
 import i18n from './i18n';
 import { insecureDevMode } from './dev-mode';
 
@@ -95,6 +96,16 @@ function isStaleIdentity(cause: unknown): boolean {
   return cause instanceof ApiError && cause.status === 409 && cause.detail === 'stale_identity';
 }
 
+/** What to say when the Pond has outside access off: where it can be turned on, as it said. */
+export function turnOnWords(config: unknown): string {
+  switch (outsideAccessHint(parseOutsideAccess(config))) {
+    case 'owner_phone': return i18n.t('remote.approvalOwner');
+    case 'dashboard': return i18n.t('remote.approvalDashboard');
+    case 'phone':
+    case 'unknown': return i18n.t('remote.approval');
+  }
+}
+
 /**
  * Enrol this phone's embedded node with the paired Pond's coordinator, from the home
  * network, and commit the tailnet endpoint the Pond reports once the node is running.
@@ -124,11 +135,11 @@ export async function enableRemoteAccess(profileId: string, localUrl: string, pr
   let committed = false;
   try {
     check();
-    const config = await api.requestLocal<{ enabled: boolean; controlUrl: string; lapsesAt?: string | null }>(localUrl, '/api/v1/remote-access/configuration');
+    const config = await api.requestLocal<{ enabled: boolean; controlUrl: string; lapsesAt?: string | null; enableFrom?: unknown }>(localUrl, '/api/v1/remote-access/configuration');
     onLapse?.(config.lapsesAt ?? null);
     check();
     if (!config.controlUrl?.trim()) throw new RemoteInfrastructureUnavailableError();
-    if (!config.enabled) { progress('approval'); throw new Error(i18n.t('remote.approval')); }
+    if (!config.enabled) { progress('approval'); throw new Error(turnOnWords(config)); }
     const control = normalizeHttpsUrl(config.controlUrl);
     progress('enrolling');
     let state = status(await native().beginRemote(profileId, control));

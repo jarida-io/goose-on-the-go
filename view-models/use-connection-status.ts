@@ -11,6 +11,7 @@ import { useServer } from '@/providers/server-provider';
 import { selectionTick } from '@/services/haptics';
 import { logFailure } from '@/view-models/describe-error';
 import { connectionWords, type ConnectionWords } from '@/view-models/connection-words';
+import { useOutsideAccessHint } from '@/view-models/use-outside-access';
 
 export interface ConnectionStatusView extends ConnectionWords {
   /** Whether the saved pairing has been read back; before it, the state is a placeholder. */
@@ -23,6 +24,7 @@ const TICK_MS = 1_000;
 
 export function useConnectionStatus(): ConnectionStatusView {
   const { connectionState, connectionOutage, retryNow, hydrated } = useServer();
+  const hint = useOutsideAccessHint();
   const [now, setNow] = useState(() => Date.now());
   const counting = connectionState !== 'reconnecting' && connectionOutage?.nextCheckAt != null;
 
@@ -43,5 +45,5 @@ export function useConnectionStatus(): ConnectionStatusView {
     retryNow().catch((e: unknown) => logFailure('connection', 'check asked for failed', e));
   }, [retryNow]);
 
-  return { ...connectionWords(connectionState, connectionOutage, now), hydrated, tryNow };
+  return { ...connectionWords(connectionState, connectionOutage, now, hint), hydrated, tryNow };
 }
