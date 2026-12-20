@@ -27,6 +27,8 @@ const KEYS = {
   remoteOfferDismissed: '@goose/remote-offer-dismissed',
   /** When the Pond will drop remote access unless the phone is seen at home. Not a secret. */
   remoteLapsesAt: '@goose/remote-lapses-at',
+  /** Whether the paired Pond has outside access on, and where it can be turned on. Not a secret. */
+  outsideAccess: '@goose/outside-access',
   /** The pin of the Pond whose admin key this phone keeps behind its biometrics. Not the key. */
   adminKeyFor: '@goose/admin-key-for',
   /** The same for the mock Pond, whose key is kept in a slot of its own. */
