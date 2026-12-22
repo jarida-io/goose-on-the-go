@@ -20,8 +20,57 @@
       "advisory": "GHSA-mrhx-c7xc-m3w5",
       "package": "zod",
       "severity": "high",
-      "reason": "Memory exhaustion when validating an oversized array against a schema with no length limit. The repo's own zod, which eslint-plugin-react-hooks uses, is on 4.6.7 and patched. What remains is the zod 3.25.76 nested under @expo/cli, which validates the CLI's own config and API responses on a developer's machine or in CI; the app does not import zod and it is not in the bundle. The fix is 4.6.6, a major version away from the 3.x API @expo/cli is written against, and 3.25.76 is the last 3.x release, so this waits for Expo to move to zod 4.",
-      "reviewBy": "2026-12-31"
+      "reason": "Memory exhaustion when validating an oversized array against a schema with no length limit. The repo's own zod, which eslint-plugin-react-hooks uses, is on 4.6.7 and patched. What remains is the zod 3.25.76 nested under @expo/cli, which validates the CLI's own config and API responses on a developer's machine or in CI; the app does not import zod and it is not in the bundle. The fix is 4.6.6, a major version away from the 3.x API @expo/cli is written against, and 3.25.76 is the last 3.x release. Expo stopped using zod in @expo/cli 57.0.35, so the next Expo patch update removes it: delete this entry in that update.",
+      "reviewBy": "2027-01-31"
+    },
+    {
+      "advisory": "GHSA-42h4-gpjh-8xhf",
+      "package": "domutils",
+      "severity": "high",
+      "reason": "Slow or stack-heavy handling of very deeply nested documents. Only css-select 5 uses it, and only react-native-svg's separate react-native-svg/css entry loads css-select; the app never imports that entry, so neither is in the bundle. The fix is domutils 4.1, which is ESM only and works on domhandler 6 nodes, where react-native-svg asks for css-select ^5. Remove when react-native-svg moves to a css-select on domutils 4.1, and fix it instead if the app ever imports react-native-svg/css.",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "advisory": "GHSA-qx47-vpjg-465w",
+      "package": "domutils",
+      "severity": "medium",
+      "reason": "Same package and exposure as GHSA-42h4-gpjh-8xhf; see that entry.",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "advisory": "GHSA-f3vc-4w2g-4762",
+      "package": "domutils",
+      "severity": "medium",
+      "reason": "Same package and exposure as GHSA-42h4-gpjh-8xhf; see that entry.",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "advisory": "GHSA-5pwf-qwq7-cwxj",
+      "package": "domutils",
+      "severity": "medium",
+      "reason": "Same package and exposure as GHSA-42h4-gpjh-8xhf; see that entry.",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "advisory": "GHSA-pvqx-4ghw-x6gp",
+      "package": "domutils",
+      "severity": "medium",
+      "reason": "Same package and exposure as GHSA-42h4-gpjh-8xhf; see that entry.",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "advisory": "GHSA-wp8c-jm64-5g84",
+      "package": "parse5",
+      "severity": "high",
+      "reason": "Denial of service on crafted HTML. parse5 comes only through jsdom 20, which jest-expo's web test environment uses on a developer's machine and in CI; it is a dev dependency and not in the bundle. The fix is 8.1.1, ESM only, which jsdom 20 cannot load, and npm's other route is jest-expo 58, a new Expo SDK. Remove with the move to Expo 58.",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "advisory": "GHSA-rwwr-mcmf-whxp",
+      "package": "plist",
+      "severity": "high",
+      "reason": "Uncontrolled recursion in plist's binary property-list parser, which 3.1.1 does not have: npm's range covers every version before 5.0.1. simple-plist asks for ^3.0.5 in its latest release and hands binary files to bplist-parser instead. It runs only when prebuild reads this app's own Xcode project, on a developer's machine, and is not in the bundle. Remove when simple-plist takes plist 5.",
+      "reviewBy": "2027-03-31"
     }
   ]
 }
