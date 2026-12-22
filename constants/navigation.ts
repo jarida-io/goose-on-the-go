@@ -69,6 +69,7 @@ export const PROFILE_NAV: NavGroup[] = [
   {
     groupKey: 'settings.menu.help',
     items: [
+      { id: 'logs', labelKey: 'screens.logs', icon: 'logs', tile: 'slate', route: '/(stack)/logs' },
       { id: 'help', labelKey: 'screens.help', icon: 'info', tile: 'blue', route: '/(stack)/help' },
       { id: 'developer', labelKey: 'nav.developerMode', icon: 'cpu', tile: 'slate', route: '/(stack)/developer' },
     ],
