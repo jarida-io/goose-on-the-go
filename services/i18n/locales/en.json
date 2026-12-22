@@ -3954,6 +3954,7 @@
     }
   },
   "visionAutomations": {
+    "builderName": "Automation name",
     "intro": "Rules that act on what the camera sees. Add one of these in a tap, or build your own.",
     "startersTitle": "Start with one of these",
     "yoursTitle": "Your vision automations",
@@ -5001,6 +5002,8 @@
     "noText": "The library does not include its license text."
   },
   "webWatches": {
+    "urlLabel": "Website URL (optional)",
+    "lookingForLabel": "What should Goose look for?",
     "intro": "Pages your Pond keeps checking for you. Ask Goose to watch a page of listings, and it tells your phone when something you want appears or drops in price.",
     "loading": "Reading your watches",
     "emptyTitle": "No watches yet",
@@ -6329,6 +6332,14 @@
       "limited": "This phone shares only the photos you selected with Goose, so screenshots outside them stay on the phone. Choose Full Access in Settings to send them all."
     },
     "ideaCards": {
+      "addTitle": "Add an idea",
+      "addBody": "Save your own idea. Goose will learn from it alongside your interests to suggest better ideas.",
+      "addIdea": "Idea",
+      "addIdeaPlaceholder": "e.g. Weekend pottery workshop",
+      "addWhy": "Why or inspiration",
+      "addNotes": "Notes",
+      "addOptional": "Optional",
+      "addSave": "Save idea",
       "title": "Ideas for you",
       "subtitle": "Short ideas Goose found for you, each with where it came from",
       "kind": {

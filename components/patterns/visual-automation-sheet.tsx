@@ -10,6 +10,7 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import {
   InkButton,
@@ -22,6 +23,7 @@ import {
   inkText,
   useInkTheme,
 } from '@/components/ui/ink';
+import { Labelled } from '@/components/goose/labelled';
 
 import { GIcon } from '@/components/ui/g-icon';
 import { GPressable } from '@/components/ui/g-pressable';
@@ -161,6 +163,7 @@ export function VisualAutomationSheet({
   onCreateSchedule,
   onCreateRule,
 }: VisualAutomationSheetProps) {
+  const { t } = useTranslation();
   const theme = useInkTheme();
   const { data: devicesData } = useDevices();
   const switchDevices = useMemo(
@@ -334,12 +337,14 @@ export function VisualAutomationSheet({
   return (
     <InkSheet open={open} onClose={onClose} title="Visual Automation Builder" scroll>
       <View style={styles.sheet}>
-        <InkInput
-          label="Automation Name"
-          value={name}
-          onChange={setName}
-          placeholder="e.g. Porch light on arrival"
-        />
+        <Labelled label={t('visionAutomations.builderName')}>
+          <InkInput
+            label={t('visionAutomations.builderName')}
+            value={name}
+            onChange={setName}
+            placeholder="e.g. Porch light on arrival"
+          />
+        </Labelled>
 
         {/* WHEN (Hook) */}
         <View style={styles.section}>

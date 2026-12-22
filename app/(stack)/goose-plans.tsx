@@ -60,8 +60,12 @@ function AddSheet({ open: shown, onClose, onAdd }: { open: boolean; onClose: () 
             ))}
           </View>
         </Labelled>
-        <InkInput label={t('goose.plans.addWhat')} value={title} onChange={setTitle} placeholder={t('goose.plans.addWhatPlaceholder')} />
-        <InkInput label={t('goose.plans.addPlace')} value={place} onChange={setPlace} placeholder={t('goose.plans.addPlacePlaceholder')} />
+        <Labelled label={t('goose.plans.addWhat')}>
+          <InkInput label={t('goose.plans.addWhat')} value={title} onChange={setTitle} placeholder={t('goose.plans.addWhatPlaceholder')} />
+        </Labelled>
+        <Labelled label={t('goose.plans.addPlace')}>
+          <InkInput label={t('goose.plans.addPlace')} value={place} onChange={setPlace} placeholder={t('goose.plans.addPlacePlaceholder')} />
+        </Labelled>
         <Labelled label={t('goose.plans.addNotes')}>
           <InkTextArea label={t('goose.plans.addNotes')} value={notes} onChange={setNotes} placeholder={t('goose.plans.addNotesPlaceholder')} rows={2} maxRows={4} />
         </Labelled>

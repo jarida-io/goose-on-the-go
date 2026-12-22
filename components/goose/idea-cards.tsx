@@ -265,6 +265,7 @@ export function AddIdeaSheet({
   onClose: () => void;
   onCreate: (body: { title: string; why?: string; notes?: string }) => Promise<IdeaCard | null>;
 }) {
+  const { t } = useTranslation();
   const theme = useInkTheme();
   const styles = makeStyles(theme);
   const [title, setTitle] = useState('');
@@ -281,14 +282,20 @@ export function AddIdeaSheet({
     <InkSheet
       open={open}
       onClose={close}
-      title="Add an idea"
-      description="Save your own idea. Goose will learn from it alongside your interests to suggest better ideas."
+      title={t('goose.ideaCards.addTitle')}
+      description={t('goose.ideaCards.addBody')}
       scroll
     >
       <View style={styles.sheet}>
-        <InkInput label="Idea" value={title} onChange={setTitle} placeholder="e.g. Weekend pottery workshop" />
-        <InkInput label="Why or inspiration" value={why} onChange={setWhy} placeholder="Optional" />
-        <InkTextArea label="Notes" value={notes} onChange={setNotes} placeholder="Optional" rows={2} maxRows={4} />
+        <Labelled label={t('goose.ideaCards.addIdea')}>
+          <InkInput label={t('goose.ideaCards.addIdea')} value={title} onChange={setTitle} placeholder={t('goose.ideaCards.addIdeaPlaceholder')} />
+        </Labelled>
+        <Labelled label={t('goose.ideaCards.addWhy')}>
+          <InkInput label={t('goose.ideaCards.addWhy')} value={why} onChange={setWhy} placeholder={t('goose.ideaCards.addOptional')} />
+        </Labelled>
+        <Labelled label={t('goose.ideaCards.addNotes')}>
+          <InkTextArea label={t('goose.ideaCards.addNotes')} value={notes} onChange={setNotes} placeholder={t('goose.ideaCards.addOptional')} rows={2} maxRows={4} />
+        </Labelled>
         <InkButton
           variant="primary"
           block
@@ -305,7 +312,7 @@ export function AddIdeaSheet({
             if (created) close();
           }}
         >
-          Save idea
+          {t('goose.ideaCards.addSave')}
         </InkButton>
       </View>
     </InkSheet>
