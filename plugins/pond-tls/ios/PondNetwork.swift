@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Pondnet
+import UIKit
 
 /// Owns the application-scoped node. Credentials are never exported to JavaScript.
 final class PondNetwork {
@@ -10,6 +11,8 @@ final class PondNetwork {
   private static var activeProfile: [String]?
   private static var runningProfile: [String]?
   private static var targets: [String] = []
+  private static var pathMonitor: NWPathMonitor?
+  private static var foregroundObserver: NSObjectProtocol?
 
   private static func checked<T>(_ action: (AutoreleasingUnsafeMutablePointer<NSError?>) -> T) throws -> T {
     var error: NSError?
@@ -65,7 +68,23 @@ final class PondNetwork {
     try applyTargets(targets)
     let result = try checked { MobileStatus($0) }
     started = true
+    followNetworkChanges()
     return result
+  }
+  /// The sandbox gives the Go node no route socket, so it never sees Wi-Fi give way to cellular
+  /// on its own; without this it keeps its old endpoints and reaches nothing until Wi-Fi returns.
+  /// A switch while the app was suspended may never be reported, so coming to the front counts too.
+  private static func followNetworkChanges() {
+    let monitor = NWPathMonitor()
+    monitor.pathUpdateHandler = { path in MobileNetworkChanged(path.availableInterfaces.first?.name ?? "") }
+    monitor.start(queue: DispatchQueue(label: "PondNetwork.path"))
+    pathMonitor = monitor
+    foregroundObserver = NotificationCenter.default.addObserver(
+      forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil
+    ) { _ in
+      lock.lock(); let name = pathMonitor?.currentPath.availableInterfaces.first?.name; lock.unlock()
+      MobileNetworkChanged(name ?? "")
+    }
   }
   static func status() throws -> String { lock.lock(); defer { lock.unlock() }; return try checked { MobileStatus($0) } }
   static func activate(_ profile: String, _ control: String) throws {
@@ -129,7 +148,12 @@ final class PondNetwork {
     do { _ = try checked { MobilePrune(directory.path, "", $0) } }
     catch { NSLog("PondNetwork: node identities were not erased: %@", String(describing: error)); throw error }
   }
-  private static func stop() { port = nil; password = nil; runningProfile = nil; MobileStop() }
+  private static func stop() {
+    pathMonitor?.cancel(); pathMonitor = nil
+    if let foregroundObserver { NotificationCenter.default.removeObserver(foregroundObserver) }
+    foregroundObserver = nil
+    port = nil; password = nil; runningProfile = nil; MobileStop()
+  }
 
   static func apply(_ config: URLSessionConfiguration, url: URL) throws {
     lock.lock(); defer { lock.unlock() }
