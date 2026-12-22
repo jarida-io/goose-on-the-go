@@ -63,6 +63,7 @@ import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { useActivitySummary } from '@/view-models/use-activity-summary';
 import { useConversationTelemetry, useConversationTurns } from '@/view-models/use-conversation-telemetry';
+import { useKeepPlace } from '@/view-models/use-keep-place';
 import { useLogExport } from '@/view-models/use-log-export';
 import { useSnackbar } from '@/providers/snackbar-provider';
 import { useProblems } from '@/view-models/use-problems';
@@ -216,6 +217,7 @@ export default function ActivityScreen() {
     [actions, activitySummary.actions, showingProblems],
   );
   const pull = usePullToRefresh(reloadShown);
+  const keepPlace = useKeepPlace();
 
   const renderItem = useCallback(
     ({ item }: { item: ActivityEvent }) => <EventRow item={item} showType={activeTab === 'all'} />,
@@ -313,7 +315,7 @@ export default function ActivityScreen() {
           keyExtractor={keyExtractor}
           renderItem={renderItem}
           // A poll puts newer events above; this keeps the row being read where it is.
-          maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+          {...keepPlace}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl {...pull} />}
