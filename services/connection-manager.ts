@@ -222,7 +222,8 @@ export class ConnectionManager {
       let remoteStarted = false;
       let remoteDone = remote === null;
       let tunnelDone = tunnel === null;
-      let discoveryDone = mobileOnly;
+      // An address someone chose is tried whatever this phone reports: the Pond may just have given it.
+      let discoveryDone = mobileOnly && !this.candidate;
       let settled = false;
       let headStart: ReturnType<typeof setTimeout> | null = null;
       const finish = (route: Route | null) => {

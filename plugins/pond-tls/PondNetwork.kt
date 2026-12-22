@@ -34,6 +34,9 @@ object PondNetwork {
 
   private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
+  /** What [hostsNetwork] last found, so only a change is logged. */
+  @Volatile private var hosting: Boolean? = null
+
   /**
    * Per pinned Pond origin, whether the last request to it got an answer: any HTTP response,
    * since only the Pond can complete the pinned TLS handshake. Fed by [observe] from every
@@ -130,20 +133,24 @@ object PondNetwork {
       }
     })
   }
-  /**
-   * Whether this phone is sharing a network of its own, such as a hotspot. Android reports only the
-   * networks it has joined, so a private address on any other interface is one it hands out itself.
-   * Told apart that way and not by name, which differs by maker (`swlan0` on the A57). Mobile-data
-   * interfaces that are not reported to apps carry no multicast.
-   */
+  /** Whether this phone is sharing a network of its own; see [HostedNetwork]. */
   fun hostsNetwork(): Boolean {
     val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     @Suppress("DEPRECATION")
-    val joined = manager.allNetworks.mapNotNull { manager.getLinkProperties(it)?.interfaceName }.toSet()
-    return NetworkInterface.getNetworkInterfaces()?.asSequence().orEmpty().any { item ->
-      item.name !in joined && item.isUp && !item.isLoopback && !item.isPointToPoint && item.supportsMulticast() &&
-        item.interfaceAddresses.any { it.address is Inet4Address && it.address.isSiteLocalAddress }
+    val waysOut = manager.allNetworks.mapNotNull { manager.getLinkProperties(it) }
+      .filter { properties -> properties.routes.any { it.isDefaultRoute } }.mapNotNull { it.interfaceName }.toSet()
+    val faces = NetworkInterface.getNetworkInterfaces()?.asSequence().orEmpty()
+      .filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
+      .map { item ->
+        NetworkFace(item.name, item.supportsMulticast(),
+          item.interfaceAddresses.any { it.address is Inet4Address && it.address.isSiteLocalAddress })
+      }.toList()
+    val hosted = HostedNetwork.present(faces, waysOut)
+    if (hosting != hosted) {
+      hosting = hosted
+      android.util.Log.i("PondNetwork", "sharing a network: $hosted; interfaces $faces, ways out $waysOut")
     }
+    return hosted
   }
   private fun observeNetwork() {
     val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

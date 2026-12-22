@@ -448,11 +448,12 @@ describe('a phone sharing its own hotspot', () => {
     expect(manager.savedProfile?.localUrls).toEqual([hosted, ...profile.localUrls]);
   });
 
-  it('sends no home address out over mobile data when it shares nothing', async () => {
+  it('tries only the address it was given when it says it shares nothing', async () => {
     const probe = sharing(false);
     await manager.configure(localOnly, pin);
     manager.environment(true, true); await manager.recover();
-    expect(await manager.tryAddress(hosted)).toBeNull();
     expect(probe).not.toHaveBeenCalled();
+    expect(await manager.tryAddress(hosted)).toBe(hosted);
+    expect(probe.mock.calls).toEqual([[hosted]]);
   });
 });

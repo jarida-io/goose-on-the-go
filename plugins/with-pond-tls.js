@@ -100,6 +100,7 @@ tasks.named('preBuild').configure { dependsOn 'verifyPondNetworkAbis' }
     fs.copyFileSync(path.join(__dirname, 'pond-tls/PondNetwork.kt'), path.join(java, 'PondNetwork.kt'));
     fs.copyFileSync(path.join(__dirname, 'pond-tls/PondNetworkService.kt'), path.join(java, 'PondNetworkService.kt'));
     fs.copyFileSync(path.join(__dirname, 'pond-tls/RemoteNotice.kt'), path.join(java, 'RemoteNotice.kt'));
+    fs.copyFileSync(path.join(__dirname, 'pond-tls/HostedNetwork.kt'), path.join(java, 'HostedNetwork.kt'));
     const assets = path.join(root, 'main/assets');
     fs.mkdirSync(assets, { recursive: true });
     fs.copyFileSync(path.join(mod.modRequest.projectRoot, 'native/pondnet/THIRD_PARTY_NOTICES.txt'), path.join(assets, 'pond-network-notices.txt'));
@@ -111,7 +112,7 @@ tasks.named('preBuild').configure { dependsOn 'verifyPondNetworkAbis' }
     fs.copyFileSync(archive, path.join(libs, 'pondnet.aar'));
     const tests = path.join(root, 'test/java/io/jarida/pondtls');
     fs.mkdirSync(tests, { recursive: true });
-    for (const test of ['PondTlsTest.kt', 'PondProxyTest.kt', 'RemoteNoticeTest.kt']) {
+    for (const test of ['PondTlsTest.kt', 'PondProxyTest.kt', 'RemoteNoticeTest.kt', 'HostedNetworkTest.kt']) {
       fs.copyFileSync(path.join(__dirname, 'pond-tls', test), path.join(tests, test));
     }
     // allowDebugCleartext (or POND_DEV_METRO_LAN=1) lets a debug build connect to HTTP endpoints
