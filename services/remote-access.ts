@@ -224,6 +224,38 @@ export async function enableRemoteAccess(profileId: string, localUrl: string, pr
   }
 }
 
+/** How long a node that has just joined may take to reach the Pond for the first time. */
+const FIRST_REACH_MS = 30_000;
+const FIRST_REACH_WAIT_MS = 1_000;
+
+/**
+ * Whether the Pond answers on its tailnet address, given time to start doing so.
+ *
+ * A node that has only just been approved has still to learn of the Pond and find a path to it.
+ * One 3 s probe was too soon: on 2026-12-22 the Pond registered the phone and the app, a second
+ * later, gave up and discarded it. An untrusted answer throws and is never tried again.
+ */
+export async function firstReach(
+  probe: () => Promise<boolean>,
+  check: () => void,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now: () => number = Date.now,
+): Promise<boolean> {
+  const started = now();
+  for (let tries = 1; ; tries++) {
+    check();
+    const answered = await probe();
+    const ms = now() - started;
+    if (answered || ms >= FIRST_REACH_MS) {
+      const log = { kind: 'remote_first_reach', answered, tries, ms };
+      if (answered) console.info('[remote] the Pond answered on its new route', log);
+      else console.warn('[remote] the Pond never answered on its new route', log);
+      return answered;
+    }
+    await wait(FIRST_REACH_WAIT_MS);
+  }
+}
+
 /**
  * Bring the embedded node back if it did not survive the app being backgrounded.
  *
