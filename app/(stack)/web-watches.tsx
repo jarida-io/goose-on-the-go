@@ -104,9 +104,11 @@ export default function WebWatchesScreen() {
         <View style={styles.sheet}>
           <View style={styles.hero}>
             <GIcon name="bell" size={28} />
-            <InkText size="sm" tone="secondary">
-              Goose can let you know when a website updates the content you are interested in.
-            </InkText>
+            <View style={styles.heroWords}>
+              <InkText size="sm" tone="secondary">
+                Goose can let you know when a website updates the content you are interested in.
+              </InkText>
+            </View>
           </View>
           <Labelled label={t('webWatches.urlLabel')}>
             <InkInput
@@ -157,5 +159,6 @@ const makeStyles = (c: ThemeColors) =>
     addBtn: { alignSelf: 'flex-start' },
     sheet: { gap: Spacing.md, paddingBottom: Spacing.xl },
     hero: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+    heroWords: { flex: 1 },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   });
