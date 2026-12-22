@@ -7,10 +7,8 @@
  * names and words read `[redacted]` there, as on any Pond; on, they read as said.
  *
  * A home Pond refuses all of it, so the screen says so and opens nothing. The Advanced page lists
- * this screen only on a test Pond; the check here covers a link that reaches it anyway. Dev builds
- * only for now, like the Developer screen it opens from. The journey gives it to a developer role
- * on test Ponds; when the Pond has roles (jarida-io/goose-in-a-pond#616), that check replaces
- * `__DEV__`.
+ * this screen only on a test Pond; the check here covers a link that reaches it anyway. The test
+ * Pond mark is developer mode, so a release build opens it too.
  *
  * A list, not a scroll view: the log is a live stream holding up to `LOG_LINES_KEPT` lines, and
  * everything above it rides in the list's header so the lines themselves stay virtualised.
@@ -18,7 +16,7 @@
 
 import React, { useCallback, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
-import { Redirect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { InkEmptyState, InkButton, InkSpinner, InkSwitch, InkText } from '@/components/ui/ink';
 
@@ -155,12 +153,6 @@ function TimingTable({ timings, deviceNames }: { timings: CommandTiming[]; devic
 }
 
 export default function DebugScreen() {
-  // Kept apart from the content so its hooks run only when it renders; see DeveloperScreen.
-  if (!__DEV__) return <Redirect href="/(tabs)" />;
-  return <DebugScreenContent />;
-}
-
-function DebugScreenContent() {
   const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const router = useRouter();
