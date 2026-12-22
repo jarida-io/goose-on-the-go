@@ -47,9 +47,14 @@ export default function PondWifiScreen() {
             icon="wifi"
             title={phase.ssid ? t('bleSetup.wifi.unreachableTitle', { ssid: phase.ssid }) : t('bleSetup.wifi.unreachableTitleWired')}
             action={
-              <InkButton variant="primary" icon="refresh" loading={phase.checking} onPress={wifi.actions.checkAgain}>
-                {t('bleSetup.wifi.checkAgain')}
-              </InkButton>
+              <View style={styles.actions}>
+                <InkButton variant="primary" icon="refresh" loading={phase.checking} onPress={wifi.actions.checkAgain}>
+                  {t('bleSetup.wifi.checkAgain')}
+                </InkButton>
+                <InkButton variant="quiet" disabled={phase.checking} onPress={wifi.actions.chooseAnother}>
+                  {t('bleSetup.wifi.chooseAnother')}
+                </InkButton>
+              </View>
             }
           >
             {phase.ssid ? t('bleSetup.wifi.unreachableBody', { ssid: phase.ssid }) : t('bleSetup.wifi.unreachableBodyWired')}
@@ -69,7 +74,7 @@ export default function PondWifiScreen() {
             icon="bluetooth"
             title={t('bleSetup.wifi.lostTitle')}
             action={
-              <View style={styles.lostActions}>
+              <View style={styles.actions}>
                 {resumable ? (
                   <InkButton variant="primary" icon="refresh" onPress={wifi.actions.reconnect}>
                     {t('bleSetup.wifi.reconnect')}
@@ -134,5 +139,5 @@ const makeStyles = (c: ThemeColors) =>
     safe: { flex: 1, backgroundColor: c.background },
     scroll: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.md, paddingBottom: Spacing.xl, gap: Spacing.lg },
     start: { alignItems: 'flex-start' },
-    lostActions: { gap: Spacing.sm, alignItems: 'center' },
+    actions: { gap: Spacing.sm, alignItems: 'center' },
   });

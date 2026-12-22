@@ -4,6 +4,9 @@
  *
  * The pairing is kept the moment there is an address, before anything is reached: the tokens exist
  * only in memory until then, and a phone that has not joined that network yet must not lose them.
+ *
+ * A phone already paired (a rescue over Bluetooth) keeps the pairing it has, with its other saved
+ * addresses and remote access: the Pond's new address is only tried, and kept once it answers.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -52,6 +55,8 @@ export interface UsePondWifi {
     reconnect: () => void;
     join: (ssid: string, passphrase: string, hidden?: boolean) => void;
     checkAgain: () => void;
+    /** List networks again: the one the Pond says it is on is no use to this phone. */
+    chooseAnother: () => void;
     findAgain: () => void;
   };
 }
@@ -59,11 +64,13 @@ export interface UsePondWifi {
 // Inside the Pond's 120 s idle limit with room to spare, while someone types a password.
 const KEEP_ALIVE_MS = 45_000;
 const REACH_TRIES = 3;
+// A Pond takes seconds to notice its router is gone, and until then says it is still connected.
+const RECHECK_MS = 5_000;
 
 export function usePondWifi(): UsePondWifi {
   const { t } = useTranslation();
   const router = useRouter();
-  const { adoptPairing, checkHealth } = useServer();
+  const { adoptPairing, checkHealth, keepRotatedTokens, pairedPin, refreshToken, tryAddress } = useServer();
   const [held, setHeld] = useState(heldSetup);
   // A resume replaces the held session; callbacks read the current one rather than the first.
   const heldRef = useRef(held);
@@ -71,7 +78,10 @@ export function usePondWifi(): UsePondWifi {
   const [networks, setNetworks] = useState<WifiNetwork[]>([]);
   const [failure, setFailure] = useState<UsePondWifi['data']['failure']>(null);
   const [scanFailure, setScanFailure] = useState<string | null>(null);
-  const adopted = useRef(false);
+  /** This phone has the pairing saved already: from an earlier setup, or from this one's handover. */
+  const kept = useRef(!!held && pairedPin === held.pin && refreshToken === held.tokens.refresh_token);
+  /** Where a phone with a saved pairing looks for the Pond. */
+  const target = useRef<string | null>(null);
   const reaching = useRef(false);
 
   const lose = useCallback((e: unknown) => {
@@ -89,7 +99,7 @@ export function usePondWifi(): UsePondWifi {
       setPhase((p) => (p.kind === 'unreachable' ? { ...p, checking: true } : p));
       try {
         for (let i = 0; i < REACH_TRIES; i++) {
-          if (await checkHealth()) {
+          if (target.current ? await tryAddress(target.current) : await checkHealth()) {
             void confirm();
             releaseSetup();
             router.replace((await setupNeededNow()) ? '/(onboarding)/owner-setup' : '/(tabs)');
@@ -101,7 +111,7 @@ export function usePondWifi(): UsePondWifi {
         reaching.current = false;
       }
     },
-    [checkHealth, router],
+    [checkHealth, router, tryAddress],
   );
 
   const handover = useCallback(
@@ -109,10 +119,12 @@ export function usePondWifi(): UsePondWifi {
       const current = heldRef.current;
       if (!current) return;
       setPhase({ kind: 'handover', ssid });
-      if (!adopted.current) {
+      if (kept.current) {
+        target.current = handoverProfile(at).localUrls[0];
+      } else {
         try {
           await adoptPairing(handoverProfile(at), current.pin, current.tokens);
-          adopted.current = true;
+          kept.current = true;
         } catch {
           void reject();
           setFailure({ ssid: ssid ?? '', message: t('pairing.failed') });
@@ -174,6 +186,24 @@ export function usePondWifi(): UsePondWifi {
     }, KEEP_ALIVE_MS);
     return () => clearInterval(timer);
   }, [held, choosing, lose]);
+
+  const unreachable = phase.kind === 'unreachable';
+  useEffect(() => {
+    if (!unreachable) return;
+    const timer = setInterval(() => {
+      const channel = heldRef.current?.channel;
+      if (!channel || channel.isClosed || reaching.current) return;
+      channel.status().then(
+        (status) => {
+          if (reaching.current || onlineAt(status)) return;
+          console.info('[pond-wifi] the Pond has no network after all; listing networks');
+          void scan();
+        },
+        (e: unknown) => console.info('[pond-wifi] the Pond did not say how its network is', { error: String(e) }),
+      );
+    }, RECHECK_MS);
+    return () => clearInterval(timer);
+  }, [unreachable, scan]);
 
   const unreachableSsid = phase.kind === 'unreachable' ? phase.ssid : undefined;
   useEffect(() => {
@@ -237,6 +267,8 @@ export function usePondWifi(): UsePondWifi {
         if (!resp.accepted || !next || next === was || next.pin !== was.pin) throw new Error('not resumed');
         heldRef.current = next;
         setHeld(next);
+        // The resume replaced the saved pair, so a phone that had one saved needs the new one.
+        if (kept.current && resp.session_token && resp.refresh_token) keepRotatedTokens(resp.session_token, resp.refresh_token);
         void confirm();
         await begin(next);
       } catch {
@@ -244,7 +276,7 @@ export function usePondWifi(): UsePondWifi {
         setPhase({ kind: 'lost', note: t('bleSetup.wifi.reconnectFailed') });
       }
     })();
-  }, [begin, findAgain, t]);
+  }, [begin, findAgain, keepRotatedTokens, t]);
 
   return {
     data: { phase, networks, failure, scanFailure, cardId: held?.cardId ?? '', canResume: !!held?.tokens.refresh_token },
@@ -253,6 +285,7 @@ export function usePondWifi(): UsePondWifi {
       reconnect,
       join,
       checkAgain: () => void reach(unreachableSsid ?? null),
+      chooseAnother: () => void scan(),
       findAgain,
     },
   };

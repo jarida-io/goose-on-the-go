@@ -3586,6 +3586,7 @@
       "unreachableTitleWired": "Connect this phone to your Pond's network",
       "unreachableBodyWired": "Your Pond is on your home network. Join it on this phone, and setup carries on here.",
       "checkAgain": "Check again",
+      "chooseAnother": "Choose another network",
       "lostTitle": "Lost touch with your Pond",
       "lostBody": "The Bluetooth connection to your Pond dropped. It's set up as yours, so this phone can reconnect without a code.",
       "findAgain": "Find it again",
