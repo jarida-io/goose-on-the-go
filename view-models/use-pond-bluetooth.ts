@@ -58,7 +58,7 @@ export function usePondBluetooth(): UsePondBluetooth {
 
   useEffect(() => {
     if (phase.kind !== 'looking' || busy.current || !pairedPin || !refreshToken) return;
-    const pond = nextToGreet(nearby.data.fresh, asked.current);
+    const pond = nextToGreet(nearby.data.heard, asked.current);
     if (!pond) return;
     busy.current = true;
     asked.current.add(pond.id);
@@ -104,7 +104,7 @@ export function usePondBluetooth(): UsePondBluetooth {
         busy.current = false;
       }
     })();
-  }, [phase.kind, nearby.data.fresh, nearby.actions, pairedPin, refreshToken, keepRotatedTokens, router]);
+  }, [phase.kind, nearby.data.heard, nearby.actions, pairedPin, refreshToken, keepRotatedTokens, router]);
 
   const retry = useCallback(() => {
     asked.current.clear();
