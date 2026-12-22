@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 
-import { isThisPhonesPond, nextToGreet, SEARCH_MS, searchStart, type PondBluetoothPhase } from '@/models/pond-bluetooth';
+import { isThisPhonesPond, listening, nextToGreet, SEARCH_MS, searchStart, type PondBluetoothPhase } from '@/models/pond-bluetooth';
 import { useServer } from '@/providers/server-provider';
 import { connectPond } from '@/services/ble';
 import { devicePassword } from '@/services/cpace';
@@ -56,7 +56,7 @@ export function usePondBluetooth(): UsePondBluetooth {
   }, [phase.kind]);
 
   useEffect(() => {
-    if (phase.kind !== 'looking' || busy.current || !pairedPin || !refreshToken) return;
+    if (!listening(phase) || busy.current || !pairedPin || !refreshToken) return;
     const pond = nextToGreet(nearby.data.heard, asked.current);
     if (!pond) return;
     busy.current = true;
@@ -103,7 +103,7 @@ export function usePondBluetooth(): UsePondBluetooth {
         busy.current = false;
       }
     })();
-  }, [phase.kind, nearby.data.heard, nearby.actions, pairedPin, refreshToken, keepRotatedTokens, router]);
+  }, [phase, nearby.data.heard, nearby.actions, pairedPin, refreshToken, keepRotatedTokens, router]);
 
   const retry = useCallback(() => {
     asked.current.clear();

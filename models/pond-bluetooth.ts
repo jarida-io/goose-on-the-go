@@ -40,6 +40,14 @@ export function searchStart(hydrated: boolean, paired: boolean): PondBluetoothPh
 export const SEARCH_MS = 30_000;
 
 /**
+ * Whether a Pond heard now should be asked whose it is. The scan runs on after the screen has said
+ * nothing answered, so a Pond heard late still counts.
+ */
+export function listening(phase: PondBluetoothPhase): boolean {
+  return phase.kind === 'looking' || phase.kind === 'notFound';
+}
+
+/**
  * The next advertiser to ask: one heard over Bluetooth and not asked yet, strongest signal first,
  * since the Pond that lost its network is most likely the one in the same room.
  */
