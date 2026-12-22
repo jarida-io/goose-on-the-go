@@ -14,6 +14,7 @@ import okhttp3.HttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -32,6 +33,9 @@ object PondNetwork {
   private var targets: List<String> = emptyList()
 
   private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+  /** What [hostsNetwork] last found, so only a change is logged. */
+  @Volatile private var hosting: Boolean? = null
 
   /**
    * Per pinned Pond origin, whether the last request to it got an answer: any HTTP response,
@@ -128,6 +132,25 @@ object PondNetwork {
         return result.toString()
       }
     })
+  }
+  /** Whether this phone is sharing a network of its own; see [HostedNetwork]. */
+  fun hostsNetwork(): Boolean {
+    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    @Suppress("DEPRECATION")
+    val waysOut = manager.allNetworks.mapNotNull { manager.getLinkProperties(it) }
+      .filter { properties -> properties.routes.any { it.isDefaultRoute } }.mapNotNull { it.interfaceName }.toSet()
+    val faces = NetworkInterface.getNetworkInterfaces()?.asSequence().orEmpty()
+      .filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
+      .map { item ->
+        NetworkFace(item.name, item.supportsMulticast(),
+          item.interfaceAddresses.any { it.address is Inet4Address && it.address.isSiteLocalAddress })
+      }.toList()
+    val hosted = HostedNetwork.present(faces, waysOut)
+    if (hosting != hosted) {
+      hosting = hosted
+      android.util.Log.i("PondNetwork", "sharing a network: $hosted; interfaces $faces, ways out $waysOut")
+    }
+    return hosted
   }
   private fun observeNetwork() {
     val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

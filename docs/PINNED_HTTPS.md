@@ -216,7 +216,10 @@ the phone on the same network, and the "connect this phone" state from cellular.
 ## Recovery
 
 One connection manager handles endpoint selection for the provider, REST and SSE.
-Wi-Fi prefers local candidates; cellular uses tailnet. On Wi-Fi every saved local
+Wi-Fi prefers local candidates; cellular uses tailnet. A phone sharing its own
+hotspot reports being on cellular, so it is asked whether it hosts a network
+(`hostsNetwork`) and then tries local candidates too: a Pond rescued onto that
+hotspot is one hop away. On Wi-Fi every saved local
 address is probed at once, and the tailnet joins after a 250 ms head start, or as
 soon as every local address has failed; mDNS discovery runs alongside the tailnet
 rather than ahead of it. A local answer wins whenever it comes first. A Pond that runs the

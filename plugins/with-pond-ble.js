@@ -65,7 +65,9 @@ module.exports = function withPondBle(config) {
   return withDangerousMod(config, ['android', async (mod) => {
     const java = path.join(mod.modRequest.platformProjectRoot, 'app/src/main/java/io/jarida/pondble');
     fs.mkdirSync(java, { recursive: true });
-    fs.copyFileSync(path.join(__dirname, 'pond-ble/PondBle.kt'), path.join(java, 'PondBle.kt'));
+    for (const name of ['PondBle.kt', 'PondClassic.kt']) {
+      fs.copyFileSync(path.join(__dirname, 'pond-ble', name), path.join(java, name));
+    }
     return mod;
   }]);
 };

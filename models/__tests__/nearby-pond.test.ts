@@ -1,4 +1,4 @@
-import { cardIdFromName, cardIdFromService, cardIdOf, keepPicked, mergeNearby, pruneSightings, setupAdvertUuid, signalBars } from '../nearby-pond';
+import { cardIdFromName, cardIdFromService, cardIdOf, heardOverBluetooth, keepPicked, mergeNearby, pruneSightings, setupAdvertUuid, signalBars } from '../nearby-pond';
 
 const uuid = (id: string) => `185b51bd-e038-4b6c-99b0-4e2379dd${id}`;
 const sighting = (peripheral: string, id: string | null, rssi: number, seenAt = 1, name: string | null = null) =>
@@ -83,6 +83,13 @@ describe('nearby Ponds', () => {
     expect(keepPicked([], row)).toEqual([row]);
     expect(keepPicked([row], { ...row, rssi: -90 })).toEqual([row]);
     expect(keepPicked([row], null)).toEqual([row]);
+  });
+
+  it('hears a Pond the network still lists as set up, though it is no new Pond', () => {
+    const heard = new Map([sighting('a', '7f3a', -50)]);
+    const network = [{ url: 'https://pond', setupId: '7f3a', unclaimed: false }];
+    expect(mergeNearby(heard, network)).toEqual([]);
+    expect(heardOverBluetooth(heard).map((r) => [r.id, r.peripheral])).toEqual([['7f3a', 'a']]);
   });
 
   it('forgets advertisers that have gone quiet', () => {

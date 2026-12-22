@@ -327,6 +327,19 @@ export async function restoreRemoteAccess(profileId: string, control: string): P
 }
 
 /**
+ * Whether this phone is sharing a network of its own (a Wi-Fi, USB or Bluetooth hotspot). False on
+ * a build whose bridge cannot say. Never throws.
+ */
+export async function hostsNetwork(): Promise<boolean> {
+  try {
+    return !!await NativeModules.PondTls?.hostsNetwork?.();
+  } catch {
+    console.warn('[connection] this phone could not say whether it shares a network');
+    return false;
+  }
+}
+
+/**
  * Stop this phone's node while the app is in the background. On Android the node runs under a
  * foreground service of its own, and held all day it kept the radio and processor awake whether or
  * not anything was asked of the Pond. The pairing and the node's identity stay: `resumeRemoteAccess`
