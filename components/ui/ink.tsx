@@ -38,7 +38,7 @@ import React, { useEffect, useMemo, useRef, type ComponentProps } from 'react';
 import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { selectionTick, tap, toggle } from '@/services/haptics';
-import { useKeyboardHeight } from './g-keyboard-view';
+import { useFocusedInputReveal, useKeyboardHeight } from './g-keyboard-view';
 
 // A name this file defines is not re-exported by `export *` (ECMAScript says so, and Babel's
 // transform honours it), so the wrapped components below are the ones the app gets. The
@@ -141,11 +141,10 @@ export function InkSheet(props: InkSheetProps) {
   const insets = useInkInsets();
   const windowHeight = useWindowDimensions().height;
   const scrollRef = useRef<ScrollView>(null);
-  // A sheet's action sits under its fields: once the keyboard is up, bring the end into view, or
-  // the button under the focused field stays behind the keyboard's toolbar.
-  const keyboard = useKeyboardHeight(() => {
-    requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
-  });
+  const keyboard = useKeyboardHeight();
+  // A sheet's action sits under its fields, so scroll towards it, but never past the field being
+  // typed in: a long form that went to its end hid the field and showed Delete instead.
+  const reveal = useFocusedInputReveal(() => scrollRef.current, true);
   const dragY = useRef(new Animated.Value(0)).current;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -264,7 +263,7 @@ export function InkSheet(props: InkSheetProps) {
             {scroll ? (
               <ScrollView
                 ref={scrollRef}
-                keyboardShouldPersistTaps="handled"
+                {...reveal}
                 alwaysBounceVertical={false}
                 style={sheetStyles.scroll}
                 contentContainerStyle={{ gap: theme.space[4], paddingHorizontal: gutter }}

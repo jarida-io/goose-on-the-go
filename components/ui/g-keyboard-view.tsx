@@ -51,6 +51,8 @@ import { Spacing } from '@/constants/spacing';
  * own hint, or the button under it, is not flush against the keys.
  */
 export const REVEAL_MARGIN = Spacing.xl;
+/** Room kept above the field for its label. */
+const LABEL_ROOM = 40;
 
 // iOS reports `will*` ahead of the animation, so the layout moves with the
 // keyboard rather than after it. Android only emits `did*`.
@@ -114,6 +116,7 @@ export function GKeyboardView({ children, offset = 0, style }: GKeyboardViewProp
 /** What `useFocusedInputReveal` hands to the scroller it manages. */
 export interface FocusedInputRevealProps {
   onLayout: (e: LayoutChangeEvent) => void;
+  onContentSizeChange: (width: number, height: number) => void;
   onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
   scrollEventThrottle: number;
   keyboardShouldPersistTaps: 'handled';
@@ -135,13 +138,18 @@ export interface FocusedInputRevealProps {
  * Both positions come from `measureInWindow`, so neither the navigation bar nor
  * a header above the scroller has to be accounted for by hand.
  *
+ * With `towardsEnd` it scrolls on towards the end, where a form's button is, as
+ * far as it can with the field and its label still in view.
+ *
  * @param scroller Reads the scroller's `ScrollView` instance, and is read only
  *   when a reveal runs; for a `FlatList`, its `getNativeScrollRef()`.
  */
 export function useFocusedInputReveal(
   scroller: () => ScrollView | null | undefined,
+  towardsEnd = false,
 ): FocusedInputRevealProps {
   const offset = useRef(0);
+  const content = useRef(0);
   const height = useRef(0);
 
   const reveal = useCallback(() => {
@@ -151,12 +159,15 @@ export function useFocusedInputReveal(
     if (!input || !scroll || !host) return;
     host.measureInWindow((_x, top, _width, visible) => {
       input.measureInWindow((_fieldX, fieldTop, _fieldWidth, fieldHeight) => {
-        const overflow = fieldTop + fieldHeight + REVEAL_MARGIN - (top + visible);
-        if (fieldTop < top || overflow <= 0) return;
+        if (fieldTop < top) return;
+        const overflow = towardsEnd
+          ? Math.min(content.current - visible - offset.current, fieldTop - top - LABEL_ROOM)
+          : fieldTop + fieldHeight + REVEAL_MARGIN - (top + visible);
+        if (overflow <= 0) return;
         scroll.scrollTo({ y: offset.current + overflow, animated: true });
       });
     });
-  }, [scroller]);
+  }, [scroller, towardsEnd]);
 
   const keyboard = useKeyboardHeight(
     useCallback((wasUp: boolean) => {
@@ -178,7 +189,11 @@ export function useFocusedInputReveal(
     offset.current = e.nativeEvent.contentOffset.y;
   }, []);
 
-  return { onLayout, onScroll, scrollEventThrottle: 16, keyboardShouldPersistTaps: 'handled' };
+  const onContentSizeChange = useCallback((_width: number, next: number) => {
+    content.current = next;
+  }, []);
+
+  return { onLayout, onContentSizeChange, onScroll, scrollEventThrottle: 16, keyboardShouldPersistTaps: 'handled' };
 }
 
 export interface GKeyboardScrollViewProps

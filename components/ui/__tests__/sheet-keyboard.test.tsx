@@ -83,11 +83,32 @@ describe('InkSheet and the keyboard', () => {
     expect(lift(tree)).toBe(0);
   });
 
-  it('scrolls to its end when the keyboard comes up, so the button under the field shows', () => {
-    const scrollToEnd = jest.fn();
-    jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockImplementation(scrollToEnd);
-    render();
+  /** Brings the keyboard up over a sheet showing 300 of its content, the field `fieldTop` into it. */
+  function typeInto(fieldTop: number, contentHeight: number) {
+    const measured = (y: number, h: number) => ({
+      measureInWindow: (cb: (...n: number[]) => void) => cb(0, y, 400, h),
+    });
+    jest
+      .spyOn(ScrollView.prototype, 'getNativeScrollRef')
+      .mockReturnValue(measured(100, 300) as unknown as ReturnType<ScrollView['getNativeScrollRef']>);
+    jest
+      .spyOn(TextInput.State, 'currentlyFocusedInput')
+      .mockReturnValue(measured(100 + fieldTop, 50) as unknown as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    scrollTo.mockClear();
+    const tree = render();
+    const scroller = () => tree.root.findByType(ScrollView).props;
+    act(() => scroller().onContentSizeChange(400, contentHeight));
     emit(ios ? 'keyboardWillShow' : 'keyboardDidShow', 320);
-    expect(scrollToEnd).toHaveBeenCalledWith({ animated: true });
+    act(() => scroller().onLayout({ nativeEvent: { layout: { height: 300 } } }));
+    return scrollTo;
+  }
+
+  it('scrolls a short form to its end, so the button under the field shows', () => {
+    expect(typeInto(120, 360)).toHaveBeenCalledWith({ y: 60, animated: true });
+  });
+
+  it('keeps the field being typed in on a form too long to show it and the end', () => {
+    expect(typeInto(120, 1500)).toHaveBeenCalledWith({ y: 80, animated: true });
   });
 });
