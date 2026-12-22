@@ -27,6 +27,11 @@ export interface ConnectionDependencies {
    * soon. Until then a probe of the tailnet address can only fail. Omitted, the probe decides.
    */
   remoteReady?: (abandoned: () => boolean) => Promise<boolean>;
+  /**
+   * Whether this phone is sharing a network of its own, such as a hotspot. It reports being on
+   * mobile data then, but a Pond on that network is one hop away. Omitted, it shares none.
+   */
+  hostsNetwork?: () => Promise<boolean>;
 }
 
 /**
@@ -209,13 +214,15 @@ export class ConnectionManager {
     // which can take seconds, alongside remote rather than ahead of it.
     // What the remote route came to on the last pass, for the log when nothing answers.
     let remoteOutcome: 'none' | 'node_not_ready' | 'no_answer' = remote === null && tunnel === null ? 'none' : 'no_answer';
+    // On mobile data with no network of this phone's own, no home address can be reached.
+    let mobileOnly = this.cellular;
     const race = () => new Promise<Route | null>((resolve) => {
-      const local = this.cellular ? [] : [...profile.localUrls];
+      const local = mobileOnly ? [] : [...profile.localUrls];
       let pendingLocal = local.length;
       let remoteStarted = false;
       let remoteDone = remote === null;
       let tunnelDone = tunnel === null;
-      let discoveryDone = this.cellular;
+      let discoveryDone = mobileOnly;
       let settled = false;
       let headStart: ReturnType<typeof setTimeout> | null = null;
       const finish = (route: Route | null) => {
@@ -280,6 +287,8 @@ export class ConnectionManager {
           if (!current()) return null;
         }
         try {
+          if (this.cellular) mobileOnly = !await this.deps.hostsNetwork?.();
+          if (!current()) return null;
           const route = await race();
           if (!current()) return null;
           if (route) this.answered(route.state);
@@ -291,7 +300,7 @@ export class ConnectionManager {
             this.attempts = 0; this.publish('remote', route.url);
             // While on Wi-Fi, periodically reconsider LAN after a temporary local outage.
             // Stop after six unsuccessful passes; network/resume events reset this budget.
-            if (!this.cellular && this.localRechecks++ < 6) {
+            if (!mobileOnly && this.localRechecks++ < 6) {
               this.timer = setTimeout(() => { this.timer = null; if (current()) void this.recover(true); }, 30_000);
             }
             return route.url;
@@ -302,12 +311,12 @@ export class ConnectionManager {
       }
       if (current()) {
         console.info('[connection] no route answered', {
-          kind: 'route_unavailable', cellular: this.cellular, local: this.cellular ? 0 : profile.localUrls.length,
+          kind: 'route_unavailable', cellular: this.cellular, hosting: this.cellular && !mobileOnly, local: mobileOnly ? 0 : profile.localUrls.length,
           remote: remoteOutcome, trustRejected, attempt: this.attempts + 1,
         });
         this.retryAfter = Date.now() + Math.min(MAX_BACKOFF_MS, 1000 * 2 ** Math.min(this.attempts, BACKOFF_STEPS - 1)) * (0.75 + Math.random() * 0.5);
         this.attempts = Math.min(this.attempts + 1, BACKOFF_STEPS);
-        this.failures++; this.reason = unreachableReason(this.cellular, remoteOutcome); this.nextCheckAt = this.retryAfter;
+        this.failures++; this.reason = unreachableReason(mobileOnly, remoteOutcome); this.nextCheckAt = this.retryAfter;
         console.info('[connection] next check scheduled', {
           kind: 'route_retry_scheduled', reason: trustRejected ? 'trust' : this.reason, failures: this.failures,
           cellular: this.cellular, remote: remoteOutcome, inMs: Math.max(0, Math.round(this.retryAfter - Date.now())),

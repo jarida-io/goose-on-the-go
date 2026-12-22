@@ -31,6 +31,20 @@ final class PondNetwork {
     if bytes == [100, 100, 100, 100] || ["fd7a:115c:a1e0::53", "fd7a:115c:a1e0:0:0:0:0:53"].contains(host.lowercased()) { return false }
     return (parts.count == 4 && bytes.count == 4 && bytes.allSatisfy { (0...255).contains($0) } && bytes[0] == 100 && (64...127).contains(bytes[1])) || host.lowercased().hasPrefix("fd7a:115c:a1e0:")
   }
+  /// Whether this phone is sharing its connection: iOS puts Personal Hotspot on a `bridge` interface.
+  static func hostsNetwork() -> Bool {
+    var first: UnsafeMutablePointer<ifaddrs>?
+    guard getifaddrs(&first) == 0, let start = first else { return false }
+    defer { freeifaddrs(start) }
+    return sequence(first: start, next: { $0.pointee.ifa_next }).contains { entry in
+      let item = entry.pointee
+      guard let address = item.ifa_addr else { return false }
+      return address.pointee.sa_family == UInt8(AF_INET)
+        && String(cString: item.ifa_name).hasPrefix("bridge")
+        && item.ifa_flags & UInt32(IFF_UP) != 0
+    }
+  }
+
   static func configure(_ origins: [String]) throws {
     lock.lock(); defer { lock.unlock() }
     let next: [String] = origins.compactMap { text in

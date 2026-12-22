@@ -14,6 +14,7 @@ import okhttp3.HttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -128,6 +129,21 @@ object PondNetwork {
         return result.toString()
       }
     })
+  }
+  /**
+   * Whether this phone is sharing a network of its own, such as a hotspot. Android reports only the
+   * networks it has joined, so a private address on any other interface is one it hands out itself.
+   * Told apart that way and not by name, which differs by maker (`swlan0` on the A57). Mobile-data
+   * interfaces that are not reported to apps carry no multicast.
+   */
+  fun hostsNetwork(): Boolean {
+    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    @Suppress("DEPRECATION")
+    val joined = manager.allNetworks.mapNotNull { manager.getLinkProperties(it)?.interfaceName }.toSet()
+    return NetworkInterface.getNetworkInterfaces()?.asSequence().orEmpty().any { item ->
+      item.name !in joined && item.isUp && !item.isLoopback && !item.isPointToPoint && item.supportsMulticast() &&
+        item.interfaceAddresses.any { it.address is Inet4Address && it.address.isSiteLocalAddress }
+    }
   }
   private fun observeNetwork() {
     val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

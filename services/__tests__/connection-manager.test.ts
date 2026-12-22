@@ -421,3 +421,38 @@ describe('the Pond\'s public tunnel', () => {
     expect(third.current.state).toBe('reconnecting');
   });
 });
+
+/**
+ * The A57 was the Pond's hotspot on 2026-12-22: a rescue moved the Pond onto it, one hop away, and
+ * the app never tried it, because a phone sharing its connection reports being on mobile data.
+ */
+describe('a phone sharing its own hotspot', () => {
+  const hosted = 'https://10.192.79.67:4443';
+  let manager: ConnectionManager;
+  // Stops the retry timer even when a check fails, so the run can end.
+  afterEach(() => manager.environment(false, false));
+  const sharing = (hosting: boolean) => {
+    const { deps } = fixture();
+    const reached = jest.fn(async (url: string) => url === hosted);
+    manager = new ConnectionManager({ ...deps, probe: reached, hostsNetwork: async () => hosting });
+    return reached;
+  };
+  const localOnly: ConnectionProfile = { version: 2, host: profile.host, port: profile.port, localUrls: profile.localUrls, remoteAccess: { mode: 'local' } };
+
+  it('reaches a Pond that joined it, and keeps the address', async () => {
+    sharing(true);
+    await manager.configure(localOnly, pin);
+    manager.environment(true, true); await manager.recover();
+    expect(await manager.tryAddress(hosted)).toBe(hosted);
+    expect(manager.current).toEqual({ state: 'local', url: hosted });
+    expect(manager.savedProfile?.localUrls).toEqual([hosted, ...profile.localUrls]);
+  });
+
+  it('sends no home address out over mobile data when it shares nothing', async () => {
+    const probe = sharing(false);
+    await manager.configure(localOnly, pin);
+    manager.environment(true, true); await manager.recover();
+    expect(await manager.tryAddress(hosted)).toBeNull();
+    expect(probe).not.toHaveBeenCalled();
+  });
+});
