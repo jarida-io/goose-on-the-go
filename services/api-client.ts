@@ -3214,11 +3214,13 @@ export class PondApiClient {
     return this.post('/api/v1/connections/bluetooth/power', body);
   }
 
-  async bluetoothConnect(address: string): Promise<unknown> {
+  /** Pair, trust and connect. `connected` false: paired, but the device offers no connection (a phone). */
+  async bluetoothConnect(address: string): Promise<{ connected?: boolean; paired?: boolean }> {
     return this.request('/api/v1/connections/bluetooth/connect', {
       method: 'POST',
       body: JSON.stringify({ address }),
-      signal: timeoutSignal(30_000),
+      // The Pond finds the device again, then waits up to 45 s for the person to accept on it.
+      signal: timeoutSignal(90_000),
     });
   }
 
