@@ -155,6 +155,7 @@ export default function StackLayout() {
       <Stack.Screen name="pond-health" options={{ title: t('screens.pondHealth') }} />
       <Stack.Screen name="pond-reliability" options={{ title: t('screens.pondReliability') }} />
       <Stack.Screen name="pond-power" options={{ title: t('screens.pondPower') }} />
+      <Stack.Screen name="pond-reset" options={{ title: t('screens.pondReset') }} />
       <Stack.Screen name="agent" options={{ title: t('screens.agent') }} />
       <Stack.Screen name="voice-agent" options={{ title: t('screens.voiceAgent') }} />
       <Stack.Screen name="voice-match" options={{ title: t('screens.voiceMatch') }} />
