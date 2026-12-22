@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { InkButton, InkNotice, InkText, useInkTheme } from '@/components/ui/ink';
 
 import { GPressable } from '@/components/ui/g-pressable';
@@ -17,7 +18,7 @@ export function PasscodePad({
   error,
   busy,
   autoSubmit = true,
-  submitLabel = 'Continue',
+  submitLabel,
   forgotLabel,
   onForgot,
   onChange,
@@ -37,6 +38,7 @@ export function PasscodePad({
   onChange: (next: string) => void;
   onSubmit: (code: string) => void;
 }) {
+  const { t } = useTranslation();
   const theme = useInkTheme();
   const press = (k: string) => {
     if (busy || !k) return;
@@ -80,7 +82,7 @@ export function PasscodePad({
             disabled={!k || busy}
             onPress={() => press(k)}
             accessibilityRole={k ? 'button' : undefined}
-            accessibilityLabel={k === '⌫' ? 'Delete' : k || undefined}
+            accessibilityLabel={k === '⌫' ? t('passcodePad.deleteDigit') : k || undefined}
             style={[
               padStyles.key,
               k ? { borderColor: theme.color.line, backgroundColor: theme.color.chrome } : padStyles.blankKey,
@@ -92,7 +94,7 @@ export function PasscodePad({
       </View>
       {value.length >= length ? (
         <InkButton variant="primary" block loading={busy} onPress={() => onSubmit(value)}>
-          {submitLabel}
+          {submitLabel ?? t('setup.continue')}
         </InkButton>
       ) : null}
       {forgotLabel && onForgot ? (

@@ -123,7 +123,7 @@ export default function GooseDeliverableScreen() {
               </ListSection>
             ) : null}
 
-            <ListSection title="Use this">
+            <ListSection title={t('gooseHub.use.title')}>
               <View style={styles.actions}>
                 <InkButton
                   variant="primary"
@@ -135,7 +135,7 @@ export default function GooseDeliverableScreen() {
                     })
                   }
                 >
-                  Chat about this
+                  {t('goose.ideas.chat')}
                 </InkButton>
                 {d.body.trim() ? (
                   <InkButton
@@ -145,13 +145,13 @@ export default function GooseDeliverableScreen() {
                       const result = await copyText(`${d.title}\n\n${d.body}`.trim());
                       if (result === 'copied') {
                         void confirm();
-                        showSnackbar({ message: 'Copied to clipboard', tone: 'success' });
+                        showSnackbar({ message: t('gooseHub.use.copied'), tone: 'success' });
                       } else if (result === 'failed') {
-                        showSnackbar({ message: 'Could not copy to clipboard', tone: 'danger' });
+                        showSnackbar({ message: t('gooseHub.use.copyFailed'), tone: 'danger' });
                       }
                     }}
                   >
-                    Copy
+                    {t('gooseHub.use.copy')}
                   </InkButton>
                 ) : null}
                 <InkButton
@@ -168,15 +168,15 @@ export default function GooseDeliverableScreen() {
                         notes: (d.hook || d.body).slice(0, 500) || null,
                       });
                       void confirm();
-                      showSnackbar({ message: 'Added to your to-dos', tone: 'success' });
+                      showSnackbar({ message: t('goose.ideaCards.todoAdded'), tone: 'success' });
                     } catch {
-                      showSnackbar({ message: 'Could not create to-do', tone: 'danger' });
+                      showSnackbar({ message: t('gooseHub.use.todoFailed'), tone: 'danger' });
                     } finally {
                       setUsingBusy(null);
                     }
                   }}
                 >
-                  Make to-do
+                  {t('gooseHub.use.makeTodo')}
                 </InkButton>
                 <InkButton
                   variant="quiet"
@@ -192,15 +192,15 @@ export default function GooseDeliverableScreen() {
                         notes: d.body.slice(0, 500),
                       });
                       void confirm();
-                      showSnackbar({ message: 'Saved as an idea', tone: 'success' });
+                      showSnackbar({ message: t('gooseHub.use.ideaSaved'), tone: 'success' });
                     } catch {
-                      showSnackbar({ message: 'Could not save idea', tone: 'danger' });
+                      showSnackbar({ message: t('gooseHub.use.ideaFailed'), tone: 'danger' });
                     } finally {
                       setUsingBusy(null);
                     }
                   }}
                 >
-                  Save as idea
+                  {t('gooseHub.use.saveIdea')}
                 </InkButton>
               </View>
             </ListSection>

@@ -184,12 +184,16 @@ export default function ConversationsScreen() {
   );
 
   const tabRef = useRef(tab);
-  tabRef.current = tab;
   const pickTabRef = useRef(pickTab);
-  pickTabRef.current = pickTab;
+  useEffect(() => {
+    tabRef.current = tab;
+    pickTabRef.current = pickTab;
+  }, [tab, pickTab]);
 
   const swipeResponder = useMemo(
     () =>
+      // Rebuilding this when the list reloads would lose a swipe in progress, so it goes through refs.
+      // eslint-disable-next-line react-hooks/refs -- read only when a swipe ends, never while rendering
       PanResponder.create({
         onMoveShouldSetPanResponder: (_e, g) =>
           Math.abs(g.dx) > 18 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,

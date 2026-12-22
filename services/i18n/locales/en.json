@@ -6511,5 +6511,400 @@
       "badAddress": "Enter the address as ngrok shows it, like 1.tcp.eu.ngrok.io:12345.",
       "builtInUnavailable": "The built-in network couldn't start, so the ngrok tunnel is still on."
     }
+  },
+  "pairingLockPage": {
+    "tooShort": "Enter at least {{digits}} digits.",
+    "mismatch": "Passcodes do not match. Try again.",
+    "cardRejected": "Admin card was rejected. Check your giap.sh admin card and try again.",
+    "enterCurrent": "Enter Passcode",
+    "enterNew": "Enter New Passcode",
+    "confirmNew": "Confirm New Passcode",
+    "groupTitle": "Passcode",
+    "change": "Change Passcode",
+    "set": "Set Passcode",
+    "sheetTitle": "Security Passcode",
+    "cardLead": "Enter your giap.sh admin card to reset your forgotten passcode.",
+    "cardPlaceholder": "Paste or type your giap.sh admin card",
+    "padSubtitle": "Use at least {{digits}} digits for pairing & recovery",
+    "forgot": "Forgot Passcode?"
+  },
+  "developerPage": {
+    "toolsTitle": "Advanced & Diagnostics",
+    "tools": {
+      "advancedSettings": "Advanced Settings",
+      "toolsAndExtensions": "Tools & Extensions",
+      "memoryTuning": "Memory Tuning",
+      "promptTemplates": "Prompt Templates",
+      "ngrokTunnel": "Ngrok Tunnel",
+      "logs": "Logs",
+      "pondCaches": "Pond Caches",
+      "pondReliability": "Pond Reliability",
+      "savedItems": "Saved Items"
+    }
+  },
+  "profilePage": {
+    "activity": {
+      "title": "Pond is working",
+      "indexing": "Indexing memories",
+      "embedder": "Memory embedder active",
+      "embedderFor": "Memory embedder active ({{seconds}}s)",
+      "task": "Task: {{task}}",
+      "inference": "Running background inference",
+      "slot": "Inference slot active",
+      "pauses": "Pauses automatically when you chat"
+    }
+  },
+  "promptTemplatesPage": {
+    "modeVisual": "Visual",
+    "modeRaw": "Raw"
+  },
+  "passcodePad": {
+    "deleteDigit": "Delete"
+  },
+  "automationBuilder": {
+    "title": "Visual Automation Builder",
+    "name": "Automation Name",
+    "namePlaceholder": "e.g. Porch light on arrival",
+    "when": "WHEN (HOOK)",
+    "do": "DO (ACTIONS)",
+    "empty": "Add action chips from below to build your automation.",
+    "noActions": "Add at least one action chip below.",
+    "removeAction": "Remove {{action}}",
+    "deviceChip": "Device: {{name}} (tap to switch)",
+    "noDevice": "No switchable device found",
+    "stepPlaceholder": "Details for this step...",
+    "search": "Search actions",
+    "save": "Save Automation",
+    "hook": {
+      "clock": "Clock"
+    },
+    "clock": {
+      "morning": "Every morning (8 AM)",
+      "evening": "Every evening (8 PM)",
+      "hourly": "Every hour",
+      "weekdays": "Weekdays (9 AM)"
+    },
+    "camera": {
+      "person": "Person detected",
+      "package": "Package arrived",
+      "nightMotion": "Motion at night",
+      "unfamiliarFace": "Unfamiliar face"
+    },
+    "category": {
+      "all": "All",
+      "goose": "Goose",
+      "notify": "Notify",
+      "devices": "Controls",
+      "media": "Media"
+    },
+    "action": {
+      "notify": "Send Notification",
+      "notifyHint": "Alert your phone with a message",
+      "askHint": "Run a prompt with your Pond",
+      "weather": "Check Weather",
+      "weatherHint": "Include current outdoor conditions",
+      "briefing": "Daily Briefing",
+      "briefingHint": "Weather, schedule, and top news",
+      "music": "Play Music",
+      "musicHint": "Resume or control playback",
+      "deviceOn": "Turn Device On",
+      "deviceOnHint": "Switch on a smart-home device",
+      "deviceOff": "Turn Device Off",
+      "deviceOffHint": "Switch off a smart-home device"
+    }
+  },
+  "webWatchGuide": {
+    "title": "Set up Web Watch",
+    "whereTitle": "Where should Goose look?",
+    "whereBody": "Goose can search across the web for what you want, or watch a specific page for changes.",
+    "modeSearch": "Search the internet",
+    "modeUrl": "Specific webpage",
+    "url": "Webpage URL",
+    "whatTitle": "What should Goose look for?",
+    "whatBody": "Describe the item, price target, or update that should trigger a notification.",
+    "what": "What to watch for",
+    "whatPlaceholderUrl": "e.g. Price drops below $500 or back in stock",
+    "whatPlaceholderSearch": "e.g. PS5 Pro in stock in Kenya under KES 100k",
+    "preset": {
+      "priceDrop": "Price drop",
+      "backInStock": "Back in stock",
+      "newListings": "New listings",
+      "news": "News & updates"
+    },
+    "howOftenTitle": "How often should Goose check?",
+    "howOftenBody": "Pick how frequently your Pond checks for matches or changes.",
+    "everyHours": "Every {{hours}}h",
+    "summary": "SUMMARY",
+    "summaryWhere": "Where:",
+    "summaryWhat": "Looking for:",
+    "summaryCheck": "Check:",
+    "internetSearch": "Internet search",
+    "start": "Start Watching",
+    "failed": "Could not start watching right now. Please try again."
+  },
+  "pondConnections": {
+    "wifiHeading": "POND WI-FI",
+    "bluetoothHeading": "BLUETOOTH & ACCESSORIES",
+    "scan": "Scan",
+    "notConnected": "Not connected",
+    "status": "Status: {{state}}",
+    "connected": "Connected",
+    "scanningWifi": "Scanning Wi-Fi networks...",
+    "forget": "Forget",
+    "joined": "Connected Pond to {{ssid}}",
+    "forgot": "Forgot {{ssid}}",
+    "bluetoothPower": "Bluetooth Power",
+    "adapter": "Adapter: {{state}}",
+    "adapterOff": "Adapter: off",
+    "discoverable": "Discoverable",
+    "discoverableHint": "Allow nearby accessories to find this Pond",
+    "scanningBluetooth": "Scanning for nearby Bluetooth devices...",
+    "noDevicesTitle": "No Bluetooth devices",
+    "noDevicesScan": "Tap Scan to discover nearby speakers, keyboards, and sensors.",
+    "noDevicesOff": "Turn on Bluetooth to scan and pair accessories.",
+    "unnamed": "Unnamed {{type}}",
+    "accessory": "Accessory",
+    "pairedState": "Paired",
+    "available": "Available",
+    "disconnect": "Disconnect",
+    "connect": "Connect",
+    "pair": "Pair",
+    "deviceConnected": "Connected {{name}}",
+    "deviceDisconnected": "Disconnected {{name}}",
+    "deviceRemoved": "Removed {{name}}",
+    "footer": "Connect speakers, keyboards, sensors, and other Bluetooth accessories to your Pond.",
+    "joinTitle": "Join Wi-Fi",
+    "enterPassword": "Enter the Wi-Fi password for {{ssid}}.",
+    "passwordPlaceholder": "Wi-Fi password",
+    "errors": {
+      "status": "Could not read Pond Wi-Fi and Bluetooth status.",
+      "scanWifi": "Could not scan Wi-Fi networks on the Pond.",
+      "join": "Could not join {{ssid}}. Check the password and try again.",
+      "forget": "Could not forget {{ssid}}.",
+      "scanBluetooth": "Could not scan Bluetooth devices on the Pond.",
+      "bluetoothSettings": "Could not update Pond Bluetooth settings.",
+      "connect": "Could not connect {{name}}.",
+      "disconnect": "Could not disconnect {{name}}.",
+      "remove": "Could not remove {{name}}."
+    }
+  },
+  "devicesPage": {
+    "menu": {
+      "smart": "Smart devices",
+      "pairing": "Pairing",
+      "cameras": "Cameras",
+      "audio": "Audio"
+    },
+    "locked": "Locked — new phones require approval",
+    "unlocked": "Unlocked — pairing codes work directly",
+    "pairingHeading": "PAIRING & ACCESS",
+    "camerasHeading": "CAMERAS & VISION",
+    "audioHeading": "POND AUDIO & VOICE",
+    "pairDevice": "Pair smart device",
+    "pairDeviceHint": "Add a Matter or smart home device to your Pond",
+    "connectionsHint": "Connect speakers, keyboards, sensors, and Wi-Fi networks",
+    "pairPhone": "Pair another phone",
+    "pairPhoneHint": "Set up Goose On The Go on a household phone",
+    "camerasHint": "Camera feeds, detection settings, and room coverage",
+    "sightingsHint": "Recent people, pets, and motion sightings",
+    "facesHint": "Manage known household faces for recognition",
+    "automationsHint": "Automations triggered by camera sightings",
+    "voiceRoomHint": "In-room microphone, speaker, and wake word activity",
+    "speakingHint": "Speaking voice, accent, pace, and quality",
+    "listeningHint": "Wake word sensitivity and listening preferences",
+    "bluetoothAudio": "Bluetooth speakers & accessories",
+    "bluetoothAudioHint": "Scan and connect audio devices to your Pond"
+  },
+  "remoteAccessPage": {
+    "ngrokTunnel": "Ngrok Tunnel",
+    "passcodeSheet": "Security Passcode",
+    "passcodeBody": "Verify your Security passcode to recover remote access"
+  },
+  "adminLock": {
+    "enterPasscode": "Enter Passcode",
+    "passcodeBody": "Use your Security passcode to manage this Pond"
+  },
+  "gooseHub": {
+    "chatAboutGoal": "Chat about this goal",
+    "chip": {
+      "digest": "Open digest",
+      "trackedItem": "Tracked item",
+      "you": "You & Goose",
+      "showMore": "Show more",
+      "showFewer": "Show fewer",
+      "showLess": "Show less"
+    },
+    "add": {
+      "title": "Add or change",
+      "goal": "Add Goal or Plan",
+      "todo": "Add Reminder or To-do",
+      "watch": "Add Web Watch",
+      "interest": "Add Interest",
+      "idea": "Add Idea"
+    },
+    "idea": {
+      "add": "Add idea",
+      "added": "Idea added — Goose will learn from it too.",
+      "addTitle": "Add an idea",
+      "addBody": "Save your own idea. Goose will learn from it alongside your interests to suggest better ideas.",
+      "what": "Idea",
+      "whatPlaceholder": "e.g. Weekend pottery workshop",
+      "why": "Why or inspiration",
+      "save": "Save idea",
+      "details": "Details",
+      "brainstorm": "Brainstorm ideas",
+      "showAll": "Show {{count}}",
+      "collapse": "Collapse"
+    },
+    "use": {
+      "title": "Use this",
+      "copy": "Copy",
+      "copied": "Copied to clipboard",
+      "copyFailed": "Could not copy to clipboard",
+      "makeTodo": "Make to-do",
+      "todoFailed": "Could not create to-do",
+      "saveIdea": "Save as idea",
+      "ideaSaved": "Saved as an idea",
+      "ideaFailed": "Could not save idea"
+    }
+  },
+  "promptBuilder": {
+    "section": {
+      "identity": "Identity",
+      "personality": "Personality",
+      "tone": "Tone & Style",
+      "rules": "Rules",
+      "boundaries": "Boundaries",
+      "heartbeat": "Check-in Routine",
+      "scratchpad": "Memory & Notes",
+      "context": "Home Context",
+      "instructions": "Instructions",
+      "untitled": "Section"
+    },
+    "variable": {
+      "timezone": "Timezone"
+    },
+    "trait": {
+      "concise": "Be concise",
+      "askFirst": "Ask before acting",
+      "warm": "Warm & friendly",
+      "bullets": "Use bullet points"
+    },
+    "preset": {
+      "tone": "+ Tone",
+      "rules": "+ Rules",
+      "boundaries": "+ Boundaries"
+    },
+    "remove": "Remove {{section}}",
+    "describe": "Describe {{section}}...",
+    "insertInto": "Insert context into {{section}}",
+    "traits": "Quick traits",
+    "addSection": "Add section"
+  },
+  "weatherPage": {
+    "loadFailed": "Could not load weather from your Pond.",
+    "loading": "Reading outdoor weather...",
+    "offTitle": "Local weather is off",
+    "offBody": "Turn on local weather in My Home so Goose can check conditions and forecasts.",
+    "openMyHome": "Open My Home",
+    "pondLocation": "Pond Location",
+    "night": "Night",
+    "daytime": "Daytime",
+    "currentConditions": "Current conditions",
+    "range": "High {{high}}°C · Low {{low}}°C",
+    "humidity": "HUMIDITY",
+    "wind": "WIND",
+    "windSpeed": "{{speed}} km/h",
+    "sunrise": "SUNRISE",
+    "sunset": "SUNSET",
+    "upcomingForecast": "UPCOMING FORECAST",
+    "locationTitle": "Weather location",
+    "locationBody": "Change where Goose checks local weather in My Home"
+  },
+  "musicPage": {
+    "loadFailed": "Could not reach music status on your Pond.",
+    "controlFailed": "Could not control playback right now.",
+    "loading": "Checking Now Playing...",
+    "appleTitle": "Apple Music is active",
+    "appleRouted": "Playback is routed through {{player}}.",
+    "appleBody": "Music playback uses Apple Music on your Pond.",
+    "disconnectedTitle": "No music service connected",
+    "disconnectedBody": "Connect Spotify in Connectors to see artwork, live progress, and playback controls.",
+    "openConnectors": "Open Connectors",
+    "nowPlaying": "NOW PLAYING",
+    "paused": "PAUSED",
+    "idle": "IDLE",
+    "unknownArtist": "Unknown artist",
+    "startOnSpotify": "Start playing on Spotify to control it here",
+    "previousTrack": "Previous track",
+    "pause": "Pause",
+    "play": "Play",
+    "nextTrack": "Next track",
+    "openInSpotify": "Open in Spotify"
+  },
+  "homeWidgets": {
+    "openPlayer": "Tap to open player",
+    "range": "H:{{high}}° · L:{{low}}°"
+  },
+  "webWatchPages": {
+    "every6h": "Every 6h",
+    "notifyMe": "Notify Me",
+    "notifyIntro": "Goose can let you know when a website updates the content you are interested in.",
+    "urlLabel": "Website URL (optional)",
+    "urlPlaceholder": "Leave blank to search the internet, or paste https://...",
+    "lookForLabel": "What should Goose look for?",
+    "lookForPlaceholder": "Describe what you want or a change... (e.g. PS5 Pro in stock in Kenya, price drops)",
+    "frequency": "Check frequency",
+    "start": "Start Watching",
+    "active": "Active",
+    "checking": "Checking...",
+    "preview": "Webpage Preview",
+    "previewNone": "Page reached (no preview snippet extracted).",
+    "previewReading": "Reading webpage to capture initial preview...",
+    "openWebpage": "Open webpage",
+    "thinking": "Goose's Thinking",
+    "initialCheck": "Initial check",
+    "watchingFor": "Watching {{title}} for: {{what}}",
+    "onChange": "On change"
+  },
+  "schedulesPage": {
+    "subtitle": "Routines on a clock and event-driven automations.",
+    "hookClock": "Clock",
+    "filterAll": "All ({{count}})",
+    "filterClock": "Clock ({{count}})",
+    "filterAutomations": "Automations ({{count}})",
+    "newAutomation": "New Automation",
+    "newSchedule": "New Schedule",
+    "automationQuestion": "What do you want your automation to do?",
+    "scheduleQuestion": "What do you want your schedule to run?",
+    "automationExample": "“When the front camera sees someone at night, turn on the porch light”",
+    "scheduleExample": "“Every weekday at 8:00 AM, summarize my calendar and weather”",
+    "describeAutomation": "Describe an automation",
+    "describeSchedule": "Describe a schedule"
+  },
+  "dock": {
+    "incognito": {
+      "title": "Incognito",
+      "notice": "Incognito session · Not saved when you leave",
+      "tip": "Hold to start incognito chat",
+      "tipLabel": "Long-press Compose to start an incognito session"
+    },
+    "watch": {
+      "watching": "Watching: {{title}}",
+      "view": "View watch",
+      "dismiss": "Dismiss"
+    },
+    "webWatch": {
+      "label": "Web watch",
+      "hint": "Watch a webpage or search the web for updates.",
+      "body": "Your Pond watches a page or searches the web and tells you when something matches."
+    },
+    "copyPart": {
+      "title": "Copy part",
+      "hint": "Select the words you want to copy.",
+      "selection": "Copy selection",
+      "all": "Copy all"
+    },
+    "recordingVoiceNote": "Goose is recording a voice note…"
   }
 }

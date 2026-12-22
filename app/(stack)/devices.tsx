@@ -47,6 +47,7 @@ import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { DeviceEditSheet } from '@/components/patterns/device-edit-sheet';
 import { isUnavailable } from '@/models/content-state';
 import { useContentState } from '@/view-models/use-content-state';
+import type { TranslationKey } from '@/services/i18n';
 import type { Device } from '@/services/types';
 import { Grey } from '@/constants/colors';
 import type { ThemeColors } from '@/constants/colors';
@@ -130,11 +131,11 @@ const DeviceCard = React.memo(function DeviceCard({
 
 type DeviceSubMenu = 'smart' | 'pairing' | 'cameras' | 'audio';
 
-const SUB_MENUS: ReadonlyArray<{ id: DeviceSubMenu; label: string }> = [
-  { id: 'smart', label: 'Smart devices' },
-  { id: 'pairing', label: 'Pairing' },
-  { id: 'cameras', label: 'Cameras' },
-  { id: 'audio', label: 'Audio' },
+const SUB_MENUS: readonly { id: DeviceSubMenu; labelKey: TranslationKey }[] = [
+  { id: 'smart', labelKey: 'devicesPage.menu.smart' },
+  { id: 'pairing', labelKey: 'devicesPage.menu.pairing' },
+  { id: 'cameras', labelKey: 'devicesPage.menu.cameras' },
+  { id: 'audio', labelKey: 'devicesPage.menu.audio' },
 ];
 
 function SubMenuRow({
@@ -282,7 +283,7 @@ export default function DevicesTab() {
               setSubMenu(item.id);
             }}
           >
-            {item.label}
+            {t(item.labelKey)}
           </InkChoice>
         ))}
       </ScrollView>
@@ -327,31 +328,31 @@ export default function DevicesTab() {
       {subMenu === 'pairing' ? (
         <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomInset + Spacing['2xl'] }]}>
           <InkCard raised={false} contentStyle={styles.subCard}>
-            <InkEyebrow>PAIRING & ACCESS</InkEyebrow>
+            <InkEyebrow>{t('devicesPage.pairingHeading')}</InkEyebrow>
             <SubMenuRow
               icon="lock"
               title={t('screens.pairingLock')}
-              description={pairing.data?.locked ? 'Locked — new phones require approval' : 'Unlocked — pairing codes work directly'}
+              description={pairing.data?.locked ? t('devicesPage.locked') : t('devicesPage.unlocked')}
               onPress={() => router.push('/(stack)/pairing-lock')}
             />
             <SubMenuRow
               icon="plus"
-              title="Pair smart device"
-              description="Add a Matter or smart home device to your Pond"
+              title={t('devicesPage.pairDevice')}
+              description={t('devicesPage.pairDeviceHint')}
               divided
               onPress={() => router.push('/(stack)/commission-device')}
             />
             <SubMenuRow
               icon="link"
-              title="Pond Wi-Fi & Bluetooth"
-              description="Connect speakers, keyboards, sensors, and Wi-Fi networks"
+              title={t('screens.pondWifi')}
+              description={t('devicesPage.connectionsHint')}
               divided
               onPress={() => router.push('/(stack)/pond-connections')}
             />
             <SubMenuRow
               icon="device"
-              title="Pair another phone"
-              description="Set up Goose On The Go on a household phone"
+              title={t('devicesPage.pairPhone')}
+              description={t('devicesPage.pairPhoneHint')}
               divided
               onPress={() => router.push('/(stack)/pond-pairing')}
             />
@@ -360,31 +361,31 @@ export default function DevicesTab() {
       ) : subMenu === 'cameras' ? (
         <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomInset + Spacing['2xl'] }]}>
           <InkCard raised={false} contentStyle={styles.subCard}>
-            <InkEyebrow>CAMERAS & VISION</InkEyebrow>
+            <InkEyebrow>{t('devicesPage.camerasHeading')}</InkEyebrow>
             <SubMenuRow
               icon="camera"
               title={t('screens.settingsCameras')}
-              description="Camera feeds, detection settings, and room coverage"
+              description={t('devicesPage.camerasHint')}
               onPress={() => router.push('/(stack)/settings-cameras')}
             />
             <SubMenuRow
               icon="eye"
               title={t('screens.visionEvents')}
-              description="Recent people, pets, and motion sightings"
+              description={t('devicesPage.sightingsHint')}
               divided
               onPress={() => router.push('/(stack)/vision-events')}
             />
             <SubMenuRow
               icon="face"
               title={t('screens.faces')}
-              description="Manage known household faces for recognition"
+              description={t('devicesPage.facesHint')}
               divided
               onPress={() => router.push('/(stack)/faces')}
             />
             <SubMenuRow
               icon="bolt"
               title={t('screens.visionAutomations')}
-              description="Automations triggered by camera sightings"
+              description={t('devicesPage.automationsHint')}
               divided
               onPress={() => router.push('/(stack)/vision-automations')}
             />
@@ -393,31 +394,31 @@ export default function DevicesTab() {
       ) : subMenu === 'audio' ? (
         <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomInset + Spacing['2xl'] }]}>
           <InkCard raised={false} contentStyle={styles.subCard}>
-            <InkEyebrow>POND AUDIO & VOICE</InkEyebrow>
+            <InkEyebrow>{t('devicesPage.audioHeading')}</InkEyebrow>
             <SubMenuRow
               icon="voice"
               title={t('screens.voiceAgent')}
-              description="In-room microphone, speaker, and wake word activity"
+              description={t('devicesPage.voiceRoomHint')}
               onPress={() => router.push('/(stack)/voice-agent')}
             />
             <SubMenuRow
               icon="speaker"
               title={t('screens.settingsSpeaking')}
-              description="Speaking voice, accent, pace, and quality"
+              description={t('devicesPage.speakingHint')}
               divided
               onPress={() => router.push('/(stack)/settings-speaking')}
             />
             <SubMenuRow
               icon="ear"
               title={t('screens.settingsListening')}
-              description="Wake word sensitivity and listening preferences"
+              description={t('devicesPage.listeningHint')}
               divided
               onPress={() => router.push('/(stack)/settings-listening')}
             />
             <SubMenuRow
               icon="link"
-              title="Bluetooth speakers & accessories"
-              description="Scan and connect audio devices to your Pond"
+              title={t('devicesPage.bluetoothAudio')}
+              description={t('devicesPage.bluetoothAudioHint')}
               divided
               onPress={() => router.push('/(stack)/pond-connections')}
             />

@@ -34,7 +34,7 @@ import {
   type InkSheetProps,
   type InkSwitchProps,
 } from '@jarida/ink/native';
-import React, { useEffect, useMemo, useRef, type ComponentProps } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { selectionTick, tap, toggle } from '@/services/haptics';
@@ -138,9 +138,11 @@ export function InkSheet(props: InkSheetProps) {
   const { open, onClose, side = 'bottom', title, description, dismissible = true, scroll = true, children, style } = props;
   const theme = useInkTheme();
   const insets = useInkInsets();
-  const dragY = useRef(new Animated.Value(0)).current;
+  const [dragY] = useState(() => new Animated.Value(0));
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (open) dragY.setValue(0);
@@ -148,6 +150,8 @@ export function InkSheet(props: InkSheetProps) {
 
   const pan = useMemo(
     () =>
+      // Rebuilding this on a new `onClose` would lose a drag in progress, so it goes through the ref.
+      // eslint-disable-next-line react-hooks/refs -- read only once a drag ends, never while rendering
       PanResponder.create({
         onStartShouldSetPanResponder: () => dismissible,
         onMoveShouldSetPanResponder: (_e, g) => dismissible && Math.abs(g.dy) > 4 && Math.abs(g.dy) >= Math.abs(g.dx),

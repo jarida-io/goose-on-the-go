@@ -17,7 +17,7 @@
  * None of it is reachable without a paired Pond; see `TabLayout`.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Redirect, Tabs, useIsFocused } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -115,14 +115,17 @@ function AppTabBar({ state, navigation }: TabBarProps) {
   );
 
   const isDark = theme.scheme === 'dark';
+  // eslint-disable-next-line i18next/no-literal-string -- a colour, not copy
   const glassFill = isDark ? 'rgba(20, 18, 30, 0.56)' : 'rgba(255, 255, 255, 0.68)';
+  // eslint-disable-next-line i18next/no-literal-string -- a colour, not copy
   const glassEdge = isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.10)';
+  // eslint-disable-next-line i18next/no-literal-string -- a colour, not copy
   const activeBg = isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.07)';
   const activeDest = DESTINATIONS.find((d) => d.name === current) ?? DESTINATIONS[0];
   const bottomPad = Math.max(insets.bottom, 12);
   const collapsed = stage === 'collapsed';
   const reduced = useReduceMotion();
-  const collapseAnim = useRef(new Animated.Value(collapsed ? 1 : 0)).current;
+  const [collapseAnim] = useState(() => new Animated.Value(collapsed ? 1 : 0));
 
   useEffect(() => {
     Animated.timing(collapseAnim, {

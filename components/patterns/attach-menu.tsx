@@ -223,16 +223,16 @@ export function AttachMenu({
             }}
             accessibilityRole="button"
             accessibilityState={{ disabled: researching }}
-            accessibilityHint="Watch a webpage or search the web for updates."
+            accessibilityHint={t('dock.webWatch.hint')}
             style={[styles.row, styles.tall, { borderRadius: theme.radius.md }, researching ? styles.dim : null]}
           >
             <GIcon name="eye" size={20} color={theme.color.text} />
             <View style={styles.words}>
               <InkText size="md" weight="medium">
-                Web watch
+                {t('dock.webWatch.label')}
               </InkText>
               <InkText size="sm" tone="secondary">
-                Your Pond watches a page or searches the web and tells you when something matches.
+                {t('dock.webWatch.body')}
               </InkText>
             </View>
           </GPressable>

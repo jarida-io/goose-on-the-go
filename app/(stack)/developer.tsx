@@ -10,7 +10,7 @@
 import { useTranslation } from 'react-i18next';
 import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
-import { Redirect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 
 import { InkSwitch, InkNotice } from '@/components/ui/ink';
 
@@ -44,19 +44,19 @@ export default function DeveloperScreen() {
   return <DeveloperScreenContent />;
 }
 
-const DEV_TOOLS = [
-  { label: 'Advanced Settings', route: '/(stack)/settings-advanced' },
-  { label: 'Tools & Extensions', route: '/(stack)/settings-tools' },
-  { label: 'Memory Tuning', route: '/(stack)/settings-memory-tuning' },
-  { label: 'Prompt Templates', route: '/(stack)/settings-prompt-templates' },
-  { label: 'Ngrok Tunnel', route: '/(stack)/ngrok-tunnel' },
-  { label: 'Logs', route: '/(stack)/logs' },
-  { label: 'Pond Caches', route: '/(stack)/pond-caches' },
-  { label: 'Pond Reliability', route: '/(stack)/pond-reliability' },
-  { label: 'Sessions', route: '/(stack)/sessions' },
-  { label: 'Schedule', route: '/(stack)/schedule' },
-  { label: 'Saved Items', route: '/(stack)/saved' },
-] as const;
+const DEV_TOOLS: readonly { labelKey: TranslationKey; route: string }[] = [
+  { labelKey: 'developerPage.tools.advancedSettings', route: '/(stack)/settings-advanced' },
+  { labelKey: 'developerPage.tools.toolsAndExtensions', route: '/(stack)/settings-tools' },
+  { labelKey: 'developerPage.tools.memoryTuning', route: '/(stack)/settings-memory-tuning' },
+  { labelKey: 'developerPage.tools.promptTemplates', route: '/(stack)/settings-prompt-templates' },
+  { labelKey: 'developerPage.tools.ngrokTunnel', route: '/(stack)/ngrok-tunnel' },
+  { labelKey: 'developerPage.tools.logs', route: '/(stack)/logs' },
+  { labelKey: 'developerPage.tools.pondCaches', route: '/(stack)/pond-caches' },
+  { labelKey: 'developerPage.tools.pondReliability', route: '/(stack)/pond-reliability' },
+  { labelKey: 'nav.sessions', route: '/(stack)/sessions' },
+  { labelKey: 'nav.schedule', route: '/(stack)/schedule' },
+  { labelKey: 'developerPage.tools.savedItems', route: '/(stack)/saved' },
+];
 
 function DeveloperScreenContent() {
   const styles = useThemedStyles(makeStyles);
@@ -104,7 +104,7 @@ function DeveloperScreenContent() {
         <GIcon name="chevron-right" size={16} color={JaridaPurple[500]} />
       </GPressable>
 
-      <Text style={styles.sectionTitle}>Advanced & Diagnostics</Text>
+      <Text style={styles.sectionTitle}>{t('developerPage.toolsTitle')}</Text>
       <View style={styles.card}>
         {DEV_TOOLS.map((tool, i) => (
           <GPressable
@@ -112,7 +112,7 @@ function DeveloperScreenContent() {
             style={[styles.screenRow, i < DEV_TOOLS.length - 1 && styles.screenRowDivider]}
             onPress={() => router.push(tool.route as never)}
           >
-            <Text style={styles.screenLabel}>{tool.label}</Text>
+            <Text style={styles.screenLabel}>{t(tool.labelKey)}</Text>
             <GIcon name="chevron-right" size={16} color={JaridaPurple[500]} />
           </GPressable>
         ))}

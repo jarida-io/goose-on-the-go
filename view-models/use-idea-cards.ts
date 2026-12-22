@@ -156,7 +156,7 @@ export function useIdeaCards(enabled = true) {
       const created = await hubAction('ideaCards', () => api.createIdeaCard(body));
       if (!created) return null;
       setData((d) => ({ ...d, cards: [created, ...d.cards.filter((c) => c.id !== created.id)] }));
-      showSnackbar({ message: 'Idea added — Goose will learn from it too.', tone: 'success' });
+      showSnackbar({ message: i18n.t('gooseHub.idea.added'), tone: 'success' });
       return created;
     },
     [setData],

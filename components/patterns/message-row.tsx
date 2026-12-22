@@ -338,6 +338,7 @@ function TheirMessage({
   onLayout?: (height: number) => void;
 }) {
   const theme = useInkTheme();
+  const { t } = useTranslation();
   const done = !message.pending;
   const [viewing, setViewing] = useState<ReplyPicture | null>(null);
   const [part, setPart] = useState<string | null>(null);
@@ -402,7 +403,7 @@ function TheirMessage({
           >
             <GIcon name="voice" size={15} color={theme.color.accentLine} />
             <Text style={inkText(theme, { size: 'xs', color: theme.color.textSecondary }).style}>
-              Goose is recording a voice note…
+              {t('dock.recordingVoiceNote')}
             </Text>
           </View>
         ) : kokoroNote ? (
@@ -453,10 +454,10 @@ function TheirMessage({
         onReply={(text) => {
           void copyText(text);
         }}
-        title="Copy part"
-        hint="Select the words you want to copy."
-        selectionLabel="Copy selection"
-        allLabel="Copy all"
+        title={t('dock.copyPart.title')}
+        hint={t('dock.copyPart.hint')}
+        selectionLabel={t('dock.copyPart.selection')}
+        allLabel={t('dock.copyPart.all')}
       />
     </SwipeToReply>
   );

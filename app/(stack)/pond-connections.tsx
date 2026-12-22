@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import {
   InkBadge,
   InkButton,
@@ -39,6 +40,7 @@ interface BtDevice {
 }
 
 export default function PondConnectionsScreen() {
+  const { t } = useTranslation();
   const theme = useInkTheme();
   const [loading, setLoading] = useState(true);
   const [scanningWifi, setScanningWifi] = useState(false);
@@ -58,33 +60,37 @@ export default function PondConnectionsScreen() {
   const [joiningNet, setJoiningNet] = useState<WifiNet | null>(null);
   const [passphrase, setPassphrase] = useState('');
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const [conn, bt] = await Promise.all([
+  const load = useCallback(
+    () =>
+      Promise.all([
         api.connections(),
         api.bluetoothDevices().catch(() => ({
           powered: undefined,
           discoverable: undefined,
           devices: [],
         })),
-      ]);
-      setWifiSsid(conn.wifi.ssid);
-      setWifiState(conn.wifi.state);
-      setBtState(conn.bluetooth.state);
-      if (bt.powered !== undefined) setBtPowered(bt.powered);
-      if (bt.discoverable !== undefined) setBtDiscoverable(bt.discoverable);
-      setBtDevices(bt.devices);
-    } catch {
-      setError('Could not read Pond Wi-Fi and Bluetooth status.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      ])
+        .then(([conn, bt]) => {
+          setWifiSsid(conn.wifi.ssid);
+          setWifiState(conn.wifi.state);
+          setBtState(conn.bluetooth.state);
+          if (bt.powered !== undefined) setBtPowered(bt.powered);
+          if (bt.discoverable !== undefined) setBtDiscoverable(bt.discoverable);
+          setBtDevices(bt.devices);
+        })
+        .catch(() => setError(t('pondConnections.errors.status')))
+        .finally(() => setLoading(false)),
+    [t],
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const reload = async () => {
+    setError(null);
+    await load();
+  };
 
   const scanWifi = async () => {
     setScanningWifi(true);
@@ -93,7 +99,7 @@ export default function PondConnectionsScreen() {
       const res = await api.wifiNetworks();
       setNetworks(res.networks ?? []);
     } catch {
-      setError('Could not scan Wi-Fi networks on the Pond.');
+      setError(t('pondConnections.errors.scanWifi'));
     } finally {
       setScanningWifi(false);
     }
@@ -104,12 +110,12 @@ export default function PondConnectionsScreen() {
     setError(null);
     try {
       await api.wifiJoin(ssid, password);
-      showSnackbar({ message: `Connected Pond to ${ssid}`, tone: 'success' });
+      showSnackbar({ message: t('pondConnections.joined', { ssid }), tone: 'success' });
       setJoiningNet(null);
       setPassphrase('');
-      await load();
+      await reload();
     } catch {
-      setError(`Could not join ${ssid}. Check the password and try again.`);
+      setError(t('pondConnections.errors.join', { ssid }));
     } finally {
       setBusy(null);
     }
@@ -119,10 +125,10 @@ export default function PondConnectionsScreen() {
     setBusy(`forget-wifi:${ssid}`);
     try {
       await api.wifiForget(ssid);
-      showSnackbar({ message: `Forgot ${ssid}`, tone: 'success' });
+      showSnackbar({ message: t('pondConnections.forgot', { ssid }), tone: 'success' });
       await scanWifi();
     } catch {
-      setError(`Could not forget ${ssid}.`);
+      setError(t('pondConnections.errors.forget', { ssid }));
     } finally {
       setBusy(null);
     }
@@ -137,7 +143,7 @@ export default function PondConnectionsScreen() {
       if (res.discoverable !== undefined) setBtDiscoverable(res.discoverable);
       setBtDevices(res.devices ?? []);
     } catch {
-      setError('Could not scan Bluetooth devices on the Pond.');
+      setError(t('pondConnections.errors.scanBluetooth'));
     } finally {
       setScanningBt(false);
     }
@@ -153,7 +159,7 @@ export default function PondConnectionsScreen() {
       if (!res.powered) setBtDevices([]);
       else void api.bluetoothDevices().then((d) => setBtDevices(d.devices ?? [])).catch(() => {});
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Could not update Pond Bluetooth settings.');
+      setError(e instanceof Error && e.message ? e.message : t('pondConnections.errors.bluetoothSettings'));
     } finally {
       setBusy(null);
     }
@@ -165,15 +171,19 @@ export default function PondConnectionsScreen() {
     try {
       if (device.connected) {
         await api.bluetoothDisconnect(device.address);
-        showSnackbar({ message: `Disconnected ${device.name}`, tone: 'success' });
+        showSnackbar({ message: t('pondConnections.deviceDisconnected', { name: device.name }), tone: 'success' });
       } else {
         await api.bluetoothConnect(device.address);
-        showSnackbar({ message: `Connected ${device.name}`, tone: 'success' });
+        showSnackbar({ message: t('pondConnections.deviceConnected', { name: device.name }), tone: 'success' });
       }
       const res = await api.bluetoothDevices();
       setBtDevices(res.devices ?? []);
     } catch {
-      setError(`Could not ${device.connected ? 'disconnect' : 'connect'} ${device.name}.`);
+      setError(
+        device.connected
+          ? t('pondConnections.errors.disconnect', { name: device.name })
+          : t('pondConnections.errors.connect', { name: device.name }),
+      );
     } finally {
       setBusy(null);
     }
@@ -184,9 +194,9 @@ export default function PondConnectionsScreen() {
     try {
       await api.bluetoothForget(device.address);
       setBtDevices((prev) => prev.filter((d) => d.address !== device.address));
-      showSnackbar({ message: `Removed ${device.name}`, tone: 'success' });
+      showSnackbar({ message: t('pondConnections.deviceRemoved', { name: device.name }), tone: 'success' });
     } catch {
-      setError(`Could not remove ${device.name}.`);
+      setError(t('pondConnections.errors.remove', { name: device.name }));
     } finally {
       setBusy(null);
     }
@@ -194,7 +204,7 @@ export default function PondConnectionsScreen() {
 
   return (
     <>
-      <SettingsScroll refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />}>
+      <SettingsScroll refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
         <View style={styles.page}>
           {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
 
@@ -202,7 +212,7 @@ export default function PondConnectionsScreen() {
             <View style={styles.sectionHeader}>
               <View style={styles.sectionTitle}>
                 <GIcon name="wifi" size={16} color={theme.color.accentLine} />
-                <InkEyebrow>POND WI-FI</InkEyebrow>
+                <InkEyebrow>{t('pondConnections.wifiHeading')}</InkEyebrow>
               </View>
               <InkButton
                 variant="primary"
@@ -213,23 +223,27 @@ export default function PondConnectionsScreen() {
                   void scanWifi();
                 }}
               >
-                Scan
+                {t('pondConnections.scan')}
               </InkButton>
             </View>
 
             <View style={[styles.row, styles.rowPad]}>
               <View style={styles.rowText}>
-                <InkText weight="semibold">{wifiSsid ?? 'Not connected'}</InkText>
+                <InkText weight="semibold">{wifiSsid ?? t('pondConnections.notConnected')}</InkText>
                 <InkText size="sm" tone="secondary">
-                  Status: {wifiState}
+                  {t('pondConnections.status', { state: wifiState })}
                 </InkText>
               </View>
-              {wifiSsid ? <InkBadge tone="success">Connected</InkBadge> : <InkBadge tone="neutral">Offline</InkBadge>}
+              {wifiSsid ? (
+                <InkBadge tone="success">{t('pondConnections.connected')}</InkBadge>
+              ) : (
+                <InkBadge tone="neutral">{t('common.offline')}</InkBadge>
+              )}
             </View>
 
             {scanningWifi ? (
               <View style={styles.spinnerRow}>
-                <InkSpinner label="Scanning Wi-Fi networks..." />
+                <InkSpinner label={t('pondConnections.scanningWifi')} />
               </View>
             ) : null}
 
@@ -244,8 +258,8 @@ export default function PondConnectionsScreen() {
                   </InkText>
                   <InkText size="sm" tone="secondary">
                     {[
-                      net.active ? 'Connected' : null,
-                      net.secured ? 'Secured' : 'Open',
+                      net.active ? t('pondConnections.connected') : null,
+                      net.secured ? t('bleSetup.wifi.security.secured') : t('bleSetup.wifi.security.open'),
                       net.signal !== null ? `${net.signal}%` : null,
                     ]
                       .filter(Boolean)
@@ -268,7 +282,7 @@ export default function PondConnectionsScreen() {
                         }
                       }}
                     >
-                      Join
+                      {t('bleSetup.wifi.join')}
                     </InkButton>
                   ) : null}
                   {net.saved && !net.active ? (
@@ -281,7 +295,7 @@ export default function PondConnectionsScreen() {
                         void forgetWifi(net.ssid);
                       }}
                     >
-                      Forget
+                      {t('pondConnections.forget')}
                     </InkButton>
                   ) : null}
                 </View>
@@ -293,7 +307,7 @@ export default function PondConnectionsScreen() {
             <View style={styles.sectionHeader}>
               <View style={styles.sectionTitle}>
                 <GIcon name="link" size={16} color={theme.color.accentLine} />
-                <InkEyebrow>BLUETOOTH & ACCESSORIES</InkEyebrow>
+                <InkEyebrow>{t('pondConnections.bluetoothHeading')}</InkEyebrow>
               </View>
               <InkButton
                 variant="primary"
@@ -305,15 +319,15 @@ export default function PondConnectionsScreen() {
                   void scanBt();
                 }}
               >
-                Scan
+                {t('pondConnections.scan')}
               </InkButton>
             </View>
 
             <View style={styles.row}>
               <View style={styles.rowText}>
-                <InkText weight="semibold">Bluetooth Power</InkText>
+                <InkText weight="semibold">{t('pondConnections.bluetoothPower')}</InkText>
                 <InkText size="sm" tone="secondary">
-                  Adapter: {btPowered ? btState : 'off'}
+                  {btPowered ? t('pondConnections.adapter', { state: btState }) : t('pondConnections.adapterOff')}
                 </InkText>
               </View>
               <InkSwitch
@@ -323,16 +337,16 @@ export default function PondConnectionsScreen() {
                   void selectionTick();
                   void setBluetoothAdapter({ powered: next, pairable: next });
                 }}
-                label="Bluetooth Power"
+                label={t('pondConnections.bluetoothPower')}
               />
             </View>
 
             {btPowered ? (
               <View style={[styles.row, styles.divided, { borderTopColor: theme.color.chrome }]}>
                 <View style={styles.rowText}>
-                  <InkText weight="semibold">Discoverable</InkText>
+                  <InkText weight="semibold">{t('pondConnections.discoverable')}</InkText>
                   <InkText size="sm" tone="secondary">
-                    Allow nearby accessories to find this Pond
+                    {t('pondConnections.discoverableHint')}
                   </InkText>
                 </View>
                 <InkSwitch
@@ -342,24 +356,24 @@ export default function PondConnectionsScreen() {
                     void selectionTick();
                     void setBluetoothAdapter({ discoverable: next });
                   }}
-                  label="Discoverable"
+                  label={t('pondConnections.discoverable')}
                 />
               </View>
             ) : null}
 
             {scanningBt ? (
               <View style={[styles.spinnerRow, styles.divided, { borderTopColor: theme.color.chrome }]}>
-                <InkSpinner label="Scanning for nearby Bluetooth devices..." />
+                <InkSpinner label={t('pondConnections.scanningBluetooth')} />
               </View>
             ) : null}
 
             {btDevices.length === 0 && !scanningBt ? (
               <View style={[styles.divided, { borderTopColor: theme.color.chrome }]}>
-                <InkEmptyState icon="link" title="No Bluetooth devices">
+                <InkEmptyState icon="link" title={t('pondConnections.noDevicesTitle')}>
                   <InkText size="sm" tone="secondary">
                     {btPowered
-                      ? 'Tap Scan to discover nearby speakers, keyboards, and sensors.'
-                      : 'Turn on Bluetooth to scan and pair accessories.'}
+                      ? t('pondConnections.noDevicesScan')
+                      : t('pondConnections.noDevicesOff')}
                   </InkText>
                 </InkEmptyState>
               </View>
@@ -373,14 +387,21 @@ export default function PondConnectionsScreen() {
                 <View style={styles.rowText}>
                   <View style={styles.deviceHead}>
                     <InkText weight="semibold" numberOfLines={1} style={styles.deviceName}>
-                      {dev.name || `Unnamed ${dev.device_type || 'Accessory'}`}
+                      {dev.name || t('pondConnections.unnamed', { type: dev.device_type || t('pondConnections.accessory') })}
                     </InkText>
                     <InkBadge tone={dev.connected ? 'success' : dev.paired ? 'info' : 'neutral'}>
-                      {dev.device_type || 'Accessory'}
+                      {dev.device_type || t('pondConnections.accessory')}
                     </InkBadge>
                   </View>
                   <InkText size="xs" tone="secondary">
-                    {[dev.connected ? 'Connected' : dev.paired ? 'Paired' : 'Available', dev.address].join(' · ')}
+                    {[
+                      dev.connected
+                        ? t('pondConnections.connected')
+                        : dev.paired
+                          ? t('pondConnections.pairedState')
+                          : t('pondConnections.available'),
+                      dev.address,
+                    ].join(' · ')}
                   </InkText>
                 </View>
                 <View style={styles.actions}>
@@ -393,7 +414,11 @@ export default function PondConnectionsScreen() {
                       void toggleBt(dev);
                     }}
                   >
-                    {dev.connected ? 'Disconnect' : dev.paired ? 'Connect' : 'Pair'}
+                    {dev.connected
+                      ? t('pondConnections.disconnect')
+                      : dev.paired
+                        ? t('pondConnections.connect')
+                        : t('pondConnections.pair')}
                   </InkButton>
                   {dev.paired ? (
                     <InkButton
@@ -405,7 +430,7 @@ export default function PondConnectionsScreen() {
                         void forgetBt(dev);
                       }}
                     >
-                      Forget
+                      {t('pondConnections.forget')}
                     </InkButton>
                   ) : null}
                 </View>
@@ -414,23 +439,23 @@ export default function PondConnectionsScreen() {
           </InkCard>
 
           <InkText size="xs" tone="secondary" style={styles.footerNote}>
-            Connect speakers, keyboards, sensors, and other Bluetooth accessories to your Pond.
+            {t('pondConnections.footer')}
           </InkText>
         </View>
       </SettingsScroll>
 
-      <InkSheet open={joiningNet !== null} onClose={() => setJoiningNet(null)} title={joiningNet?.ssid ?? 'Join Wi-Fi'} scroll>
+      <InkSheet open={joiningNet !== null} onClose={() => setJoiningNet(null)} title={joiningNet?.ssid ?? t('pondConnections.joinTitle')} scroll>
         <View style={styles.sheet}>
           <InkCard>
             <InkText size="sm" tone="secondary">
-              Enter the Wi-Fi password for {joiningNet?.ssid}.
+              {t('pondConnections.enterPassword', { ssid: joiningNet?.ssid ?? '' })}
             </InkText>
           </InkCard>
           <InkInput
-            label="Password"
+            label={t('bleSetup.wifi.password')}
             value={passphrase}
             onChange={setPassphrase}
-            placeholder="Wi-Fi password"
+            placeholder={t('pondConnections.passwordPlaceholder')}
           />
           <InkButton
             variant="primary"
@@ -439,7 +464,7 @@ export default function PondConnectionsScreen() {
             disabled={!passphrase.trim() || busy !== null}
             onPress={() => joiningNet && void joinWifi(joiningNet.ssid, passphrase)}
           >
-            Connect
+            {t('pondConnections.connect')}
           </InkButton>
         </View>
       </InkSheet>

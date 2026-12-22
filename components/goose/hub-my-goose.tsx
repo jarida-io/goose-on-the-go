@@ -8,7 +8,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Platform, RefreshControl, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -39,6 +39,7 @@ import type { WebWatch } from '@/models/web-watches';
 import { useBottomBarInset, useChromeScroll } from '@/providers/chrome-provider';
 import { useTheme } from '@/providers/theme-provider';
 import { selectionTick, tap } from '@/services/haptics';
+import type { TranslationKey } from '@/services/i18n';
 import { Storage } from '@/services/storage';
 import { useContentState } from '@/view-models/use-content-state';
 import { useGooseActivity } from '@/view-models/use-goose-activity';
@@ -149,20 +150,20 @@ function InterviewInvite({ hub }: { hub: MeHub }) {
 type HubChipKey = 'plans' | 'todos' | 'ideas' | 'news' | 'watching' | 'you' | 'following';
 type Jump = { key: HubChipKey; icon: IconName; label: string };
 
-function clauseChipLabel(clause: HubClause): { icon: IconName; label: string } {
+function clauseChipLabel(clause: HubClause): { icon: IconName; labelKey: TranslationKey } {
   switch (clause.target.to) {
     case 'todos':
-      return { icon: 'checklist', label: 'Reminders & To-dos' };
+      return { icon: 'checklist', labelKey: 'goose.find.todos' };
     case 'interview':
-      return { icon: 'chat', label: 'Interview' };
+      return { icon: 'chat', labelKey: 'goose.you.interview' };
     case 'news':
-      return { icon: 'news', label: 'News' };
+      return { icon: 'news', labelKey: 'goose.find.news' };
     case 'digest':
-      return { icon: 'news', label: 'Open digest' };
+      return { icon: 'news', labelKey: 'gooseHub.chip.digest' };
     case 'cart':
-      return { icon: 'cart', label: 'Tracked item' };
+      return { icon: 'cart', labelKey: 'gooseHub.chip.trackedItem' };
     case 'ideas':
-      return { icon: 'light', label: 'Ideas' };
+      return { icon: 'light', labelKey: 'goose.find.ideas' };
   }
 }
 
@@ -186,13 +187,13 @@ function HubChips({
   const [expanded, setExpanded] = useState(false);
   const [chipLayouts, setChipLayouts] = useState<Record<string, { y: number; height: number }>>({});
   const all: (Jump & { shown: boolean })[] = [
-    { shown: hub.anchors, key: 'plans', icon: 'calendar', label: 'Goals' },
-    { shown: hub.todos, key: 'todos', icon: 'checklist', label: 'Reminders & To-dos' },
+    { shown: hub.anchors, key: 'plans', icon: 'calendar', label: t('goose.find.plans') },
+    { shown: hub.todos, key: 'todos', icon: 'checklist', label: t('goose.find.todos') },
     { shown: hub.ideas || hub.ideaCards, key: 'ideas', icon: 'light', label: t('goose.find.ideas') },
     { shown: hub.news, key: 'news', icon: 'news', label: t('goose.find.news') },
     { shown: true, key: 'watching', icon: 'eye', label: t('goose.find.watching') },
-    { shown: true, key: 'you', icon: 'profile', label: 'You & Goose' },
-    { shown: true, key: 'following', icon: 'sparkle', label: 'Following' },
+    { shown: true, key: 'you', icon: 'profile', label: t('gooseHub.chip.you') },
+    { shown: true, key: 'following', icon: 'sparkle', label: t('goose.following.title') },
   ];
   const jumps = all
     .filter((jump) => jump.shown)
@@ -267,11 +268,11 @@ function HubChips({
             setExpanded((v) => !v);
           }}
           accessibilityRole="button"
-          accessibilityLabel={expanded ? 'Show fewer' : 'Show more'}
+          accessibilityLabel={expanded ? t('gooseHub.chip.showFewer') : t('gooseHub.chip.showMore')}
           style={styles.jumpsToggle}
         >
           <InkText size="xs" weight="semibold" style={{ color: theme.color.accentLine }}>
-            {expanded ? 'Show less' : 'More'}
+            {expanded ? t('gooseHub.chip.showLess') : t('goose.find.more')}
           </InkText>
           <View style={{ transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }}>
             <GIcon name="chevron-right" size={14} color={theme.color.accentLine} />
@@ -343,7 +344,7 @@ function IdeaCards({ cards }: { cards: UseIdeaCards }) {
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <RoundButton
               icon="chat"
-              label="Brainstorm ideas"
+              label={t('gooseHub.idea.brainstorm')}
               onPress={() =>
                 go({
                   pathname: '/conversation',
@@ -353,7 +354,7 @@ function IdeaCards({ cards }: { cards: UseIdeaCards }) {
                 })
               }
             />
-            <RoundButton icon="plus" label="Add idea" onPress={() => setAdding(true)} />
+            <RoundButton icon="plus" label={t('gooseHub.idea.add')} onPress={() => setAdding(true)} />
             <RoundButton icon="refresh" label={t('goose.ideaCards.refreshLabel')} onPress={() => void (cards.making ? undefined : cards.actions.refresh())} />
           </View>
         }
@@ -889,11 +890,14 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
   const [goalNotes, setGoalNotes] = useState('');
   const [savingGoal, setSavingGoal] = useState(false);
 
-  const clauses = g.clauses.map((clause) => ({
-    text: t(clause.key as never, clause.params) as string,
-    chip: clauseChipLabel(clause),
-    onPress: () => go(targetHref(clause)),
-  }));
+  const clauses = g.clauses.map((clause) => {
+    const { icon, labelKey } = clauseChipLabel(clause);
+    return {
+      text: t(clause.key as never, clause.params) as string,
+      chip: { icon, label: t(labelKey) },
+      onPress: () => go(targetHref(clause)),
+    };
+  });
 
   const anything =
     g.news.data.stories.length +
@@ -1028,7 +1032,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
         />
         <ChromePuck
           icon="plus"
-          label="Add or change"
+          label={t('gooseHub.add.title')}
           onPress={handlePlus}
         />
       </View>
@@ -1056,7 +1060,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
           >
             <View style={[styles.sheetGrabber, { backgroundColor: theme.color.textDisabled }]} />
             <InkText size="xl" weight="bold" style={styles.sheetTitle}>
-              Add or change
+              {t('gooseHub.add.title')}
             </InkText>
             <View style={styles.modalList}>
               {hub.anchors ? (
@@ -1068,7 +1072,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
                     setGoalModalOpen(true);
                   }}
                 >
-                  Add Goal or Plan
+                  {t('gooseHub.add.goal')}
                 </InkButton>
               ) : null}
               {hub.todos ? (
@@ -1080,7 +1084,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
                     openTodo(null);
                   }}
                 >
-                  Add Reminder or To-do
+                  {t('gooseHub.add.todo')}
                 </InkButton>
               ) : null}
               <InkButton
@@ -1091,7 +1095,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
                   setWatchModalOpen(true);
                 }}
               >
-                Add Web Watch
+                {t('gooseHub.add.watch')}
               </InkButton>
               {hub.interests ? (
                 <InkButton
@@ -1102,7 +1106,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
                     go({ pathname: '/(stack)/goose-interests', params: { add: '1' } });
                   }}
                 >
-                  Add Interest
+                  {t('gooseHub.add.interest')}
                 </InkButton>
               ) : null}
               {hub.ideaCards ? (
@@ -1114,7 +1118,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
                     setIdeaModalOpen(true);
                   }}
                 >
-                  Add Idea
+                  {t('gooseHub.add.idea')}
                 </InkButton>
               ) : null}
               <InkButton
@@ -1125,7 +1129,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
                   go('/conversation');
                 }}
               >
-                Ask Goose
+                {t('pond.askGoose')}
               </InkButton>
             </View>
           </View>

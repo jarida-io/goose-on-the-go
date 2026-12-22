@@ -114,7 +114,7 @@ export function NowPlayingWidget({ playing, onOpen }: { playing: NowPlaying; onO
       ) : (
         <View style={styles.mediaIdle}>
           <Text style={[styles.value, styles.onAccentQuiet]}>{t('home.nothingPlaying')}</Text>
-          <Text style={[styles.detail, styles.onAccentQuiet, { opacity: 0.68 }]}>Tap to open player</Text>
+          <Text style={[styles.detail, styles.onAccentQuiet, { opacity: 0.68 }]}>{t('homeWidgets.openPlayer')}</Text>
         </View>
       )}
     </View>
@@ -192,7 +192,7 @@ export function OutsideWidget({ outdoor, onOpen }: { outdoor: Outdoor; onOpen?: 
       ) : null}
       {hasRange ? (
         <Text style={styles.weatherRange}>
-          H:{outdoor.hi}° · L:{outdoor.lo}°
+          {t('homeWidgets.range', { high: outdoor.hi, low: outdoor.lo })}
         </Text>
       ) : null}
       {outdoor.place ? (

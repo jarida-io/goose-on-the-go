@@ -173,7 +173,7 @@ export default function GooseAnchorScreen() {
                 }
                 style={styles.left}
               >
-                Chat about this goal
+                {t('gooseHub.chatAboutGoal')}
               </InkButton>
               {owner && live ? (
                 <>

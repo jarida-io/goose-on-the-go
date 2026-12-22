@@ -48,7 +48,7 @@ export default function SchedulesTab() {
           {t('screens.schedule')}
         </InkTitle>
         <InkText size="sm" tone="secondary" style={styles.subtitle}>
-          Routines on a clock and event-driven automations.
+          {t('schedulesPage.subtitle')}
         </InkText>
 
         <PullSectionsProvider value={registry}>

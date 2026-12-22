@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { InkChip, InkText, InkTextArea, useInkTheme } from '@/components/ui/ink';
 import { GPressable } from '@/components/ui/g-pressable';
 import { GIcon } from '@/components/ui/g-icon';
 import { Spacing } from '@/constants/spacing';
 import { selectionTick } from '@/services/haptics';
+import type { TranslationKey } from '@/services/i18n';
 
 export interface PromptSection {
   id: string;
@@ -12,45 +15,49 @@ export interface PromptSection {
   body: string;
 }
 
-const TAG_LABELS: Record<string, string> = {
-  identity: 'Identity',
-  personality: 'Personality',
-  tone: 'Tone & Style',
-  rules: 'Rules',
-  boundaries: 'Boundaries',
-  heartbeat: 'Check-in Routine',
-  scratchpad: 'Memory & Notes',
-  context: 'Home Context',
-  instructions: 'Instructions',
+const TAG_LABELS: Record<string, TranslationKey> = {
+  identity: 'promptBuilder.section.identity',
+  personality: 'promptBuilder.section.personality',
+  tone: 'promptBuilder.section.tone',
+  rules: 'promptBuilder.section.rules',
+  boundaries: 'promptBuilder.section.boundaries',
+  heartbeat: 'promptBuilder.section.heartbeat',
+  scratchpad: 'promptBuilder.section.scratchpad',
+  context: 'promptBuilder.section.context',
+  instructions: 'promptBuilder.section.instructions',
 };
 
-const TEMPLATE_VARS: ReadonlyArray<{ key: string; label: string }> = [
-  { key: 'assistant_name', label: 'Assistant name' },
-  { key: 'user_name', label: 'Your name' },
-  { key: 'personality', label: 'Personality' },
-  { key: 'timezone', label: 'Timezone' },
-  { key: 'location', label: 'Location' },
+const TEMPLATE_VARS: readonly { key: string; labelKey: TranslationKey }[] = [
+  { key: 'assistant_name', labelKey: 'setup.personality.name' },
+  { key: 'user_name', labelKey: 'settings.field.user_name.label' },
+  { key: 'personality', labelKey: 'settings.field.assistant_personality.label' },
+  { key: 'timezone', labelKey: 'promptBuilder.variable.timezone' },
+  { key: 'location', labelKey: 'settings.location.label' },
 ];
 
-const QUICK_TRAITS: ReadonlyArray<{ label: string; text: string }> = [
-  { label: 'Be concise', text: 'Keep replies short and to the point.' },
-  { label: 'Ask before acting', text: 'Always ask before making irreversible changes.' },
-  { label: 'Warm & friendly', text: 'Keep a warm, supportive tone.' },
-  { label: 'Use bullet points', text: 'Use clear bullet points when listing steps or options.' },
+const QUICK_TRAITS: readonly { labelKey: TranslationKey; text: string }[] = [
+  // eslint-disable-next-line i18next/no-literal-string -- written into the prompt for the model and matched there
+  { labelKey: 'promptBuilder.trait.concise', text: 'Keep replies short and to the point.' },
+  // eslint-disable-next-line i18next/no-literal-string -- written into the prompt for the model and matched there
+  { labelKey: 'promptBuilder.trait.askFirst', text: 'Always ask before making irreversible changes.' },
+  // eslint-disable-next-line i18next/no-literal-string -- written into the prompt for the model and matched there
+  { labelKey: 'promptBuilder.trait.warm', text: 'Keep a warm, supportive tone.' },
+  // eslint-disable-next-line i18next/no-literal-string -- written into the prompt for the model and matched there
+  { labelKey: 'promptBuilder.trait.bullets', text: 'Use clear bullet points when listing steps or options.' },
 ];
 
-const SECTION_PRESETS: ReadonlyArray<{ tag: string; label: string }> = [
-  { tag: 'tone', label: '+ Tone' },
-  { tag: 'rules', label: '+ Rules' },
-  { tag: 'boundaries', label: '+ Boundaries' },
+const SECTION_PRESETS: readonly { tag: string; labelKey: TranslationKey }[] = [
+  { tag: 'tone', labelKey: 'promptBuilder.preset.tone' },
+  { tag: 'rules', labelKey: 'promptBuilder.preset.rules' },
+  { tag: 'boundaries', labelKey: 'promptBuilder.preset.boundaries' },
 ];
 
-function labelForTag(tag: string | null): string {
-  if (!tag) return 'Instructions';
+function labelForTag(tag: string | null, t: TFunction): string {
+  if (!tag) return t('promptBuilder.section.instructions');
   const lower = tag.toLowerCase();
-  if (TAG_LABELS[lower]) return TAG_LABELS[lower];
+  if (TAG_LABELS[lower]) return t(TAG_LABELS[lower]);
   const spaced = tag.replace(/[_-]+/g, ' ').trim();
-  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : 'Section';
+  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : t('promptBuilder.section.untitled');
 }
 
 /** Splits XML-tagged blocks (`<tag>...</tag>`) into editable sections while keeping plain text intact. */
@@ -92,6 +99,7 @@ export function PromptVisualBuilder({
   onChange: (next: string) => void;
 }) {
   const theme = useInkTheme();
+  const { t } = useTranslation();
   const sections = useMemo(() => parsePromptSections(content), [content]);
   const [focusedIdx, setFocusedIdx] = useState(0);
   const activeIdx = Math.min(focusedIdx, Math.max(0, sections.length - 1));
@@ -145,7 +153,7 @@ export function PromptVisualBuilder({
             <View style={styles.sectionHeader}>
               <GPressable onPress={() => setFocusedIdx(index)} style={styles.sectionTitlePress}>
                 <Text style={[styles.sectionTitle, { color: theme.color.text }]}>
-                  {labelForTag(section.tag)}
+                  {labelForTag(section.tag, t)}
                 </Text>
               </GPressable>
               {sections.length > 1 ? (
@@ -153,7 +161,7 @@ export function PromptVisualBuilder({
                   onPress={() => removeSection(index)}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={`Remove ${labelForTag(section.tag)}`}
+                  accessibilityLabel={t('promptBuilder.remove', { section: labelForTag(section.tag, t) })}
                 >
                   <GIcon name="x" size={16} color={theme.color.textTertiary} />
                 </GPressable>
@@ -166,7 +174,7 @@ export function PromptVisualBuilder({
                 updateSection(index, text);
               }}
               rows={Math.max(3, Math.min(8, section.body.split('\n').length + 1))}
-              placeholder={`Describe ${labelForTag(section.tag).toLowerCase()}...`}
+              placeholder={t('promptBuilder.describe', { section: labelForTag(section.tag, t).toLowerCase() })}
             />
           </View>
         );
@@ -174,7 +182,7 @@ export function PromptVisualBuilder({
 
       <View style={styles.paletteGroup}>
         <InkText size="sm" tone="secondary">
-          Insert context into {labelForTag(sections[activeIdx]?.tag ?? null)}
+          {t('promptBuilder.insertInto', { section: labelForTag(sections[activeIdx]?.tag ?? null, t) })}
         </InkText>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           {TEMPLATE_VARS.map((v) => {
@@ -182,7 +190,7 @@ export function PromptVisualBuilder({
             const present = activeBody.includes(token);
             return (
               <InkChip key={v.key} selected={present} onPress={() => appendToActive(token)}>
-                {present ? `✓ ${v.label}` : `+ ${v.label}`}
+                {present ? `✓ ${t(v.labelKey)}` : `+ ${t(v.labelKey)}`}
               </InkChip>
             );
           })}
@@ -191,14 +199,14 @@ export function PromptVisualBuilder({
 
       <View style={styles.paletteGroup}>
         <InkText size="sm" tone="secondary">
-          Quick traits
+          {t('promptBuilder.traits')}
         </InkText>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           {QUICK_TRAITS.map((trait) => {
             const present = activeBody.includes(trait.text);
             return (
-              <InkChip key={trait.label} selected={present} onPress={() => !present && appendToActive(trait.text)}>
-                {trait.label}
+              <InkChip key={trait.labelKey} selected={present} onPress={() => !present && appendToActive(trait.text)}>
+                {t(trait.labelKey)}
               </InkChip>
             );
           })}
@@ -207,12 +215,12 @@ export function PromptVisualBuilder({
 
       <View style={styles.paletteGroup}>
         <InkText size="sm" tone="secondary">
-          Add section
+          {t('promptBuilder.addSection')}
         </InkText>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           {SECTION_PRESETS.map((preset) => (
             <InkChip key={preset.tag} selected={false} onPress={() => addSection(preset.tag)}>
-              {preset.label}
+              {t(preset.labelKey)}
             </InkChip>
           ))}
         </ScrollView>

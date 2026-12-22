@@ -217,8 +217,8 @@ function PasscodeUnlockForm({ vm, minDigits }: { vm: UseAdminUnlock; minDigits: 
   return (
     <InkEdge state="rest" contentStyle={styles.card}>
       <PasscodePad
-        title="Enter Passcode"
-        subtitle="Use your Security passcode to manage this Pond"
+        title={t('adminLock.enterPasscode')}
+        subtitle={t('adminLock.passcodeBody')}
         length={minDigits}
         value={digits}
         error={vm.error}

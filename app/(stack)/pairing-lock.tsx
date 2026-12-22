@@ -104,7 +104,7 @@ export default function PairingLockScreen() {
 
   const handlePasscodeSubmit = async (code: string) => {
     if (!isRecoveryPin(code, lock.minPinDigits)) {
-      setLocalError(`Enter at least ${lock.minPinDigits} digits.`);
+      setLocalError(t('pairingLockPage.tooShort', { digits: lock.minPinDigits }));
       return;
     }
     setLocalError(null);
@@ -120,7 +120,7 @@ export default function PairingLockScreen() {
       return;
     }
     if (code !== draftPin) {
-      setLocalError('Passcodes do not match. Try again.');
+      setLocalError(t('pairingLockPage.mismatch'));
       setDigits('');
       return;
     }
@@ -135,7 +135,7 @@ export default function PairingLockScreen() {
         setAdminCard('');
         await actions.refresh();
       } catch {
-        setLocalError('Admin card was rejected. Check your giap.sh admin card and try again.');
+        setLocalError(t('pairingLockPage.cardRejected'));
       } finally {
         setRecovering(false);
       }
@@ -164,10 +164,10 @@ export default function PairingLockScreen() {
 
   const stepTitle =
     step === 'enter_current'
-      ? 'Enter Passcode'
+      ? t('pairingLockPage.enterCurrent')
       : step === 'enter_new'
-        ? 'Enter New Passcode'
-        : 'Confirm New Passcode';
+        ? t('pairingLockPage.enterNew')
+        : t('pairingLockPage.confirmNew');
 
   return (
     <>
@@ -212,9 +212,9 @@ export default function PairingLockScreen() {
         ) : null}
 
         {lock.canChange ? (
-          <SettingsGroup title="Passcode" footer={t('pairingLock.pinFooter')}>
+          <SettingsGroup title={t('pairingLockPage.groupTitle')} footer={t('pairingLock.pinFooter')}>
             <SettingsRow
-              label={lock.hasRecoveryPin ? 'Change Passcode' : 'Set Passcode'}
+              label={lock.hasRecoveryPin ? t('pairingLockPage.change') : t('pairingLockPage.set')}
               value={lock.hasRecoveryPin ? t('pairingLock.pinSet') : t('pairingLock.pinNotSet')}
               error={pinError}
               accessory="next"
@@ -230,20 +230,20 @@ export default function PairingLockScreen() {
         {error ? <Text style={styles.failed}>{error}</Text> : null}
       </SettingsScroll>
 
-      <InkSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title="Security Passcode" scroll>
+      <InkSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={t('pairingLockPage.sheetTitle')} scroll>
         {step === 'enter_admin_card' ? (
           <View style={{ gap: Spacing.md, paddingBottom: Spacing.xl }}>
             <InkText size="sm" tone="secondary">
-              Enter your giap.sh admin card to reset your forgotten passcode.
+              {t('pairingLockPage.cardLead')}
             </InkText>
             <InkInput
-              label="Admin card"
+              label={t('myPond.lock.cardTitle')}
               value={adminCard}
               onChange={(v) => {
                 setLocalError(null);
                 setAdminCard(v);
               }}
-              placeholder="Paste or type your giap.sh admin card"
+              placeholder={t('pairingLockPage.cardPlaceholder')}
             />
             {localError ? <InkNotice tone="danger">{localError}</InkNotice> : null}
             <InkButton
@@ -255,18 +255,18 @@ export default function PairingLockScreen() {
                 setStep('enter_new');
               }}
             >
-              Continue
+              {t('setup.continue')}
             </InkButton>
           </View>
         ) : (
           <PasscodePad
             title={stepTitle}
-            subtitle={`Use at least ${lock.minPinDigits} digits for pairing & recovery`}
+            subtitle={t('pairingLockPage.padSubtitle', { digits: lock.minPinDigits })}
             length={lock.minPinDigits}
             value={digits}
             error={localError ?? pinError}
             busy={busy === 'pin' || recovering}
-            forgotLabel={step === 'enter_current' ? 'Forgot Passcode?' : undefined}
+            forgotLabel={step === 'enter_current' ? t('pairingLockPage.forgot') : undefined}
             onForgot={() => {
               setDigits('');
               setLocalError(null);

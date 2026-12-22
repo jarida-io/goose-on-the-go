@@ -8,6 +8,7 @@
  */
 
 import React, { useCallback, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { GIcon } from '@/components/ui/g-icon';
@@ -25,20 +26,24 @@ import {
 import { Spacing } from '@/constants/spacing';
 import type { WebWatch } from '@/models/web-watches';
 import { api } from '@/services/api-client';
+import i18n, { type TranslationKey } from '@/services/i18n';
 
-const CADENCE_OPTIONS = [
-  { hours: 1, label: 'Hourly' },
-  { hours: 6, label: 'Every 6h' },
-  { hours: 24, label: 'Daily' },
-  { hours: 168, label: 'Weekly' },
-] as const;
+const CADENCE_HOURS = [1, 6, 24, 168] as const;
 
-const PROMPT_PRESETS = [
-  'Price drop',
-  'Back in stock',
-  'New listings',
-  'News & updates',
-] as const;
+function cadenceLabel(hours: number): string {
+  if (hours === 1) return i18n.t('schedule.form.hourly');
+  if (hours === 24) return i18n.t('schedule.form.daily');
+  if (hours === 168) return i18n.t('schedule.form.weekly');
+  return i18n.t('webWatchGuide.everyHours', { hours });
+}
+
+/** `sent` goes into the description sent to the Pond and is matched there, so it stays the same in every language. */
+const PROMPT_PRESETS: { sent: string; labelKey: TranslationKey }[] = [
+  { sent: 'Price drop', labelKey: 'webWatchGuide.preset.priceDrop' },
+  { sent: 'Back in stock', labelKey: 'webWatchGuide.preset.backInStock' },
+  { sent: 'New listings', labelKey: 'webWatchGuide.preset.newListings' },
+  { sent: 'News & updates', labelKey: 'webWatchGuide.preset.news' },
+];
 
 type TargetMode = 'search' | 'url';
 
@@ -49,6 +54,7 @@ export interface WebWatchGuidedSheetProps {
 }
 
 export function WebWatchGuidedSheet({ open, onClose, onCreated }: WebWatchGuidedSheetProps) {
+  const { t } = useTranslation();
   const theme = useInkTheme();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [mode, setMode] = useState<TargetMode>('search');
@@ -101,15 +107,13 @@ export function WebWatchGuidedSheet({ open, onClose, onCreated }: WebWatchGuided
       onClose();
       onCreated?.(created);
     } catch {
-      setError('Could not start watching right now. Please try again.');
+      setError(t('webWatchGuide.failed'));
       setSaving(false);
     }
-  }, [intervalHours, lookingFor, mode, onClose, onCreated, reset, saving, step2Valid, url]);
-
-  const cadenceLabel = CADENCE_OPTIONS.find((o) => o.hours === intervalHours)?.label ?? `Every ${intervalHours}h`;
+  }, [intervalHours, lookingFor, mode, onClose, onCreated, reset, saving, step2Valid, t, url]);
 
   return (
-    <InkSheet open={open} onClose={handleClose} title="Set up Web Watch" scroll>
+    <InkSheet open={open} onClose={handleClose} title={t('webWatchGuide.title')} scroll>
       <View style={styles.sheet}>
         <View style={styles.progress}>
           {[1, 2, 3].map((n) => (
@@ -122,7 +126,7 @@ export function WebWatchGuidedSheet({ open, onClose, onCreated }: WebWatchGuided
             />
           ))}
           <InkText size="xs" tone="tertiary" style={styles.stepCount}>
-            Step {step} of 3
+            {t('setup.progress', { step, count: 3 })}
           </InkText>
         </View>
 
@@ -131,23 +135,23 @@ export function WebWatchGuidedSheet({ open, onClose, onCreated }: WebWatchGuided
             <View style={styles.questionHead}>
               <GIcon name="globe" size={20} color={theme.color.accentLine} />
               <InkText size="md" weight="semibold">
-                Where should Goose look?
+                {t('webWatchGuide.whereTitle')}
               </InkText>
             </View>
             <InkText size="sm" tone="secondary">
-              Goose can search across the web for what you want, or watch a specific page for changes.
+              {t('webWatchGuide.whereBody')}
             </InkText>
             <View style={styles.chips}>
               <InkChoice selected={mode === 'search'} onSelect={() => setMode('search')}>
-                Search the internet
+                {t('webWatchGuide.modeSearch')}
               </InkChoice>
               <InkChoice selected={mode === 'url'} onSelect={() => setMode('url')}>
-                Specific webpage
+                {t('webWatchGuide.modeUrl')}
               </InkChoice>
             </View>
             {mode === 'url' ? (
               <InkInput
-                label="Webpage URL"
+                label={t('webWatchGuide.url')}
                 value={url}
                 onChange={setUrl}
                 placeholder="https://example.com/page"
@@ -155,7 +159,7 @@ export function WebWatchGuidedSheet({ open, onClose, onCreated }: WebWatchGuided
             ) : null}
             <View style={styles.actions}>
               <InkButton variant="primary" block disabled={!step1Valid} onPress={() => setStep(2)}>
-                Next
+                {t('goose.questions.next')}
               </InkButton>
             </View>
           </View>
@@ -166,38 +170,38 @@ export function WebWatchGuidedSheet({ open, onClose, onCreated }: WebWatchGuided
             <View style={styles.questionHead}>
               <GIcon name="eye" size={20} color={theme.color.accentLine} />
               <InkText size="md" weight="semibold">
-                What should Goose look for?
+                {t('webWatchGuide.whatTitle')}
               </InkText>
             </View>
             <InkText size="sm" tone="secondary">
-              Describe the item, price target, or update that should trigger a notification.
+              {t('webWatchGuide.whatBody')}
             </InkText>
             <View style={styles.chips}>
               {PROMPT_PRESETS.map((preset) => (
                 <InkChoice
-                  key={preset}
-                  selected={lookingFor.toLowerCase().includes(preset.toLowerCase())}
-                  onSelect={() => applyPreset(preset)}
+                  key={preset.sent}
+                  selected={lookingFor.toLowerCase().includes(preset.sent.toLowerCase())}
+                  onSelect={() => applyPreset(preset.sent)}
                 >
-                  {preset}
+                  {t(preset.labelKey)}
                 </InkChoice>
               ))}
             </View>
             <InkTextArea
-              label="What to watch for"
+              label={t('webWatchGuide.what')}
               value={lookingFor}
               onChange={setLookingFor}
               placeholder={
                 mode === 'url'
-                  ? 'e.g. Price drops below $500 or back in stock'
-                  : 'e.g. PS5 Pro in stock in Kenya under KES 100k'
+                  ? t('webWatchGuide.whatPlaceholderUrl')
+                  : t('webWatchGuide.whatPlaceholderSearch')
               }
               rows={3}
               maxRows={5}
             />
             <View style={styles.rowActions}>
               <InkButton onPress={() => setStep(1)} style={styles.halfBtn}>
-                Back
+                {t('common.back')}
               </InkButton>
               <InkButton
                 variant="primary"
@@ -205,7 +209,7 @@ export function WebWatchGuidedSheet({ open, onClose, onCreated }: WebWatchGuided
                 onPress={() => setStep(3)}
                 style={styles.halfBtn}
               >
-                Next
+                {t('goose.questions.next')}
               </InkButton>
             </View>
           </View>
@@ -216,20 +220,20 @@ export function WebWatchGuidedSheet({ open, onClose, onCreated }: WebWatchGuided
             <View style={styles.questionHead}>
               <GIcon name="schedule" size={20} color={theme.color.accentLine} />
               <InkText size="md" weight="semibold">
-                How often should Goose check?
+                {t('webWatchGuide.howOftenTitle')}
               </InkText>
             </View>
             <InkText size="sm" tone="secondary">
-              Pick how frequently your Pond checks for matches or changes.
+              {t('webWatchGuide.howOftenBody')}
             </InkText>
             <View style={styles.chips}>
-              {CADENCE_OPTIONS.map((opt) => (
+              {CADENCE_HOURS.map((hours) => (
                 <InkChoice
-                  key={opt.hours}
-                  selected={intervalHours === opt.hours}
-                  onSelect={() => setIntervalHours(opt.hours)}
+                  key={hours}
+                  selected={intervalHours === hours}
+                  onSelect={() => setIntervalHours(hours)}
                 >
-                  {opt.label}
+                  {cadenceLabel(hours)}
                 </InkChoice>
               ))}
             </View>
@@ -244,18 +248,18 @@ export function WebWatchGuidedSheet({ open, onClose, onCreated }: WebWatchGuided
                 },
               ]}
             >
-              <InkEyebrow>SUMMARY</InkEyebrow>
+              <InkEyebrow>{t('webWatchGuide.summary')}</InkEyebrow>
               <InkText size="sm">
-                <InkText size="sm" weight="semibold">Where: </InkText>
-                {mode === 'url' ? url.trim() : 'Internet search'}
+                <InkText size="sm" weight="semibold">{t('webWatchGuide.summaryWhere')}{' '}</InkText>
+                {mode === 'url' ? url.trim() : t('webWatchGuide.internetSearch')}
               </InkText>
               <InkText size="sm">
-                <InkText size="sm" weight="semibold">Looking for: </InkText>
+                <InkText size="sm" weight="semibold">{t('webWatchGuide.summaryWhat')}{' '}</InkText>
                 {lookingFor.trim()}
               </InkText>
               <InkText size="sm">
-                <InkText size="sm" weight="semibold">Check: </InkText>
-                {cadenceLabel}
+                <InkText size="sm" weight="semibold">{t('webWatchGuide.summaryCheck')}{' '}</InkText>
+                {cadenceLabel(intervalHours)}
               </InkText>
             </View>
             {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
@@ -265,7 +269,7 @@ export function WebWatchGuidedSheet({ open, onClose, onCreated }: WebWatchGuided
                 onPress={() => setStep(2)}
                 style={styles.halfBtn}
               >
-                Back
+                {t('common.back')}
               </InkButton>
               <InkButton
                 variant="primary"
@@ -274,7 +278,7 @@ export function WebWatchGuidedSheet({ open, onClose, onCreated }: WebWatchGuided
                 onPress={() => void submit()}
                 style={styles.halfBtn}
               >
-                Start Watching
+                {t('webWatchGuide.start')}
               </InkButton>
             </View>
           </View>

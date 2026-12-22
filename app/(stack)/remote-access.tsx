@@ -91,7 +91,7 @@ export default function RemoteAccessScreen() {
           block
           onPress={() => router.push('/(stack)/ngrok-tunnel')}
         >
-          Ngrok Tunnel
+          {t('remoteAccessPage.ngrokTunnel')}
         </InkButton>
         <InkButton
           variant={progress === 'enabled' ? 'primary' : 'quiet'}
@@ -103,10 +103,10 @@ export default function RemoteAccessScreen() {
           {t(progress === 'enabled' ? 'remote.done' : 'remote.localOnly')}
         </InkButton>
       </View>
-      <InkSheet open={passcodeOpen} onClose={() => setPasscodeOpen(false)} title="Security Passcode" scroll>
+      <InkSheet open={passcodeOpen} onClose={() => setPasscodeOpen(false)} title={t('remoteAccessPage.passcodeSheet')} scroll>
         <PasscodePad
-          title="Enter Passcode"
-          subtitle="Verify your Security passcode to recover remote access"
+          title={t('adminLock.enterPasscode')}
+          subtitle={t('remoteAccessPage.passcodeBody')}
           length={lock?.minPinDigits ?? 4}
           value={passcode}
           busy={busy}

@@ -72,7 +72,7 @@ export default function WebWatchScreen() {
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.sm }}>
               <InkText weight="semibold" style={{ flex: 1 }}>{watch.title}</InkText>
               <InkNotice tone={watch.paused ? 'neutral' : watch.active ? 'success' : 'warning'}>
-                {watch.paused ? 'Paused' : watch.active ? 'Active' : 'Checking...'}
+                {watch.paused ? t('webWatches.paused') : watch.active ? t('webWatchPages.active') : t('webWatchPages.checking')}
               </InkNotice>
             </View>
             <InkText size="sm" tone="secondary">{siteOf(watch.address)}</InkText>
@@ -111,7 +111,7 @@ export default function WebWatchScreen() {
             {watch.failures >= 3 ? <InkNotice tone="warning">{t('webWatches.failing')}</InkNotice> : null}
           </InkCard>
 
-          <InkEyebrow>Webpage Preview</InkEyebrow>
+          <InkEyebrow>{t('webWatchPages.preview')}</InkEyebrow>
           <InkCard>
             {watch.preview ? (
               <>
@@ -120,23 +120,23 @@ export default function WebWatchScreen() {
               </>
             ) : (
               <InkText size="sm" tone="secondary">
-                {watch.lastCheckedAt ? 'Page reached (no preview snippet extracted).' : 'Reading webpage to capture initial preview...'}
+                {watch.lastCheckedAt ? t('webWatchPages.previewNone') : t('webWatchPages.previewReading')}
               </InkText>
             )}
             <InkButton variant="quiet" icon="external" onPress={() => void WebBrowser.openBrowserAsync(watch.preview?.link ?? watch.address)}>
-              Open webpage
+              {t('webWatchPages.openWebpage')}
             </InkButton>
           </InkCard>
 
-          <InkEyebrow>Goose&apos;s Thinking</InkEyebrow>
+          <InkEyebrow>{t('webWatchPages.thinking')}</InkEyebrow>
           <InkCard>
-            <InkText size="sm" weight="semibold">Initial check</InkText>
+            <InkText size="sm" weight="semibold">{t('webWatchPages.initialCheck')}</InkText>
             <InkText size="sm" tone="secondary">
-              {watch.initialThinking ?? `Watching ${watch.title} for: ${watch.lookingFor}`}
+              {watch.initialThinking ?? t('webWatchPages.watchingFor', { title: watch.title, what: watch.lookingFor })}
             </InkText>
             {watch.thinkingHistory.map((entry) => (
               <View key={entry.id} style={styles.change}>
-                <InkText size="xs" weight="semibold">On change</InkText>
+                <InkText size="xs" weight="semibold">{t('webWatchPages.onChange')}</InkText>
                 <InkText size="sm" tone="secondary">{entry.text}</InkText>
               </View>
             ))}

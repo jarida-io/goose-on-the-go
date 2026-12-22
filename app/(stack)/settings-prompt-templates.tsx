@@ -135,10 +135,10 @@ export default function SettingsPromptTemplatesScreen() {
 
               <View style={styles.modeRow}>
                 <InkChip selected={editorMode === 'visual'} onPress={() => setEditorMode('visual')}>
-                  Visual
+                  {t('promptTemplatesPage.modeVisual')}
                 </InkChip>
                 <InkChip selected={editorMode === 'raw'} onPress={() => setEditorMode('raw')}>
-                  Raw
+                  {t('promptTemplatesPage.modeRaw')}
                 </InkChip>
               </View>
 

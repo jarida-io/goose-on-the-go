@@ -126,10 +126,10 @@ export function IdeaCardView({ card, busy, onDo, onAnswer, onAskOther, onDeeper,
                 {t('goose.ideaCards.notThis')}
               </InkButton>
               <InkButton variant="quiet" size="sm" icon="chat" onPress={() => openIdeaChat(card)}>
-                Chat about this
+                {t('goose.ideas.chat')}
               </InkButton>
               <InkButton variant="quiet" size="sm" onPress={onOpen}>
-                Details
+                {t('gooseHub.idea.details')}
               </InkButton>
             </>
           ) : !doable ? (
@@ -228,7 +228,7 @@ export function IdeaCardSheet({ card, onClose }: { card: IdeaCard | null; onClos
             )}
           </View>
           <InkButton variant="primary" icon="chat" block onPress={() => openIdeaChat(card, onClose)}>
-            Chat about this
+            {t('goose.ideas.chat')}
           </InkButton>
         </View>
       ) : null}
@@ -267,6 +267,7 @@ export function AddIdeaSheet({
 }) {
   const theme = useInkTheme();
   const styles = makeStyles(theme);
+  const { t } = useTranslation();
   const [title, setTitle] = useState('');
   const [why, setWhy] = useState('');
   const [notes, setNotes] = useState('');
@@ -281,14 +282,14 @@ export function AddIdeaSheet({
     <InkSheet
       open={open}
       onClose={close}
-      title="Add an idea"
-      description="Save your own idea. Goose will learn from it alongside your interests to suggest better ideas."
+      title={t('gooseHub.idea.addTitle')}
+      description={t('gooseHub.idea.addBody')}
       scroll
     >
       <View style={styles.sheet}>
-        <InkInput label="Idea" value={title} onChange={setTitle} placeholder="e.g. Weekend pottery workshop" />
-        <InkInput label="Why or inspiration" value={why} onChange={setWhy} placeholder="Optional" />
-        <InkTextArea label="Notes" value={notes} onChange={setNotes} placeholder="Optional" rows={2} maxRows={4} />
+        <InkInput label={t('gooseHub.idea.what')} value={title} onChange={setTitle} placeholder={t('gooseHub.idea.whatPlaceholder')} />
+        <InkInput label={t('gooseHub.idea.why')} value={why} onChange={setWhy} placeholder={t('goose.plans.addNotesPlaceholder')} />
+        <InkTextArea label={t('goose.todo.notes')} value={notes} onChange={setNotes} placeholder={t('goose.plans.addNotesPlaceholder')} rows={2} maxRows={4} />
         <InkButton
           variant="primary"
           block
@@ -305,7 +306,7 @@ export function AddIdeaSheet({
             if (created) close();
           }}
         >
-          Save idea
+          {t('gooseHub.idea.save')}
         </InkButton>
       </View>
     </InkSheet>
@@ -392,11 +393,11 @@ export function IdeaCardSetView({ vm, cards, limit, onSeeAll }: { vm: UseIdeaCar
               setWidgetCollapsed((v) => !v);
             }}
           >
-            <Text style={styles.link}>{widgetCollapsed ? `Show ${all.length}` : 'Collapse'}</Text>
+            <Text style={styles.link}>{widgetCollapsed ? t('gooseHub.idea.showAll', { count: all.length }) : t('gooseHub.idea.collapse')}</Text>
           </GPressable>
         ) : null}
-        <RoundButton icon="chat" size={32} label="Brainstorm ideas" onPress={() => openIdeaChat()} />
-        <RoundButton icon="plus" size={32} label="Add idea" onPress={() => setAdding(true)} />
+        <RoundButton icon="chat" size={32} label={t('gooseHub.idea.brainstorm')} onPress={() => openIdeaChat()} />
+        <RoundButton icon="plus" size={32} label={t('gooseHub.idea.add')} onPress={() => setAdding(true)} />
         <RoundButton icon="refresh" size={32} label={t('goose.ideaCards.refreshLabel')} onPress={() => void (vm.making || vm.refreshing ? undefined : vm.actions.refresh())} />
       </View>
       {vm.loading && all.length === 0 ? <InkSpinner label={t('goose.ideaCards.loading')} /> : null}
