@@ -83,10 +83,12 @@ function hangUntilAborted(signal: AbortSignal | undefined): Promise<void> {
 /** A promise settled from outside, to hold a read in flight. */
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => {
-    resolve = r;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 interface Mounted {
@@ -238,6 +240,25 @@ describe('reopening a conversation', () => {
     await act(async () => slow.resolve(HISTORY));
     await settle();
     expect(screen.vm.data.messages.map((m) => m.content)).toEqual(['Turn it on', 'On it.']);
+  });
+
+  it('keeps a question sent while the read that finds the conversation gone is on its way', async () => {
+    const slow = deferred<SessionMessage[]>();
+    pond.listSessionMessages.mockReturnValueOnce(slow.promise);
+    const turn = deferred<void>();
+    pond.streamChat.mockReturnValueOnce(turn.promise);
+    const gone = new ApiError('GET /api/v1/sessions/s1/messages → 404', 404, null);
+    const screen = await mount();
+    await act(async () => screen.vm.actions.open('s1'));
+    await act(async () => {
+      void screen.vm.actions.send('Turn it on');
+    });
+    await act(async () => slow.reject(gone));
+    await settle();
+    await act(async () => turn.reject(gone));
+    await settle();
+    expect(screen.vm.data.messages.map((m) => m.content)).toEqual(['Turn it on']);
+    expect(screen.vm.data.sessionId).toBeNull();
   });
 });
 

@@ -648,6 +648,8 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
         changed(th);
         return endsUnanswered(rows);
       } catch (e) {
+        // A turn sent meanwhile holds the question, and says for itself how it was answered.
+        if (th.turn || th.turns !== turns) return false;
         if (isMissing(e)) leave(th);
         else if (loud) sayFor(th, describeTurnError(e, t));
         else console.warn('[chat] re-reading a kept conversation failed; showing what was kept', e instanceof ApiError ? e.status : 'network');
