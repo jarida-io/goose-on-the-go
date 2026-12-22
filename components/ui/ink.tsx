@@ -35,9 +35,10 @@ import {
   type InkSwitchProps,
 } from '@jarida/ink/native';
 import React, { useEffect, useMemo, useRef, type ComponentProps } from 'react';
-import { Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { selectionTick, tap, toggle } from '@/services/haptics';
+import { useFocusedInputReveal, useKeyboardHeight } from './g-keyboard-view';
 
 // A name this file defines is not re-exported by `export *` (ECMAScript says so, and Babel's
 // transform honours it), so the wrapped components below are the ones the app gets. The
@@ -138,6 +139,12 @@ export function InkSheet(props: InkSheetProps) {
   const { open, onClose, side = 'bottom', title, description, dismissible = true, scroll = true, children, style } = props;
   const theme = useInkTheme();
   const insets = useInkInsets();
+  const windowHeight = useWindowDimensions().height;
+  const scrollRef = useRef<ScrollView>(null);
+  const keyboard = useKeyboardHeight();
+  // A sheet's action sits under its fields, so scroll towards it, but never past the field being
+  // typed in: a long form that went to its end hid the field and showed Delete instead.
+  const reveal = useFocusedInputReveal(() => scrollRef.current, true);
   const dragY = useRef(new Animated.Value(0)).current;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -203,19 +210,25 @@ export function InkSheet(props: InkSheetProps) {
           onPress={onClose}
           style={[StyleSheet.absoluteFill, { backgroundColor: theme.color.scrim }]}
         />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={sheetStyles.kav}>
+        {/* Lifted by the keyboard's measured height, as GKeyboardView is: under edge-to-edge Android
+            never resizes the window, and KeyboardAvoidingView did nothing there, so the keyboard
+            covered every field in a sheet (Pond Wi-Fi's password, on 2026-12-17). */}
+        <View style={[sheetStyles.kav, keyboard > 0 && { paddingBottom: keyboard }]}>
           <Animated.View
             style={[
               sheetStyles.panel,
               {
-                maxHeight: '88%',
+                // Of the window, not a percentage: the panel's parent is only as tall as the panel, so
+                // '88%' was 88% of the sheet's own content and always cut its last button off.
+                maxHeight: (windowHeight - keyboard) * 0.88,
                 borderWidth: theme.edge.borderWidth,
                 borderColor: theme.color.edge,
                 borderBottomWidth: 0,
                 backgroundColor: theme.color.surface,
                 borderTopLeftRadius: radius,
                 borderTopRightRadius: radius,
-                paddingBottom: Math.max(theme.space[5], insets.bottom + theme.space[2]),
+                // The keyboard covers the navigation bar, so its inset is not wanted while it is up.
+                paddingBottom: keyboard > 0 ? theme.space[3] : Math.max(theme.space[5], insets.bottom + theme.space[2]),
                 transform: [{ translateY: dragY }],
               },
               style,
@@ -249,7 +262,8 @@ export function InkSheet(props: InkSheetProps) {
             </View>
             {scroll ? (
               <ScrollView
-                keyboardShouldPersistTaps="handled"
+                ref={scrollRef}
+                {...reveal}
                 alwaysBounceVertical={false}
                 style={sheetStyles.scroll}
                 contentContainerStyle={{ gap: theme.space[4], paddingHorizontal: gutter }}
@@ -262,7 +276,7 @@ export function InkSheet(props: InkSheetProps) {
               </View>
             )}
           </Animated.View>
-        </KeyboardAvoidingView>
+        </View>
       </View>
     </Modal>
   );
