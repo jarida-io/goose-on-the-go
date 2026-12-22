@@ -22,7 +22,7 @@ import { findPondAt, findPondByHost } from '@/services/discovery';
 import { parseConnectionProfile, tunnelChange, validPin, isInsecureDevOrigin, isLocalPairingUrl, type ConnectionOutage, type ConnectionProfile } from '@/models/connection';
 import i18n from '@/services/i18n';
 import { stayConnectedEnabled } from '@/services/background-connection';
-import { cancelRemoteAccess, pauseRemoteAccess, remoteNodeRunning, restoreRemoteAccess, resumeRemoteAccess } from '@/services/remote-access';
+import { cancelRemoteAccess, firstReach, pauseRemoteAccess, remoteNodeRunning, restoreRemoteAccess, resumeRemoteAccess } from '@/services/remote-access';
 import { getInstallId } from '@/services/install-id';
 import { canBeat, HEARTBEAT_MS } from '@/services/heartbeat';
 
@@ -694,7 +694,7 @@ export function ServerProvider({ children }: PropsWithChildren) {
         await tokenWrite.current;
         await manager.configure(profile, current.identity.pin);
         // Native trust and the allowlisted proxy must prove the same Pond before saving opt-in.
-        if (url && !await probe(url)) throw new Error(i18n.t('remote.failed'));
+        if (url && !await firstReach(() => probe(url), check)) throw new Error(i18n.t('remote.failed'));
         check();
         if (op !== operation.current || staged.current) throw new Error(i18n.t('remote.cancelled'));
         saved.current = await commitPairedProfile(current, { identity: current.identity, profile });
