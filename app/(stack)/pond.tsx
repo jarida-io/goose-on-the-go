@@ -24,7 +24,7 @@ import type { AdminCheckStatus } from '@/services/types';
 import { areaGroupLabel } from '@/view-models/pond-admin-words';
 import { useMyPond, type MyPondPart } from '@/view-models/use-my-pond';
 
-type PlaceId = 'files' | 'caches' | 'tasks' | 'health' | 'reliability' | 'power' | 'pairing' | 'switchPond' | 'pairPond';
+type PlaceId = 'files' | 'caches' | 'tasks' | 'health' | 'reliability' | 'power' | 'pairing' | 'switchPond' | 'pairPond' | 'reset';
 
 const PLACES: { id: PlaceId; route: string; labelKey: TranslationKey; descriptionKey: TranslationKey; icon: IconName; tile: TileColor }[] = [
   { id: 'files', route: '/(stack)/pond-files', labelKey: 'screens.pondFiles', descriptionKey: 'myPond.menu.files', icon: 'folder', tile: 'blue' },
@@ -36,6 +36,7 @@ const PLACES: { id: PlaceId; route: string; labelKey: TranslationKey; descriptio
   { id: 'pairing', route: '/(stack)/pairing-lock', labelKey: 'screens.pairingLock', descriptionKey: 'myPond.menu.pairing', icon: 'lock', tile: 'slate' },
   { id: 'switchPond', route: '/(stack)/switch-pond', labelKey: 'screens.switchPond', descriptionKey: 'myPond.menu.pairing', icon: 'updown', tile: 'amber' },
   { id: 'pairPond', route: '/(stack)/pond-pairing', labelKey: 'screens.pondPairing', descriptionKey: 'myPond.menu.pairing', icon: 'bluetooth', tile: 'blue' },
+  { id: 'reset', route: '/(stack)/pond-reset', labelKey: 'screens.pondReset', descriptionKey: 'myPond.menu.reset', icon: 'warn', tile: 'red' },
 ];
 
 const COLUMNS = 3;
