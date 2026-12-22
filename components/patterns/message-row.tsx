@@ -36,6 +36,7 @@ import { PagePictures } from '@/components/patterns/cited-sources';
 import { PictureViewer } from '@/components/patterns/picture-viewer';
 import { PondPicture } from '@/components/patterns/pond-picture';
 import { ReplyPartSheet } from '@/components/patterns/reply-part-sheet';
+import { CorrectionSheet, LearntLine } from '@/components/patterns/reply-correction';
 import { SwipeToReply } from '@/components/patterns/swipe-to-reply';
 import { citedLinks, mergeSources } from '@/models/sources';
 import { Markdown } from '@/components/patterns/markdown';
@@ -232,6 +233,14 @@ export interface MessageRowProps {
   onLayout?: (height: number) => void;
   /** The conversation's session, which Goose's questions in a reply are stored under. */
   sessionId?: string | null;
+  /** Vote on and correct a reply, by the message's id. */
+  feedback?: ReplyFeedback;
+}
+
+export interface ReplyFeedback {
+  vote: (id: string, liked: boolean) => Promise<void>;
+  correct: (id: string, text: string) => Promise<void>;
+  undoCorrection: (id: string) => Promise<void>;
 }
 
 export const MessageRow = React.memo(function MessageRow({
@@ -244,11 +253,22 @@ export const MessageRow = React.memo(function MessageRow({
   onReply,
   onLayout,
   sessionId = null,
+  feedback,
 }: MessageRowProps) {
   if (message.role === 'user') {
     return <MyMessage message={message} position={position} queued={queued} onUnqueue={onUnqueue} onReply={onReply} />;
   }
-  return <TheirMessage message={message} turnSeed={turnSeed} sessionId={sessionId} onOffer={onOffer} onReply={onReply} onLayout={onLayout} />;
+  return (
+    <TheirMessage
+      message={message}
+      turnSeed={turnSeed}
+      sessionId={sessionId}
+      onOffer={onOffer}
+      onReply={onReply}
+      onLayout={onLayout}
+      feedback={feedback}
+    />
+  );
 });
 
 /** What the person said: any quote it answers, their pictures, a voice note, and the bubble. */
@@ -329,6 +349,7 @@ function TheirMessage({
   onOffer,
   onReply,
   onLayout,
+  feedback,
 }: {
   message: Message;
   turnSeed: number;
@@ -336,9 +357,13 @@ function TheirMessage({
   onOffer?: (id: string, take: boolean) => Promise<void> | void;
   onReply?: (target: ReplyTarget) => void;
   onLayout?: (height: number) => void;
+  feedback?: ReplyFeedback;
 }) {
   const theme = useInkTheme();
   const done = !message.pending;
+  const [correcting, setCorrecting] = useState(false);
+  // A reply is voted on where the Pond keeps it, so one still arriving offers no thumbs.
+  const feedbackHere = done && sessionId ? feedback : undefined;
   const [viewing, setViewing] = useState<ReplyPicture | null>(null);
   const [part, setPart] = useState<string | null>(null);
   const [copyPart, setCopyPart] = useState<string | null>(null);
@@ -394,7 +419,18 @@ function TheirMessage({
           onReplyWhole={answer && plain ? () => answer({ kind: 'text', from: 'goose', text: plain, part: false }) : undefined}
           onCopyPart={done && message.content ? () => setCopyPart(plain || message.content) : undefined}
           onVoiceNote={done && plain ? () => sendVoiceNote(plain) : undefined}
+          onVote={
+            feedbackHere
+              ? (liked) => {
+                  void feedbackHere.vote(message.id, liked);
+                  setCorrecting(!liked && message.liked !== false && !message.correction);
+                }
+              : undefined
+          }
         />,
+        feedbackHere && message.correction ? (
+          <LearntLine key="learnt" correction={message.correction} onUndo={() => feedbackHere.undoCorrection(message.id)} />
+        ) : null,
         kokoroGenerating ? (
           <View
             key="kokoro-generating"
@@ -440,6 +476,9 @@ function TheirMessage({
         onClose={() => setViewing(null)}
         onReply={answer ? (picture) => answer({ kind: 'picture', from: 'goose', picture }) : undefined}
       />
+      {feedbackHere && correcting ? (
+        <CorrectionSheet onClose={() => setCorrecting(false)} onTeach={(text) => feedbackHere.correct(message.id, text)} />
+      ) : null}
       {answer ? (
         <ReplyPartSheet
           text={part}
@@ -471,6 +510,7 @@ function ReplyActions({
   onReplyWhole,
   onCopyPart,
   onVoiceNote,
+  onVote,
 }: {
   message: Message;
   trail: TrailState;
@@ -483,10 +523,36 @@ function ReplyActions({
   onCopyPart?: () => void;
   /** Long-press on speaker: Kokoro sends a voice note of the message. */
   onVoiceNote?: () => void;
+  /** A thumb up or down; the one already given clears the vote. */
+  onVote?: (liked: boolean) => void;
 }) {
   const theme = useInkTheme();
   const { t } = useTranslation();
   const { reading, toggle } = useReadAloud(message.id);
+  const thumb = (liked: boolean) => {
+    const on = message.liked === liked;
+    return (
+      <GPressable
+        feedback="tint"
+        onPress={() => {
+          void selectionTick();
+          onVote?.(liked);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={liked ? t('chat.reply.good') : t('chat.reply.bad')}
+        accessibilityState={{ selected: on }}
+        hitSlop={hitSlop(ACTION_HEIGHT)}
+        style={styles.action}
+      >
+        <GIcon
+          name={liked ? 'thumbs-up' : 'thumbs-down'}
+          size={15}
+          color={on ? theme.color.accentLine : theme.color.textSecondary}
+          strokeWidth={on ? 2.6 : 2}
+        />
+      </GPressable>
+    );
+  };
   return (
     <View style={styles.actions}>
       <TrailChip state={trail} tools={tools} />
@@ -536,6 +602,12 @@ function ReplyActions({
             >
               <GIcon name="reply" size={15} color={theme.color.textSecondary} />
             </GPressable>
+          ) : null}
+          {onVote ? (
+            <>
+              {thumb(true)}
+              {thumb(false)}
+            </>
           ) : null}
         </>
       ) : null}
