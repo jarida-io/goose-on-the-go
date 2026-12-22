@@ -9,6 +9,7 @@ import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { InkButton, InkCard, InkInput, InkNotice, InkSelect, InkSheet, InkSpinner, InkText } from '@/components/ui/ink';
+import { Labelled } from '@/components/goose/labelled';
 
 import { ListSection, SentenceRow } from '@/components/goose/about-parts';
 import { InsetGroup } from '@/components/goose/following';
@@ -34,15 +35,21 @@ function EntrySheet({ entry, vm, onClose }: { entry: LedgerEntry; vm: UseLedger;
   return (
     <InkSheet open onClose={onClose} title={t('goose.ledger.editTitle')} scroll>
       <View style={styles.sheet}>
-        <InkInput label={t('goose.ledger.payee')} value={payee} onChange={setPayee} />
-        <InkInput label={`${t('goose.ledger.amount')} (${entry.currency})`} value={amount} onChange={setAmount} type="number" placeholder={t('goose.ledger.amountHint')} />
+        <Labelled label={t('goose.ledger.payee')}>
+          <InkInput label={t('goose.ledger.payee')} value={payee} onChange={setPayee} />
+        </Labelled>
+        <Labelled label={`${t('goose.ledger.amount')} (${entry.currency})`}>
+          <InkInput label={`${t('goose.ledger.amount')} (${entry.currency})`} value={amount} onChange={setAmount} type="number" placeholder={t('goose.ledger.amountHint')} />
+        </Labelled>
         <InkSelect<LedgerCategory>
           label={t('goose.ledger.categoryLabel')}
           value={category}
           options={LEDGER_CATEGORIES.map((c) => ({ value: c, label: t(ledgerCategoryKey(c)) }))}
           onChange={setCategory}
         />
-        <InkInput label={t('goose.ledger.note')} value={note} onChange={setNote} />
+        <Labelled label={t('goose.ledger.note')}>
+          <InkInput label={t('goose.ledger.note')} value={note} onChange={setNote} />
+        </Labelled>
         <InkButton
           variant="primary"
           block

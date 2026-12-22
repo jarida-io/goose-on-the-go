@@ -128,13 +128,17 @@ export default function GooseTodoScreen() {
         <Labelled label={t('goose.todo.notes')}>
           <InkTextArea label={t('goose.todo.notes')} value={draft.notes} onChange={(notes) => set({ notes })} placeholder={t('goose.todo.notesPlaceholder')} rows={2} />
         </Labelled>
-        <InkInput label={t('goose.todo.list')} value={draft.list} onChange={(list) => set({ list: list.slice(0, MAX_LIST_CHARS) })} placeholder={t('goose.todo.listPlaceholder')} />
-        <InkSegmented
-          label={t('goose.todo.priorityLabel')}
-          value={draft.priority}
-          options={PRIORITIES.map((p) => ({ value: p, label: t(priorityKey(p)) }))}
-          onChange={(priority) => set({ priority })}
-        />
+        <Labelled label={t('goose.todo.list')}>
+          <InkInput label={t('goose.todo.list')} value={draft.list} onChange={(list) => set({ list: list.slice(0, MAX_LIST_CHARS) })} placeholder={t('goose.todo.listPlaceholder')} />
+        </Labelled>
+        <Labelled label={t('goose.todo.priorityLabel')}>
+          <InkSegmented
+            label={t('goose.todo.priorityLabel')}
+            value={draft.priority}
+            options={PRIORITIES.map((p) => ({ value: p, label: t(priorityKey(p)) }))}
+            onChange={(priority) => set({ priority })}
+          />
+        </Labelled>
 
         <View style={styles.section}>
           <SectionHead title={t('goose.todo.steps')} subtitle={draft.steps.length ? t('goose.todo.stepsBody') : null} size="small" />

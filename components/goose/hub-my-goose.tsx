@@ -13,6 +13,7 @@ import { router, useIsFocused } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { InkButton, InkCard, InkChoice, InkInput, InkSheet, InkSpinner, InkText, InkTextArea, inkText, useInkTheme } from '@/components/ui/ink';
+import { Labelled } from './labelled';
 
 import { ChromePuck, PUCK_SIZE } from '@/components/patterns/chrome-puck';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
@@ -1143,26 +1144,32 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
               </InkChoice>
             ))}
           </View>
-          <InkInput
-            label={t('goose.plans.addWhat')}
-            value={goalTitle}
-            onChange={setGoalTitle}
-            placeholder={t('goose.plans.addWhatPlaceholder')}
-          />
-          <InkInput
-            label={t('goose.plans.addPlace')}
-            value={goalPlace}
-            onChange={setGoalPlace}
-            placeholder={t('goose.plans.addPlacePlaceholder')}
-          />
-          <InkTextArea
-            label={t('goose.plans.addNotes')}
-            value={goalNotes}
-            onChange={setGoalNotes}
-            placeholder={t('goose.plans.addNotesPlaceholder')}
-            rows={2}
-            maxRows={4}
-          />
+          <Labelled label={t('goose.plans.addWhat')}>
+            <InkInput
+              label={t('goose.plans.addWhat')}
+              value={goalTitle}
+              onChange={setGoalTitle}
+              placeholder={t('goose.plans.addWhatPlaceholder')}
+            />
+          </Labelled>
+          <Labelled label={t('goose.plans.addPlace')}>
+            <InkInput
+              label={t('goose.plans.addPlace')}
+              value={goalPlace}
+              onChange={setGoalPlace}
+              placeholder={t('goose.plans.addPlacePlaceholder')}
+            />
+          </Labelled>
+          <Labelled label={t('goose.plans.addNotes')}>
+            <InkTextArea
+              label={t('goose.plans.addNotes')}
+              value={goalNotes}
+              onChange={setGoalNotes}
+              placeholder={t('goose.plans.addNotesPlaceholder')}
+              rows={2}
+              maxRows={4}
+            />
+          </Labelled>
           <InkButton
             variant="primary"
             block

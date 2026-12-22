@@ -8,6 +8,7 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { InkButton, InkCard, InkChoice, InkEmptyState, InkInput, InkNotice, InkSheet, InkSpinner, InkText, InkTextArea } from '@/components/ui/ink';
+import { Labelled } from '@/components/goose/labelled';
 
 import { GIcon } from '@/components/ui/g-icon';
 import { GPressable } from '@/components/ui/g-pressable';
@@ -107,20 +108,24 @@ export default function WebWatchesScreen() {
               Goose can let you know when a website updates the content you are interested in.
             </InkText>
           </View>
-          <InkInput
-            label="Website URL (optional)"
-            value={url}
-            onChange={setUrl}
-            placeholder="Leave blank to search the internet, or paste https://..."
-          />
-          <InkTextArea
-            label="What should Goose look for?"
-            value={lookingFor}
-            onChange={setLookingFor}
-            placeholder="Describe what you want or a change... (e.g. PS5 Pro in stock in Kenya, price drops)"
-            rows={3}
-            maxRows={5}
-          />
+          <Labelled label={t('webWatches.urlLabel')}>
+            <InkInput
+              label={t('webWatches.urlLabel')}
+              value={url}
+              onChange={setUrl}
+              placeholder="Leave blank to search the internet, or paste https://..."
+            />
+          </Labelled>
+          <Labelled label={t('webWatches.lookingForLabel')}>
+            <InkTextArea
+              label={t('webWatches.lookingForLabel')}
+              value={lookingFor}
+              onChange={setLookingFor}
+              placeholder="Describe what you want or a change... (e.g. PS5 Pro in stock in Kenya, price drops)"
+              rows={3}
+              maxRows={5}
+            />
+          </Labelled>
           <InkText size="sm" weight="semibold">Check frequency</InkText>
           <View style={styles.chips}>
             {CADENCE_OPTIONS.map((opt) => (
