@@ -1,5 +1,6 @@
-// The Pond takes private reminders by voice only, so the schedule form says how to set one, and an
-// edit of one says its words stay private instead of calling it a webhook.
+// A schedule can be for one person alone, on a Pond that takes that from a phone; on one that does
+// not, the form says to ask out loud. An edit of someone's private one says its words stay private
+// instead of calling it a webhook, and an edit of your own shows them.
 
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
@@ -54,4 +55,26 @@ it('says an edited private reminder keeps its words private, and never calls it 
   expect(text).toContain('What this reminder says stays private.');
   expect(text).not.toContain('webhook');
   expect(text).not.toContain('ask Goose out loud');
+});
+
+it('offers "just me" where the Pond takes it, and says who sees and hears each choice', async () => {
+  const text = await shownText(
+    <ScheduleFormSheet open onClose={jest.fn()} onCreate={jest.fn()} asksIfMissed={false} canBeJustMe />,
+  );
+  expect(text).toContain('Just me');
+  expect(text).toContain('Goose may read the answer aloud');
+  expect(text).not.toContain('ask Goose out loud');
+});
+
+it('shows the words of a private reminder that is yours to edit', async () => {
+  const mine: Schedule = { ...MEDICINE, kind: { type: 'member_reminder', profile_id: 'grace', prompt: 'Take the tablets' } };
+  let tree: ReactTestRenderer | undefined;
+  await act(async () => {
+    tree = create(
+      <ThemeProvider>
+        <ScheduleFormSheet open onClose={jest.fn()} schedule={mine} onUpdate={jest.fn()} />
+      </ThemeProvider>,
+    );
+  });
+  expect(tree!.root.findAll((n) => n.props.value === 'Take the tablets').length).toBeGreaterThan(0);
 });

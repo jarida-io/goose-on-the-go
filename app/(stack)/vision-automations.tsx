@@ -27,6 +27,7 @@ import { Spacing } from '@/constants/spacing';
 import type { PeopleBlock, Starter } from '@/models/vision';
 import { confirm, reject, selectionTick } from '@/services/haptics';
 import type { Rule, RuleRequest } from '@/services/types';
+import { useScheduleMakers } from '@/view-models/use-schedule-makers';
 import { useVisionAutomations } from '@/view-models/use-vision-automations';
 
 /** A new rule that starts on the camera, with nothing else chosen. */
@@ -50,6 +51,7 @@ export default function VisionAutomationsScreen() {
   const router = useRouter();
   const styles = useSettingsStyles(makeStyles);
   const { data, loading, error, failed, adding, actions } = useVisionAutomations();
+  const { madeBy } = useScheduleMakers();
   const state = useContentState({ loading, failed: failed || error !== null, hasContent: data.rules.length > 0 });
   const unavailable = isUnavailable(state);
   const pull = usePullToRefresh(actions.refresh);
@@ -132,6 +134,7 @@ export default function VisionAutomationsScreen() {
               rule={rule}
               raised={false}
               nameOf={data.nameOf}
+              madeBy={madeBy(rule.made_by)}
               onOpen={setEditing}
               onSetPaused={actions.setPaused}
             />

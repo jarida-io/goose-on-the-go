@@ -19,7 +19,7 @@ import { ApiError, api } from '@/services/api-client';
 import i18n from '@/services/i18n';
 import { showSnackbar } from '@/services/snackbar';
 import type { CreateScheduleRequest, Schedule } from '@/services/types';
-import { SAMPLE_SCHEDULES, isRule, pondAsksIfMissed, timedSchedules } from '@/models/schedule';
+import { SAMPLE_SCHEDULES, isRule, pondAsksIfMissed, pondKeepsMakers, timedSchedules } from '@/models/schedule';
 import { describeApiError } from './describe-error';
 import { usePondCapability } from './use-pond-capability';
 import { MIN_POLL_MS, useLive } from './use-live';
@@ -46,6 +46,8 @@ export interface UseSchedules {
      * paired, and on every schedule; either is enough, so a Pond with none yet still offers them.
      */
     offersRoutines: boolean;
+    /** Whether the Pond takes a schedule for one member alone from their phone. */
+    takesPrivate: boolean;
   };
   loading: boolean;
   /**
@@ -76,6 +78,9 @@ export interface UseSchedules {
 export function describeScheduleError(e: unknown): string | null {
   if (e instanceof ApiError) {
     if (e.status === 400 && e.detail) return e.detail;
+    if (e.status === 403 && (e.body as { code?: unknown } | null)?.code === 'private_reminder') {
+      return i18n.t('schedule.errors.privateNotYours');
+    }
     if (e.status === 404) return i18n.t('schedule.errors.gone');
     if (e.status === 503) return i18n.t('schedule.errors.noScheduler');
   }
@@ -86,6 +91,7 @@ export function useSchedules(): UseSchedules {
   const { hydrated, isScreenReal } = useServer();
   const real = isScreenReal('schedule');
   const routines = usePondCapability('routines');
+  const privately = usePondCapability('private_schedules');
 
   const [all, setAll] = useState<Schedule[]>(() => (real ? [] : SAMPLE_SCHEDULES));
   const [loading, setLoading] = useState(real);
@@ -315,6 +321,7 @@ export function useSchedules(): UseSchedules {
       schedules: timedSchedules(all),
       live,
       offersRoutines: (real && routines === true) || pondAsksIfMissed(all),
+      takesPrivate: (real && privately === true) || pondKeepsMakers(all),
     },
     loading,
     error,

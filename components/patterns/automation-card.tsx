@@ -29,6 +29,8 @@ export interface AutomationCardProps {
   nameOf?: (profileId: string) => string | null;
   /** False draws the card on a hairline, for a list in which every card raised would leave none standing out. */
   raised?: boolean;
+  /** "Made by ...", where there is somebody to name. */
+  madeBy?: string | null;
 }
 
 const NO_NAMES = () => null;
@@ -66,6 +68,7 @@ export const AutomationCard = React.memo(function AutomationCard({
   onSetPaused,
   nameOf = NO_NAMES,
   raised = true,
+  madeBy = null,
 }: AutomationCardProps) {
   const { t } = useTranslation();
   const subject = rule.source.signal ?? rule.source.device_id ?? t(sourceKey(rule.source.kind));
@@ -87,6 +90,7 @@ export const AutomationCard = React.memo(function AutomationCard({
             <InkText size="sm" tone="secondary">
               {trigger} · {t('schedule.card.actions', { count: rule.actions.length })}
             </InkText>
+            {madeBy ? <InkText size="sm" tone="tertiary">{madeBy}</InkText> : null}
           </View>
           <InkBadge tone="neutral">{t(sourceKey(rule.source.kind))}</InkBadge>
         </View>

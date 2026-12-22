@@ -847,8 +847,9 @@ export type TaskKind =
   /** A fixed list of actions the Pond runs itself, without Goose: a morning routine. */
   | { type: 'routine'; actions: TriggerAction[] }
   /**
-   * A reminder one person set for themselves, by voice. It runs as them and goes only to their
-   * phones. Lists always carry an empty `prompt`, because the Pond cannot tell who is asking.
+   * A schedule one person set for themselves. It runs as them and goes only to their phones. A list
+   * carries its `prompt` only to that person; anyone else gets it empty. Made here with an empty
+   * `profile_id`, which the Pond fills with the member this phone is linked to.
    */
   | { type: 'member_reminder'; profile_id: string; prompt: string }
   | {
@@ -880,6 +881,11 @@ export interface Schedule {
   ask_if_missed?: boolean;
   /** A missed run waiting for somebody to say run it or skip it. */
   missed_run?: { due_at: string } | null;
+  /**
+   * The profile id of the member who made it, or null when it is the household's. They and the
+   * owner may change it. Absent on a Pond that does not keep it.
+   */
+  made_by?: string | null;
 }
 
 /** `POST /schedules`. `name` is the label; `once` removes it after its first run. */
@@ -947,6 +953,8 @@ export interface Rule {
   source: TriggerSource;
   condition?: TriggerCondition;
   actions: TriggerAction[];
+  /** Who made it, as on a {@link Schedule}. */
+  made_by?: string | null;
 }
 
 /** `POST /rules` and `PUT /rules/{id}`. A rule needs at least one action. */

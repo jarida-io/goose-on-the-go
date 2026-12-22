@@ -49,6 +49,7 @@ import { useServer } from '@/providers/server-provider';
 import { api } from '@/services/api-client';
 import { toggle } from '@/services/haptics';
 import { useScheduleDetail } from '@/view-models/use-schedule-detail';
+import { useScheduleMakers } from '@/view-models/use-schedule-makers';
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 
@@ -132,6 +133,7 @@ export default function ScheduleDetailScreen() {
     return actions.refresh();
   }, [actions]);
   const pull = usePullToRefresh(reloadAll);
+  const { madeBy } = useScheduleMakers();
   const [editing, setEditing] = useState(false);
   const [phoneZone] = useState(deviceTimeZone);
   const ask = useConfirm();
@@ -165,12 +167,14 @@ export default function ScheduleDetailScreen() {
   const prompt = promptOf(schedule);
   const devices = routineDevices(schedule);
   const owner = privateOwner(schedule);
+  const maker = owner == null ? madeBy(schedule.made_by) : null;
   const oneOff = isOneOff(schedule);
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.scroll} refreshControl={<RefreshControl {...pull} />}>
       <View style={styles.gap}>
         <InkText size="xl" weight="semibold">{schedule.label}</InkText>
+        {maker ? <InkText size="sm" tone="secondary">{maker}</InkText> : null}
         {schedule.currently_running ? <InkBadge tone="brand">{t('schedule.card.running')}</InkBadge> : null}
       </View>
 
@@ -205,13 +209,12 @@ export default function ScheduleDetailScreen() {
 
       <InkCard>
         <View style={styles.gap}>
+          {owner != null ? <PrivateFact owner={owner} /> : null}
           {devices ? (
             <RoutineFact devices={devices} />
-          ) : owner != null ? (
-            <PrivateFact owner={owner} />
           ) : prompt != null ? (
             <Fact label={t('schedule.detail.prompt')}>{prompt}</Fact>
-          ) : (
+          ) : owner != null ? null : (
             <Fact label={t('schedule.detail.webhook')}>{t('schedule.detail.webhookNote')}</Fact>
           )}
           <Fact label={t('schedule.detail.when')} mono={!when.words}>{when.text}</Fact>

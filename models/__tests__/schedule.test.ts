@@ -266,6 +266,7 @@ describe('the schedule form', () => {
       name: 'Daily Brief',
       does: 'prompt',
       prompt: 'Brief me',
+      justMe: false,
       devices: {},
       timing: 'daily',
       date: null,
@@ -594,5 +595,31 @@ describe('private reminders', () => {
 
   it('opens an edit with nothing changed when nothing was', () => {
     expect(updateRequest(medicine, draftFrom(medicine), now)).toEqual({ ok: true, req: {} });
+  });
+});
+
+describe('a schedule for one person alone', () => {
+  const draft: ScheduleDraft = {
+    ...emptyDraft('Africa/Nairobi'),
+    name: 'Brief',
+    prompt: 'What did I plan for today?',
+    timing: 'daily',
+    time: { hour: 7, minute: 0 },
+  };
+
+  it('is sent as their own, leaving the Pond to say who they are', () => {
+    const built = createRequest({ ...draft, justMe: true });
+    expect(built.ok && built.req.kind).toEqual({
+      type: 'member_reminder',
+      profile_id: '',
+      prompt: 'What did I plan for today?',
+    });
+    expect(built.ok && built.req.prompt).toBeUndefined();
+  });
+
+  it('is an ordinary prompt when it is for everyone', () => {
+    const built = createRequest(draft);
+    expect(built.ok && built.req.kind).toBeUndefined();
+    expect(built.ok && built.req.prompt).toBe('What did I plan for today?');
   });
 });

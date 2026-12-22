@@ -27,6 +27,8 @@ export interface ScheduleCardProps {
   canRun: boolean;
   /** The phone's IANA zone; a schedule kept in another one says so. */
   phoneZone: string;
+  /** "Made by ...", where there is somebody to name. */
+  madeBy?: string | null;
 }
 
 export const ScheduleCard = React.memo(function ScheduleCard({
@@ -36,6 +38,7 @@ export const ScheduleCard = React.memo(function ScheduleCard({
   onRunNow,
   canRun,
   phoneZone,
+  madeBy = null,
 }: ScheduleCardProps) {
   const { t } = useTranslation();
   // When it runs in words, or the cron itself where there are none for it.
@@ -54,6 +57,7 @@ export const ScheduleCard = React.memo(function ScheduleCard({
             <InkText weight="semibold">{schedule.label}</InkText>
             <InkText size="sm" tone="secondary" mono={!when.words}>{when.text}</InkText>
             {next ? <InkText size="sm" tone="secondary">{next}</InkText> : null}
+            {madeBy ? <InkText size="sm" tone="tertiary">{madeBy}</InkText> : null}
           </View>
           <InkBadge tone="neutral">
             {schedule.kind.type === 'webhook'

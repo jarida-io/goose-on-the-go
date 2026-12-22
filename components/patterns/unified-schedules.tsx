@@ -30,13 +30,14 @@ import { GPressable } from '@/components/ui/g-pressable';
 import { Spacing } from '@/constants/spacing';
 import type { IconName } from '@/constants/icons';
 import { isUnavailable } from '@/models/content-state';
-import { deviceTimeZone } from '@/models/schedule';
+import { deviceTimeZone, privateOwner } from '@/models/schedule';
 import { useServer } from '@/providers/server-provider';
 import { selectionTick } from '@/services/haptics';
 import type { Rule, RuleRequest, Schedule } from '@/services/types';
 import { useContentState } from '@/view-models/use-content-state';
 import { useReloadOnPull } from '@/view-models/use-pull-to-refresh';
 import { useRules } from '@/view-models/use-rules';
+import { useScheduleMakers } from '@/view-models/use-schedule-makers';
 import { useSchedules } from '@/view-models/use-schedules';
 
 type FilterKind = 'all' | 'clock' | 'automations';
@@ -72,6 +73,7 @@ export function UnifiedSchedulesView({
 
   const schedulesVm = useSchedules();
   const rulesVm = useRules();
+  const makers = useScheduleMakers();
   const refreshAll = useCallback(async () => {
     await Promise.all([schedulesVm.actions.refresh(), rulesVm.actions.refresh()]);
   }, [schedulesVm.actions, rulesVm.actions]);
@@ -209,6 +211,7 @@ export function UnifiedSchedulesView({
         schedule={entry.item}
         canRun={real}
         phoneZone={phoneZone}
+        madeBy={privateOwner(entry.item) ? null : makers.madeBy(entry.item.made_by)}
         onOpen={openSchedule}
         onSetPaused={schedulesVm.actions.setPaused}
         onRunNow={schedulesVm.actions.runNow}
@@ -217,6 +220,7 @@ export function UnifiedSchedulesView({
       <AutomationCard
         key={`r-${entry.item.id}`}
         rule={entry.item}
+        madeBy={makers.madeBy(entry.item.made_by)}
         onOpen={setEditingRule}
         onSetPaused={rulesVm.actions.setPaused}
       />
@@ -453,6 +457,7 @@ export function UnifiedSchedulesView({
           return err;
         }}
         asksIfMissed={schedulesVm.data.offersRoutines}
+        canBeJustMe={makers.oneOfSeveral && schedulesVm.data.takesPrivate}
         prefillName={schedulePrefill.name}
         prefillPrompt={schedulePrefill.prompt}
       />

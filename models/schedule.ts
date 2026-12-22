@@ -378,6 +378,8 @@ export interface ScheduleDraft {
   name: string;
   does: Does;
   prompt: string;
+  /** For the person making it alone: it runs as them and its answer goes only to their phones. */
+  justMe: boolean;
   /** A routine's devices: on or off by device id. A device not listed is left as it is. */
   devices: Record<string, boolean>;
   timing: Timing;
@@ -408,8 +410,17 @@ export function pondAsksIfMissed(schedules: Schedule[]): boolean {
 /** The request, or the key of the sentence that says what to fix. */
 export type DraftResult<T> = { ok: true; req: T } | { ok: false; error: TranslationKey };
 
-/** The prompt a schedule runs, or null for a webhook or a routine, which have none. */
+/** Whether this Pond keeps who made a schedule, and so takes private ones from a phone. */
+export function pondKeepsMakers(schedules: Schedule[]): boolean {
+  return schedules.some((s) => s.made_by !== undefined);
+}
+
+/**
+ * The prompt a schedule runs, or null for a webhook or a routine, which have none, and for someone
+ * else's private one, whose words the Pond leaves out.
+ */
 export function promptOf(schedule: Schedule): string | null {
+  if (schedule.kind.type === 'member_reminder') return schedule.kind.prompt || null;
   return schedule.kind.type === 'agent_prompt' ? schedule.kind.prompt : null;
 }
 
@@ -452,6 +463,7 @@ export function emptyDraft(timezone: string, asksIfMissed = false): ScheduleDraf
     name: '',
     does: 'prompt',
     prompt: '',
+    justMe: false,
     devices: {},
     timing: 'once',
     date: null,
@@ -534,7 +546,7 @@ export function presetCron(d: ScheduleDraft): DraftResult<string> {
 }
 
 /** The repeat fields of a draft: everything but its name, prompt and zone. */
-type RepeatFields = Omit<ScheduleDraft, 'name' | 'prompt' | 'timezone' | 'does' | 'devices' | 'askIfMissed'>;
+type RepeatFields = Omit<ScheduleDraft, 'name' | 'prompt' | 'justMe' | 'timezone' | 'does' | 'devices' | 'askIfMissed'>;
 
 /**
  * The choice a repeating cron opens on: the preset whose builder writes this
@@ -570,7 +582,7 @@ export function repeatFrom(cron: string): RepeatFields {
   }
   for (const candidate of candidates) {
     if (candidate.time && !(whole(candidate.time.hour, 0, 23) && whole(candidate.time.minute, 0, 59))) continue;
-    const built = presetCron({ ...candidate, name: '', prompt: '', timezone: '', does: 'prompt', devices: {}, askIfMissed: null });
+    const built = presetCron({ ...candidate, name: '', prompt: '', justMe: false, timezone: '', does: 'prompt', devices: {}, askIfMissed: null });
     if (built.ok && built.req === fields.join(' ')) return { ...candidate, cron };
   }
   return custom;
@@ -587,6 +599,7 @@ export function draftFrom(schedule: Schedule): ScheduleDraft {
     name: schedule.label,
     does: devices ? ('routine' as const) : ('prompt' as const),
     prompt: promptOf(schedule) ?? '',
+    justMe: privateOwner(schedule) != null,
     devices: devices ?? {},
     timezone: schedule.timezone,
     askIfMissed: schedule.ask_if_missed ?? null,
@@ -643,10 +656,15 @@ export function createRequest(d: ScheduleDraft, now = new Date()): DraftResult<C
   if (routine && Object.keys(d.devices).length === 0) return { ok: false, error: 'schedule.errors.devicesRequired' };
   const timing = checkTiming(d, now);
   if (!timing.ok) return timing;
+  const prompt = d.prompt.trim();
   const req: CreateScheduleRequest = {
     name: d.name.trim(),
     cron: timing.req.cron,
-    ...(routine ? { kind: { type: 'routine', actions: routineActions(d.devices) } } : { prompt: d.prompt.trim() }),
+    ...(routine
+      ? { kind: { type: 'routine', actions: routineActions(d.devices) } }
+      : d.justMe
+        ? { kind: { type: 'member_reminder', profile_id: '', prompt } }
+        : { prompt }),
     timezone: d.timezone,
     once: d.timing === 'once',
   };

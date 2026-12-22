@@ -12,6 +12,13 @@ import { describeApiError } from '@/view-models/describe-error';
 import { describeScheduleError } from '@/view-models/use-schedules';
 
 describe('describeScheduleError', () => {
+  it("says a refused private reminder is its member's, and a refused schedule who may change it", () => {
+    const priv = new ApiError('x', 403, null, 'x', { code: 'private_reminder' });
+    expect(describeScheduleError(priv)).toBe(i18n.t('schedule.errors.privateNotYours'));
+    const role = new ApiError('x', 403, null, 'x', { who_can_grant: 'owner', owners: ['Jerry'] });
+    expect(describeScheduleError(role)).toBe(i18n.t('errors.ownerOnlyNamed', { owner: 'Jerry' }));
+  });
+
   it('shows the sentence a 400 came with', () => {
     const e = new ApiError('POST /api/v1/schedules → 400', 400, null, 'invalid cron expression');
     expect(describeScheduleError(e)).toBe('invalid cron expression');
