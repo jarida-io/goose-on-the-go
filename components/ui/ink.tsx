@@ -35,7 +35,7 @@ import {
   type InkSwitchProps,
 } from '@jarida/ink/native';
 import React, { useEffect, useMemo, useRef, type ComponentProps } from 'react';
-import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { selectionTick, tap, toggle } from '@/services/haptics';
 import { useKeyboardHeight } from './g-keyboard-view';
@@ -139,6 +139,7 @@ export function InkSheet(props: InkSheetProps) {
   const { open, onClose, side = 'bottom', title, description, dismissible = true, scroll = true, children, style } = props;
   const theme = useInkTheme();
   const insets = useInkInsets();
+  const windowHeight = useWindowDimensions().height;
   const scrollRef = useRef<ScrollView>(null);
   // A sheet's action sits under its fields: once the keyboard is up, bring the end into view, or
   // the button under the focused field stays behind the keyboard's toolbar.
@@ -218,7 +219,9 @@ export function InkSheet(props: InkSheetProps) {
             style={[
               sheetStyles.panel,
               {
-                maxHeight: '88%',
+                // Of the window, not a percentage: the panel's parent is only as tall as the panel, so
+                // '88%' was 88% of the sheet's own content and always cut its last button off.
+                maxHeight: (windowHeight - keyboard) * 0.88,
                 borderWidth: theme.edge.borderWidth,
                 borderColor: theme.color.edge,
                 borderBottomWidth: 0,

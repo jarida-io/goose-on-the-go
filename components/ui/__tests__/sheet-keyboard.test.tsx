@@ -4,7 +4,7 @@
  * keyboard (Pond Wi-Fi, 2026-12-17). The sheet now lifts by the keyboard's measured height.
  */
 import React from 'react';
-import { Keyboard, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Dimensions, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { InkProvider } from '@jarida/ink/native';
 
@@ -58,7 +58,22 @@ const lift = (tree: ReactTestRenderer) =>
       .filter((p) => p >= 300),
   );
 
+/** The panel's height limit. */
+const limit = (tree: ReactTestRenderer) =>
+  tree.root
+    .findAll((n) => n.type === View)
+    .map((n) => StyleSheet.flatten(n.props.style)?.maxHeight)
+    .find((h) => h !== undefined);
+
 describe('InkSheet and the keyboard', () => {
+  it('limits its height by the window left above the keyboard, never by its own content', () => {
+    const { height } = Dimensions.get('window');
+    const tree = render();
+    expect(limit(tree)).toBeCloseTo(height * 0.88);
+    emit(ios ? 'keyboardWillShow' : 'keyboardDidShow', 320);
+    expect(limit(tree)).toBeCloseTo((height - 320) * 0.88);
+  });
+
   it('lifts its panel by the keyboard height while the keyboard is up, and drops back after', () => {
     const tree = render();
     expect(lift(tree)).toBe(0);
