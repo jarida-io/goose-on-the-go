@@ -1,3 +1,4 @@
+import type { PondWifiNetwork } from '@/models/pond-wifi';
 import { File, Paths } from 'expo-file-system';
 import {
   readCollection,
@@ -3159,24 +3160,25 @@ export class PondApiClient {
   // ── Web watches and saved cards ─────────────────────────────
 
   /** Current Pond Wi-Fi, Ethernet, and Bluetooth status. */
-  async connections(): Promise<{
+  async connections(signal?: AbortSignal): Promise<{
     wifi: { state: string; ssid: string | null; address: string | null; signal: number | null };
     bluetooth: { enabled: boolean | null; state: string; reason: string | null };
     can_change: { allowed: boolean; reason: string | null };
   }> {
-    return this.get('/api/v1/connections');
+    return this.request('/api/v1/connections', { signal });
   }
 
-  async wifiNetworks(): Promise<{
-    networks: { ssid: string; signal: number | null; secured: boolean; saved: boolean; active: boolean }[];
-  }> {
-    return this.get('/api/v1/connections/wifi/networks');
+  /** A fresh scan on the Pond: every access point it sees, one SSID possibly more than once. */
+  async wifiNetworks(): Promise<{ networks: PondWifiNetwork[] }> {
+    return this.request('/api/v1/connections/wifi/networks', { signal: timeoutSignal(30_000) });
   }
 
+  /** The Pond waits up to 45 s for the join to finish, so this waits longer than a plain request. */
   async wifiJoin(ssid: string, passphrase?: string): Promise<unknown> {
-    return this.post('/api/v1/connections/wifi/join', {
-      ssid,
-      ...(passphrase ? { passphrase } : {}),
+    return this.request('/api/v1/connections/wifi/join', {
+      method: 'POST',
+      body: JSON.stringify({ ssid, ...(passphrase ? { passphrase } : {}) }),
+      signal: timeoutSignal(60_000),
     });
   }
 
