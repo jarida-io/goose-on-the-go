@@ -16,7 +16,7 @@ import i18n from '@/services/i18n';
 import { showSnackbar } from '@/services/snackbar';
 import type { MemoryFragment, SaveMemoryRequest } from '@/services/types';
 import { SAMPLE_MEMORIES, unkeptTier } from '@/models/memory';
-import { describeApiError } from './describe-error';
+import { describeApiError, describeRoleRefusal } from './describe-error';
 import { useLive } from './use-live';
 
 /** New memories come from conversations, which take minutes, not seconds. */
@@ -42,14 +42,15 @@ export interface UseMemories {
 }
 
 /**
- * A 400 says why ("a memory cannot be blank"). A 403 other than the onboarding
+ * A 400 says why ("a memory cannot be blank"). A memory the household shares is the owner's to
+ * forget, so that refusal names them. A 403 other than those and the onboarding
  * guard's is this phone being refused the memory routes, which no banner
  * explains, so it gets a sentence of its own. The rest is the shared reading.
  */
 export function describeMemoryError(e: unknown): string | null {
   if (e instanceof ApiError && e.status === 400 && e.detail) return e.detail;
   if (e instanceof ApiError && e.status === 403 && e.detail !== ONBOARDING_REQUIRED) {
-    return i18n.t('memories.errors.forbidden');
+    return describeRoleRefusal(e) ?? i18n.t('memories.errors.forbidden');
   }
   return describeApiError(e);
 }
@@ -191,7 +192,10 @@ export function useMemories(): UseMemories {
         showSnackbar({
           message: describeMemoryError(e) ?? i18n.t('memories.errors.deleteFailed'),
           tone: 'danger',
-          action: { label: i18n.t('common.retry'), onPress: () => void retryRemove.current(memory) },
+          // Asking again changes nothing while the memory is the owner's to forget.
+          action: describeRoleRefusal(e)
+            ? undefined
+            : { label: i18n.t('common.retry'), onPress: () => void retryRemove.current(memory) },
         });
       }
     },

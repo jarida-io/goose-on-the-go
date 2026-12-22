@@ -17,7 +17,7 @@ import { ApiError, ONBOARDING_REQUIRED, api } from '@/services/api-client';
 import i18n from '@/services/i18n';
 import type { ActivityEvent } from '@/services/types';
 import { SAMPLE_ACTIVITY, categoriesOf, inFilter, newestFirst, type ActivityFilter } from '@/models/log';
-import { describeApiError } from './describe-error';
+import { describeApiError, describeRoleRefusal } from './describe-error';
 import { useLive } from './use-live';
 
 /** Activity is read while the screen is open; half a minute keeps it current without crowding the Pond. */
@@ -52,14 +52,15 @@ async function readActivity(filter: ActivityFilter): Promise<ActivityEvent[]> {
 /**
  * What a failed read or clear of the Pond's activity, log or telemetry says on screen.
  *
- * A 403 is the one case the shared reading leaves blank that these routes need said. Every paired
- * token may read them, so the Pond refuses only while it is not set up (`onboarding_required`),
- * and a 403 never puts the connection banner into its revoked state: only a 401 does. Left to
- * `describeApiError`, the Problems filter showed "No problems" under a refusal.
+ * The logs are the owner's, so a member's refusal names them. Any other 403 is the one case the
+ * shared reading leaves blank that these routes need said: a Pond that is not set up
+ * (`onboarding_required`), or this phone refused. A 403 never puts the connection banner into its
+ * revoked state, only a 401 does, and left blank the Problems filter showed "No problems" under it.
  */
 export function describeActivityError(e: unknown): string | null {
   if (e instanceof ApiError && e.status === 403) {
-    return e.detail === ONBOARDING_REQUIRED ? i18n.t('activity.setupRequired') : i18n.t('activity.forbidden');
+    if (e.detail === ONBOARDING_REQUIRED) return i18n.t('activity.setupRequired');
+    return describeRoleRefusal(e) ?? i18n.t('activity.forbidden');
   }
   return describeApiError(e);
 }

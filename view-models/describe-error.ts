@@ -28,6 +28,8 @@ import i18n from '@/services/i18n';
  * before there is a session to revoke -- supply their own fallback.
  */
 export function describeApiError(e: unknown): string | null {
+  const refused = describeRoleRefusal(e);
+  if (refused) return refused;
   // Not an ApiError means the request never got an answer, which is a statement
   // about the connection rather than about this screen's operation. The banner
   // already says "Cannot reach your Pond", and the failure that produced this also
@@ -37,6 +39,18 @@ export function describeApiError(e: unknown): string | null {
   if (e.status === 401 || e.status === 403) return null;
   if (e.isRetryable) return i18n.t('errors.busy');
   return i18n.t('errors.generic');
+}
+
+/**
+ * A 403 for the member's role rather than for this phone: the Pond names who may do it (`owners`),
+ * and so does this. It leaves the pairing alone, so no banner explains it. `null` for any other failure.
+ */
+export function describeRoleRefusal(e: unknown): string | null {
+  if (!(e instanceof ApiError) || e.status !== 403) return null;
+  const body = e.body as { who_can_grant?: unknown; owners?: unknown } | null;
+  if (body?.who_can_grant !== 'owner') return null;
+  const owners = Array.isArray(body.owners) ? body.owners.filter((o): o is string => typeof o === 'string' && !!o.trim()) : [];
+  return owners.length ? i18n.t('errors.ownerOnlyNamed', { owner: owners.join(', ') }) : i18n.t('errors.ownerOnly');
 }
 
 /**

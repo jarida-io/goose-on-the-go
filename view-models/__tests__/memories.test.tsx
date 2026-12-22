@@ -204,6 +204,20 @@ describe('useMemories, on the real Pond', () => {
     expect(pond.deleteMemory).toHaveBeenCalledTimes(2);
   });
 
+  it('puts a shared memory back and names who can forget it, with nothing to try again', async () => {
+    const shared = { ...SAMPLE_MEMORIES[0], profile_id: null };
+    pond.listMemories.mockResolvedValue([shared]);
+    const m = await mount<UseMemories>(useMemories);
+    const body = { who_can_grant: 'owner', owners: ['Jerry'] };
+    pond.deleteMemory.mockRejectedValue(new ApiError('DELETE → 403', 403, null, 'only the owner', body));
+    await act(async () => {
+      await m.vm.actions.remove(shared);
+    });
+    expect(m.vm.data.memories).toEqual([shared]);
+    expect(currentSnackbar()?.message).toBe(i18n.t('errors.ownerOnlyNamed', { owner: 'Jerry' }));
+    expect(currentSnackbar()?.action).toBeUndefined();
+  });
+
   it('says plainly when the Pond refuses this phone the memory routes', async () => {
     pond.listMemories.mockRejectedValue(new ApiError('GET → 403', 403, null, 'forbidden'));
     const m = await mount<UseMemories>(useMemories);

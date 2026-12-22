@@ -6,7 +6,8 @@
  */
 
 import { ApiError } from '@/services/api-client';
-import { describeApiError } from '@/view-models/describe-error';
+import i18n from '@/services/i18n';
+import { describeApiError, describeRoleRefusal } from '@/view-models/describe-error';
 
 it('says nothing about a refusal the banner is already showing', () => {
   // A 401 or 403 that reaches a screen has already survived the client's one
@@ -39,4 +40,27 @@ it('never puts a status code in front of a reader', () => {
     expect(said).not.toMatch(/\d{3}/);
     expect(said).not.toMatch(/\/api\//);
   }
+});
+
+describe('a refusal for the member\'s role', () => {
+  const refusal = (body: unknown, status = 403) => new ApiError('x', status, null, 'only the owner may read this Pond\'s logs', body);
+
+  // The pairing is fine, so the banner stays quiet and nothing else would explain it.
+  it('names who can do it', () => {
+    const said = i18n.t('errors.ownerOnlyNamed', { owner: 'Jerry' });
+    expect(said).toContain('Jerry');
+    expect(describeApiError(refusal({ who_can_grant: 'owner', owners: ['Jerry'] }))).toBe(said);
+  });
+
+  it('still says so when the Pond names nobody', () => {
+    for (const owners of [[], undefined, 'Jerry', [' ', 7]]) {
+      expect(describeRoleRefusal(refusal({ who_can_grant: 'owner', owners }))).toBe(i18n.t('errors.ownerOnly'));
+    }
+  });
+
+  it('is only for a 403 that says who can grant it', () => {
+    for (const e of [refusal({ owners: ['Jerry'] }), refusal(null), refusal({ who_can_grant: 'owner' }, 404), new Error('x')]) {
+      expect(describeRoleRefusal(e)).toBeNull();
+    }
+  });
 });

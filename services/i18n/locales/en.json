@@ -3150,6 +3150,8 @@
   "errors": {
     "busy": "Your Pond is busy right now.",
     "generic": "Your Pond could not finish that.",
+    "ownerOnly": "Ask this Pond's owner: your account can't do that.",
+    "ownerOnlyNamed": "Ask {{owner}}: your account on this Pond can't do that.",
     "deviceGone": "That device is no longer registered with your Pond.",
     "bridgedEndpoint": "Your Pond will not remove a bridged endpoint on its own.",
     "noModelCatalogue": "This Pond does not expose a model catalogue.",

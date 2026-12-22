@@ -96,6 +96,9 @@ describe('describeActivityError', () => {
 
   it('says the phone was refused on any other 403', () => {
     expect(describeActivityError(new ApiError('x', 403, null))).toBe(i18n.t('activity.forbidden'));
+    // The logs are the owner's: a member is told whom to ask, not that their phone is refused.
+    const ownerOnly = new ApiError('x', 403, null, 'only the owner', { who_can_grant: 'owner', owners: ['Jerry'] });
+    expect(describeActivityError(ownerOnly)).toBe(i18n.t('errors.ownerOnlyNamed', { owner: 'Jerry' }));
   });
 
   it('leaves everything else to the shared reading', () => {
