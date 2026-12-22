@@ -2187,6 +2187,64 @@
       "securityAudit": "Checked who was asking",
       "other": "Something happened"
     },
+    "problem": {
+      "when_one": "{{ago}}",
+      "when_other": "{{ago}} · {{count}} times",
+      "line_one": "{{source}}",
+      "line_other": "{{source}}, {{count}} times",
+      "moreLines_one": "{{count}} more line is in the exported log.",
+      "moreLines_other": "{{count}} more lines are in the exported log.",
+      "showLines": "Shows what the Pond wrote",
+      "hideLines": "Hides what the Pond wrote",
+      "camera": {
+        "title": "A camera stopped sending video or sound",
+        "hint": "Goose keeps trying to reconnect. If this goes on, check the camera's power and Wi-Fi."
+      },
+      "microphone": {
+        "title": "The Pond's microphone stopped",
+        "hint": "Goose keeps trying it. If Goose can't hear you, check that the microphone is plugged in."
+      },
+      "unnamedConversations": {
+        "title": "Some conversations aren't being remembered",
+        "hint": "Several people live here and Goose can't tell whose they are. Talking from your own paired phone, or setting up Voice Match, lets it know."
+      },
+      "emptyAnswer": {
+        "title": "Goose came back without an answer",
+        "hint": "Ask again. If it keeps happening, try another model."
+      },
+      "lowMemory": {
+        "title": "The Pond was short of memory",
+        "hint": "Goose couldn't look at pictures for a while. A smaller model leaves more room."
+      },
+      "smartHome": {
+        "title": "The smart home connection dropped",
+        "hint": "Matter devices may not answer until Goose reconnects, which it does by itself."
+      },
+      "remoteAccess": {
+        "title": "Remote access was interrupted",
+        "hint": "Goose may not have been reachable away from home. It tries again by itself."
+      },
+      "bluetoothSetup": {
+        "title": "Setting up over Bluetooth wasn't available",
+        "hint": "This affects adding a Pond or fixing its Wi-Fi from a phone nearby."
+      },
+      "notification": {
+        "title": "A notification didn't reach a phone",
+        "hint": "The phone may have been offline, or Goose may no longer be on it."
+      },
+      "website": {
+        "title": "A website or online service didn't answer",
+        "hint": "The Pond may have been offline for a moment. Try again if an answer was missing something."
+      },
+      "unknown": {
+        "title": "Something went wrong in the Pond",
+        "hint": "Tap to see what it wrote. Include it if you report a problem."
+      },
+      "technical": {
+        "title": "Technical notes",
+        "hint": "Things the Pond noted about itself. There's nothing here you need to do."
+      }
+    },
     "noProblems": "No problems",
     "noProblemsBody": "Your Pond has not reported any warnings or errors lately.",
     "today_one": "{{count}} event in the last day",

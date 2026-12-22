@@ -11,7 +11,8 @@
  * action, a badge on each one reading "Actions" is the filter repeated.
  *
  * Problems is the odd one out: it lists the Pond's own warnings and errors
- * from its operational log, a different store from the activity above. The
+ * from its operational log, a different store from the activity above, one row
+ * per problem in plain words (models/problem.ts) with its own lines inside. The
  * export lives there too, since the file it shares is that same log.
  *
  * Above the activity list, a strip counts the last day by filter. It is left
@@ -42,9 +43,10 @@ import {
 } from '@/components/ui/ink';
 
 import { GIcon } from '@/components/ui/g-icon';
+import { GPressable } from '@/components/ui/g-pressable';
 import { TelemetryCard, TurnsSheet } from '@/components/patterns/conversation-telemetry';
 import { caution, confirm, selectionTick } from '@/services/haptics';
-import type { ActivityEvent, ActivitySummary, LogEntry } from '@/services/types';
+import type { ActivityEvent, ActivitySummary } from '@/services/types';
 import {
   ACTIVITY_FILTERS,
   categoryIcon,
@@ -56,6 +58,7 @@ import {
   parsePondLogTime,
   type ActivityFilter,
 } from '@/models/log';
+import { PROBLEM_WORDS, groupProblems, type ProblemGroup } from '@/models/problem';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { isUnavailable } from '@/models/content-state';
 import { describeActivityError, useActivity } from '@/view-models/use-activity';
@@ -108,24 +111,59 @@ const EventRow = React.memo(function EventRow({
   );
 });
 
-/** A warning or error from the Pond's own log: what it said, where, and when. */
-const ProblemRow = React.memo(function ProblemRow({ item }: { item: LogEntry }) {
+/** The original lines shown under an opened problem. Past this they are for the exported log. */
+const MAX_LINES = 12;
+
+/** A problem in plain words and how often it happened; tapping it shows the Pond's own lines. */
+const ProblemRow = React.memo(function ProblemRow({ group }: { group: ProblemGroup }) {
   const styles = useThemedStyles(makeStyles);
+  const { t } = useTranslation();
   const { colors } = useTheme();
-  const color = item.level.toUpperCase() === 'ERROR' ? colors.danger : colors.warning;
+  const [open, setOpen] = useState(false);
+  const words = PROBLEM_WORDS[group.kind];
+  const technical = group.kind === 'technical';
+  const color = technical ? colors.textTertiary : group.severe ? colors.danger : colors.warning;
   return (
-    <View style={styles.logRow}>
+    <GPressable
+      feedback="lift"
+      style={styles.logRow}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      accessibilityHint={t(open ? 'activity.problem.hideLines' : 'activity.problem.showLines')}
+      onPress={() => setOpen(!open)}
+    >
       <View style={styles.logIcon}>
-        <GIcon name="warn" size={16} color={color} />
+        <GIcon name={technical ? 'logs' : 'warn'} size={16} color={color} />
       </View>
       <View style={styles.logBody}>
-        <Text style={styles.logText}>{item.message}</Text>
-        <Text style={styles.logDetail}>{item.source}</Text>
+        <Text style={styles.logText}>{t(words.title)}</Text>
+        <Text style={styles.logDetail}>{t(words.hint)}</Text>
         <View style={styles.logMeta}>
-          <Text style={styles.logTime}>{formatRelativeTime(parsePondLogTime(item.timestamp))}</Text>
+          <Text style={styles.logTime}>
+            {t('activity.problem.when', {
+              count: group.count,
+              ago: formatRelativeTime(parsePondLogTime(group.latest.timestamp)),
+            })}
+          </Text>
         </View>
+        {open ? (
+          <View style={styles.problemLines}>
+            {group.lines.slice(0, MAX_LINES).map(({ latest, count }) => (
+              <View key={`${latest.source} ${latest.message}`}>
+                <Text style={styles.problemLine}>{latest.message || latest.source}</Text>
+                <Text style={styles.logTime}>{t('activity.problem.line', { source: latest.source, count })}</Text>
+              </View>
+            ))}
+            {group.lines.length > MAX_LINES ? (
+              <Text style={styles.logDetail}>{t('activity.problem.moreLines', { count: group.lines.length - MAX_LINES })}</Text>
+            ) : null}
+          </View>
+        ) : null}
       </View>
-    </View>
+      <View style={[styles.chevron, open ? styles.chevronOpen : null]}>
+        <GIcon name="chevron" size={16} color={colors.textTertiary} />
+      </View>
+    </GPressable>
   );
 });
 
@@ -148,8 +186,45 @@ function TodayStrip({ summary }: { summary: ActivitySummary }) {
   );
 }
 
-const problemKey = (item: LogEntry) => String(item.id);
-const renderProblem = ({ item }: { item: LogEntry }) => <ProblemRow item={item} />;
+/** How far from the left edge a chosen filter comes to rest, leaving the one before it in sight. */
+const FILTER_LEAD = 110;
+
+/** The filters, in a row that brings the chosen one fully into view. */
+function FilterBar({ active, onChange }: { active: ActivityFilter; onChange: (filter: ActivityFilter) => void }) {
+  const styles = useThemedStyles(makeStyles);
+  const { t } = useTranslation();
+  const row = useRef<ScrollView>(null);
+  const lefts = useRef(new Map<ActivityFilter, number>());
+  return (
+    <ScrollView
+      ref={row}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.tabsScroll}
+      contentContainerStyle={styles.tabsRow}
+    >
+      {ACTIVITY_FILTERS.map((tab) => (
+        <View key={tab} onLayout={(e) => lefts.current.set(tab, e.nativeEvent.layout.x)}>
+          <InkChoice
+            role="radio"
+            shape="pill"
+            selected={active === tab}
+            onSelect={() => {
+              void selectionTick();
+              onChange(tab);
+              row.current?.scrollTo({ x: Math.max(0, (lefts.current.get(tab) ?? 0) - FILTER_LEAD), animated: true });
+            }}
+          >
+            {t(filterLabelKey(tab))}
+          </InkChoice>
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+const problemKey = (group: ProblemGroup) => group.kind;
+const renderProblem = ({ item }: { item: ProblemGroup }) => <ProblemRow group={item} />;
 
 export default function ActivityScreen() {
   const styles = useThemedStyles(makeStyles);
@@ -204,6 +279,7 @@ export default function ActivityScreen() {
     void turns.actions.load(latest.session.id);
   }, [latest, turns.actions]);
   const problems = useProblems(showingProblems);
+  const problemGroups = useMemo(() => groupProblems(problems.data.problems), [problems.data.problems]);
   const { loading, error, actions } = showingProblems ? problems : activity;
   const failed = showingProblems ? problems.failed : activity.failed;
   const data = activity.data;
@@ -252,28 +328,7 @@ export default function ActivityScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Filter tabs */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.tabsScroll}
-        contentContainerStyle={styles.tabsRow}
-      >
-        {ACTIVITY_FILTERS.map((tab) => (
-          <InkChoice
-            key={tab}
-            role="radio"
-            shape="pill"
-            selected={activeTab === tab}
-            onSelect={() => {
-              void selectionTick();
-              setActiveTab(tab);
-            }}
-          >
-            {t(filterLabelKey(tab))}
-          </InkChoice>
-        ))}
-      </ScrollView>
+      <FilterBar active={activeTab} onChange={setActiveTab} />
 
       {showingProblems ? null : (
         <View style={styles.clearBar}>
@@ -290,7 +345,7 @@ export default function ActivityScreen() {
 
       {showingProblems ? (
         <FlatList
-          data={problems.data.problems}
+          data={problemGroups}
           keyExtractor={problemKey}
           renderItem={renderProblem}
           contentContainerStyle={styles.listContent}
@@ -375,11 +430,10 @@ const makeStyles = (c: ThemeColors) =>
   },
   tabsRow: {
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+    paddingTop: Spacing.sm,
+    // Room for the plate under the chosen pill.
+    paddingBottom: Spacing.sm,
     gap: Spacing.sm,
-    backgroundColor: c.card,
-    borderBottomWidth: 1,
-    borderBottomColor: c.border,
   },
 
   /* List */
@@ -434,6 +488,21 @@ const makeStyles = (c: ThemeColors) =>
     ...face('body', 'bold'),
     fontSize: 10,
     color: c.textSecondary,
+  },
+  // Its own height, so turning it over leaves it beside the title of an opened row.
+  chevron: { alignSelf: 'flex-start', marginTop: 2 },
+  chevronOpen: { transform: [{ rotate: '180deg' }] },
+  problemLines: {
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: c.border,
+  },
+  problemLine: {
+    ...face('body', 'regular'),
+    fontSize: FontSize.sm,
+    color: c.text,
   },
   notice: { gap: Spacing.sm, marginBottom: Spacing.md },
   clearBar: {
