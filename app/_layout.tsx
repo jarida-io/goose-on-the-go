@@ -46,6 +46,7 @@ import { showSnackbar } from '@/services/snackbar';
 import { usePondSettings, type UsePondSettings } from '@/view-models/use-pond-settings';
 import { useCaptureSync } from '@/view-models/use-capture-sync';
 import { installMediaLibraryCapture } from '@/services/media-library-capture';
+import { rememberPondName } from '@/services/pond-name';
 
 // Before any screen or the capture sync reads the library; installing it asks the member nothing.
 installMediaLibraryCapture();
@@ -143,6 +144,11 @@ export default function RootLayout() {
  */
 function PondSettingsSync() {
   const pond = usePondSettings();
+  const { pairedPin } = useServer();
+  const name = pond.settings?.home_name;
+  useEffect(() => {
+    if (pairedPin && name !== undefined) void rememberPondName(pairedPin, name);
+  }, [pairedPin, name]);
   return (
     <>
       <HomeLocationSync pond={pond} />

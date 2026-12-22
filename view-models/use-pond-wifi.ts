@@ -21,6 +21,7 @@ import { connectPond, findPondById, isClassic } from '@/services/ble';
 import { devicePassword } from '@/services/cpace';
 import { confirm, reject } from '@/services/haptics';
 import { getInstallId } from '@/services/install-id';
+import { pondNameFor } from '@/services/pond-name';
 import { SetupChannelClosed, type WifiNetwork } from '@/services/setup-channel/session';
 import { heldSetup, holdSetup, releaseSetup, type HeldSetup } from '@/services/setup-session';
 import { bleClaim } from './pond-claim';
@@ -45,7 +46,8 @@ export interface UsePondWifi {
     failure: { ssid: string; message: string } | null;
     /** Why the Pond could not list networks, so an empty list is not mistaken for none in range. */
     scanFailure: string | null;
-    cardId: string;
+    /** What to call this Pond: the household's name for it, or its card's id while it is new to this phone. */
+    title: string;
     /** This phone still holds the claim's tokens, so a dropped session can resume without a code. */
     canResume: boolean;
   };
@@ -83,6 +85,14 @@ export function usePondWifi(): UsePondWifi {
   /** Where a phone with a saved pairing looks for the Pond. */
   const target = useRef<string | null>(null);
   const reaching = useRef(false);
+  const own = !!held && pairedPin === held.pin;
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!own || !pairedPin) return;
+    let current = true;
+    void pondNameFor(pairedPin).then((found) => { if (current) setName(found); });
+    return () => { current = false; };
+  }, [own, pairedPin]);
 
   const lose = useCallback((e: unknown) => {
     if (e instanceof SetupChannelClosed) {
@@ -278,8 +288,10 @@ export function usePondWifi(): UsePondWifi {
     })();
   }, [begin, findAgain, keepRotatedTokens, t]);
 
+  const title = own ? (name ?? t('profile.yourPond')) : held?.cardId ? t('bleSetup.find.rowName', { id: held.cardId }) : '';
+
   return {
-    data: { phase, networks, failure, scanFailure, cardId: held?.cardId ?? '', canResume: !!held?.tokens.refresh_token },
+    data: { phase, networks, failure, scanFailure, title, canResume: !!held?.tokens.refresh_token },
     actions: {
       rescan: () => void scan(),
       reconnect,

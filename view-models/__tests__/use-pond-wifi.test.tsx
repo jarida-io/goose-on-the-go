@@ -7,6 +7,7 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
+import { rememberPondName } from '@/services/pond-name';
 import { heldSetup, holdSetup, releaseSetup } from '@/services/setup-session';
 import type { ChannelStatus, SetupChannel } from '@/services/setup-channel/session';
 import { usePondWifi, type UsePondWifi } from '@/view-models/use-pond-wifi';
@@ -136,4 +137,19 @@ it('keeps the new sign-in when a paired phone reconnects', async () => {
   });
   await act(async () => wifi.vm.actions.reconnect());
   expect(mockServer.keepRotatedTokens).toHaveBeenCalledWith('s-r2', 'r2');
+});
+
+it('calls a paired Pond by the name the household gave it', async () => {
+  await rememberPondName('sha256/pond', 'Exile\'s GIAP');
+  expect((await mount()).vm.data.title).toBe('Exile\'s GIAP');
+});
+
+it('never gives one Pond another\'s name', async () => {
+  await rememberPondName('sha256/other', 'Exile\'s GIAP');
+  expect((await mount()).vm.data.title).toBe('profile.yourPond');
+});
+
+it('calls a Pond that is new to this phone by its card', async () => {
+  Object.assign(mockServer, { pairedPin: null, refreshToken: null });
+  expect((await mount()).vm.data.title).toBe('bleSetup.find.rowName');
 });

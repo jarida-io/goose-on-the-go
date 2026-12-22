@@ -3593,7 +3593,7 @@
       "listTitle": "Networks your Pond can hear",
       "scanFailed": "Your Pond couldn't list the networks it hears. Look again in a moment.",
       "reconnect": "Reconnect",
-      "reconnecting": "Reconnecting to Pond {{id}}",
+      "reconnecting": "Reconnecting to {{name}}",
       "reconnectFailed": "This phone couldn't reconnect by itself. Find your Pond again and have it say a code."
     }
   },
