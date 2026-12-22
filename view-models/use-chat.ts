@@ -47,7 +47,7 @@ import { ApiError, api } from '@/services/api-client';
 import { cardsFor, forgetCalls, type CardsByCall } from '@/services/card-cache';
 import { chatRuns, questionAnswered, type TurnHandle } from '@/services/chat-runs';
 import { markAskAnswered } from '@/services/answered-asks';
-import { changed, keepThread, newThread, threadFor, watchThread, type Thread } from '@/services/chat-threads';
+import { changed, forgetThreads, keepThread, newThread, threadFor, watchThread, type Thread } from '@/services/chat-threads';
 import { composeMessage, type Attachment } from '@/services/media';
 import type { AnswerShape, ChatFrame, ChatStreamRequest, SessionMessage } from '@/services/types';
 import { describeApiError, logFailure } from '@/view-models/describe-error';
@@ -102,6 +102,11 @@ export function describeTurnError(e: unknown, t: TFunction): string {
   }
   if (isAbort(e)) return t('chat.timedOut');
   return t('chat.failed');
+}
+
+/** The Pond's answer for a conversation that is gone, or that this phone may not read. */
+function isMissing(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 404;
 }
 
 /** A tool row's `content` parsed as the JSON blob it stores, or null for an older, bare row. */
@@ -596,6 +601,25 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
   }, []);
 
   /**
+   * The Pond has no such conversation for this phone: deleted since, or not this phone's to read,
+   * which it answers the same way. What was kept of it goes, but for a question just asked, and the
+   * next message starts a new conversation rather than failing in this one again.
+   */
+  const leave = useCallback(
+    (th: Thread, asked: Message[] = []) => {
+      if (!th.session) return;
+      console.info('[chat] the Pond has no such conversation for this phone; starting afresh', { kind: 'conversation_not_here' });
+      forgetThreads([th.session]);
+      th.session = null;
+      th.title = null;
+      th.messages = asked;
+      changed(th);
+      sayFor(th, t('chat.notHere'));
+    },
+    [sayFor, t],
+  );
+
+  /**
    * Read a thread back from the Pond. `loud` is a thread with nothing to show
    * yet: it shows the loading state and says when the read fails. Otherwise the
    * kept thread stays up, and a failed read leaves it there; the offline banner
@@ -624,14 +648,15 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
         changed(th);
         return endsUnanswered(rows);
       } catch (e) {
-        if (loud) sayFor(th, describeTurnError(e, t));
+        if (isMissing(e)) leave(th);
+        else if (loud) sayFor(th, describeTurnError(e, t));
         else console.warn('[chat] re-reading a kept conversation failed; showing what was kept', e instanceof ApiError ? e.status : 'network');
         return false;
       } finally {
         if (loud && viewRef.current === th) setLoading(false);
       }
     },
-    [sayFor, t],
+    [leave, sayFor, t],
   );
 
   /**
@@ -694,6 +719,10 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       changed(th);
       if (activeRef.current === th) activeRef.current = null;
       finish();
+      if (isMissing(end.error)) {
+        leave(th, th.messages.slice(-1));
+        return null;
+      }
       if (end.outcome === 'done') {
         // A saved turn is when the Pond names a new conversation, and its
         // re-titling job may since have named an old one better.
@@ -705,7 +734,7 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       }
       return end.outcome === 'done' ? end.reply.content : null;
     },
-    [refreshTitle, reload, sayFor, t],
+    [leave, refreshTitle, reload, sayFor, t],
   );
 
   const runJob = useCallback(
