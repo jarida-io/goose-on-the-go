@@ -65,6 +65,13 @@ it('offers Web search beside the other ways the Pond reaches out', () => {
   );
 });
 
+/** The Ink rework dropped this row, which left Activity reachable only through a Help topic. */
+it('offers Activity in the menu, beside Help', () => {
+  const help = PROFILE_NAV.find((group) => group.groupKey === 'settings.menu.help');
+
+  expect(help?.items).toContainEqual(expect.objectContaining({ id: 'logs', route: '/(stack)/logs' }));
+});
+
 /** Choosing ngrok over the built-in network belongs in Developer. */
 it('offers the ngrok tunnel in Developer', () => {
   const help = PROFILE_NAV.find((group) => group.groupKey === 'settings.menu.help');
