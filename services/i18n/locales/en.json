@@ -2189,8 +2189,9 @@
     },
     "noProblems": "No problems",
     "noProblemsBody": "Your Pond has not reported any warnings or errors lately.",
-    "today_one": "{{count}} event in the last day",
-    "today_other": "{{count}} events in the last day",
+    "today_one": "{{total}} event in the last day",
+    "today_other": "{{total}} events in the last day",
+    "todayNewest": "Newest {{count}}:",
     "todayCount": "{{label}} {{count}}",
     "telemetry": {
       "eyebrow": "Latest conversation",

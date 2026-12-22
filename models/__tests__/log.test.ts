@@ -22,6 +22,7 @@ import {
   newestFirst,
   logTimeOfDay,
   parsePondLogTime,
+  totalLabel,
 } from '@/models/log';
 import type { ActivityEvent, ActivitySummary, EventCategory, LogEntry } from '@/services/types';
 
@@ -245,6 +246,19 @@ describe('countsByFilter', () => {
 
   it('is empty for a quiet day', () => {
     expect(countsByFilter(summary({}))).toEqual([]);
+  });
+});
+
+describe('totalLabel', () => {
+  const day = { window: 'day', since: '2026-12-21T14:00:00Z', total: 1000, by_category: {} } as const;
+
+  it('says the count is a floor when the Pond stopped counting', () => {
+    expect(totalLabel({ ...day, truncated: true })).toBe('1000+');
+  });
+
+  it('gives a full count as it is, and an older Pond that does not say', () => {
+    expect(totalLabel({ ...day, truncated: false })).toBe('1000');
+    expect(totalLabel(day)).toBe('1000');
   });
 });
 

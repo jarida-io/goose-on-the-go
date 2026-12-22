@@ -416,6 +416,11 @@ export function countsByFilter(
     .sort((a, b) => b.count - a.count);
 }
 
+/** The day's total as shown: "1000+" when the Pond stopped counting there. */
+export function totalLabel(summary: ActivitySummary): string {
+  return summary.truncated ? `${summary.total}+` : String(summary.total);
+}
+
 export const SAMPLE_SUMMARY: ActivitySummary = {
   window: 'day',
   since: new Date(Date.now() - 86_400_000).toISOString(),
