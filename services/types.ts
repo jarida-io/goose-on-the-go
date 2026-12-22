@@ -1190,6 +1190,8 @@ export interface ActivitySummary {
   window: ActivityWindow;
   since: string;
   total: number;
+  /** The Pond stopped counting at its cap, so `total` is a floor. Absent on older Ponds. */
+  truncated?: boolean;
   by_category: Partial<Record<EventCategory, number>>;
 }
 

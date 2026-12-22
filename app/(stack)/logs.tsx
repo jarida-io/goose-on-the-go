@@ -54,6 +54,7 @@ import {
   eventKeys,
   filterLabelKey,
   parsePondLogTime,
+  totalLabel,
   type ActivityFilter,
 } from '@/models/log';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
@@ -136,8 +137,12 @@ function TodayStrip({ summary }: { summary: ActivitySummary }) {
   const counts = countsByFilter(summary);
   return (
     <View style={styles.today} accessibilityRole="summary">
-      <Text style={styles.todayTotal}>{t('activity.today', { count: summary.total })}</Text>
+      <Text style={styles.todayTotal}>{t('activity.today', { count: summary.total, total: totalLabel(summary) })}</Text>
       <View style={styles.todayCounts}>
+        {/* The Pond counts the newest events first, so past its cap these are shares of those. */}
+        {summary.truncated ? (
+          <Text style={styles.todayCount}>{t('activity.todayNewest', { count: summary.total })}</Text>
+        ) : null}
         {counts.map(({ filter, count }) => (
           <Text key={filter} style={styles.todayCount}>
             {t('activity.todayCount', { label: t(filterLabelKey(filter)), count })}
