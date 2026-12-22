@@ -10,6 +10,16 @@ import type { Profile } from '@/services/types';
 import { useScheduleMakers, type UseScheduleMakers } from '../use-schedule-makers';
 
 jest.mock('@/providers/server-provider', () => ({ useServer: () => ({ hydrated: true, isScreenReal: () => true }) }));
+// The poll is use-live.test.ts's business; here it is one read on mount.
+jest.mock('../use-live', () => ({
+  useLive: (read: () => Promise<unknown>, _delay: unknown, enabled = true) => {
+    const { useEffect } = jest.requireActual<typeof import('react')>('react');
+    useEffect(() => {
+      if (enabled) void read();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [enabled]);
+  },
+}));
 jest.mock('@/services/api-client', () => ({
   ApiError: class ApiError extends Error {},
   api: { listProfiles: jest.fn(), deviceSelf: jest.fn() },

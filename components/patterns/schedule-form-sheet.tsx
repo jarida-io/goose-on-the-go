@@ -346,7 +346,9 @@ export function ScheduleFormSheet(props: ScheduleFormSheetProps) {
                 checked={draft.askIfMissed}
                 onChange={set('askIfMissed')}
               />
-              <InkText size="sm" tone="tertiary">{t('schedule.form.askIfMissedHint')}</InkText>
+              <InkText size="sm" tone="tertiary">
+                {draft.justMe ? t('schedule.form.askIfMissedMineHint') : t('schedule.form.askIfMissedHint')}
+              </InkText>
             </>
           ) : null}
 

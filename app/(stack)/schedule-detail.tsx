@@ -168,6 +168,9 @@ export default function ScheduleDetailScreen() {
   const devices = routineDevices(schedule);
   const owner = privateOwner(schedule);
   const maker = owner == null ? madeBy(schedule.made_by) : null;
+  // A Pond that keeps makers shows a private one's words to its member alone, and takes changes from
+  // nobody else. An older one hides them from everybody.
+  const notYours = owner != null && prompt == null && schedule.made_by !== undefined;
   const oneOff = isOneOff(schedule);
 
   return (
@@ -233,39 +236,43 @@ export default function ScheduleDetailScreen() {
         </View>
       </InkCard>
 
-      <InkCard>
-        <View style={styles.gap}>
-          {oneOff ? (
-            <InkText size="sm" tone="tertiary">{t('schedule.detail.oneOffNoPause')}</InkText>
-          ) : (
-            <LabelledSwitch
-              label={schedule.paused ? t('schedule.detail.paused') : t('schedule.detail.enabled')}
-              checked={!schedule.paused}
-              onChange={(on) => {
-                void toggle();
-                void actions.setPaused(!on);
-              }}
-            />
-          )}
-          <View style={styles.buttons}>
-            <InkButton variant="quiet" icon="edit" block style={styles.button} onPress={() => setEditing(true)}>
-              {t('schedule.detail.edit')}
-            </InkButton>
-            {real ? (
-              <InkButton
-                variant="quiet"
-                icon="play"
-                block
-                style={styles.button}
-                disabled={schedule.currently_running || schedule.paused}
-                onPress={actions.runNow}
-              >
-                {t('schedule.card.runNow')}
+      {notYours ? (
+        <InkText size="sm" tone="secondary">{t('schedule.errors.privateNotYours')}</InkText>
+      ) : (
+        <InkCard>
+          <View style={styles.gap}>
+            {oneOff ? (
+              <InkText size="sm" tone="tertiary">{t('schedule.detail.oneOffNoPause')}</InkText>
+            ) : (
+              <LabelledSwitch
+                label={schedule.paused ? t('schedule.detail.paused') : t('schedule.detail.enabled')}
+                checked={!schedule.paused}
+                onChange={(on) => {
+                  void toggle();
+                  void actions.setPaused(!on);
+                }}
+              />
+            )}
+            <View style={styles.buttons}>
+              <InkButton variant="quiet" icon="edit" block style={styles.button} onPress={() => setEditing(true)}>
+                {t('schedule.detail.edit')}
               </InkButton>
-            ) : null}
+              {real ? (
+                <InkButton
+                  variant="quiet"
+                  icon="play"
+                  block
+                  style={styles.button}
+                  disabled={schedule.currently_running || schedule.paused}
+                  onPress={actions.runNow}
+                >
+                  {t('schedule.card.runNow')}
+                </InkButton>
+              ) : null}
+            </View>
           </View>
-        </View>
-      </InkCard>
+        </InkCard>
+      )}
 
       <View style={styles.gap}>
         <InkText weight="semibold">{t('schedule.runs.title')}</InkText>
@@ -281,11 +288,13 @@ export default function ScheduleDetailScreen() {
         ))}
       </View>
 
-      <View style={styles.dangerZone}>
-        <InkButton variant="danger" icon="trash" block onPress={() => void confirmDelete()}>
-          {t('schedule.detail.delete')}
-        </InkButton>
-      </View>
+      {notYours ? null : (
+        <View style={styles.dangerZone}>
+          <InkButton variant="danger" icon="trash" block onPress={() => void confirmDelete()}>
+            {t('schedule.detail.delete')}
+          </InkButton>
+        </View>
+      )}
 
       <ScheduleFormSheet
         open={editing}

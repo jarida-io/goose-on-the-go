@@ -16,12 +16,25 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: 'medicine' }),
 }));
 jest.mock('@/services/haptics', () => ({ toggle: jest.fn().mockResolvedValue(undefined) }));
-jest.mock('@/providers/server-provider', () => ({ useServer: () => ({ isScreenReal: () => true }) }));
+jest.mock('@/providers/server-provider', () => ({ useServer: () => ({ hydrated: true, isScreenReal: () => true }) }));
+// The poll is use-live.test.ts's business; here it is one read on mount.
+jest.mock('@/view-models/use-live', () => ({
+  useLive: (read: () => Promise<unknown>, _delay: unknown, enabled = true) => {
+    const { useEffect } = jest.requireActual<typeof import('react')>('react');
+    useEffect(() => {
+      if (enabled) void read();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [enabled]);
+  },
+}));
 jest.mock('@/providers/confirm-provider', () => ({ useConfirm: () => jest.fn() }));
 jest.mock('@/components/patterns/schedule-form-sheet', () => ({ ScheduleFormSheet: () => null }));
 // Runs render markdown, which loads the icon set; this screen has no runs to show.
 jest.mock('@/components/patterns/schedule-run-row', () => ({ RunRow: () => null }));
-jest.mock('@/services/api-client', () => ({ api: { listProfiles: jest.fn() } }));
+jest.mock('@/services/api-client', () => ({
+  ApiError: class ApiError extends Error {},
+  api: { listProfiles: jest.fn(), deviceSelf: jest.fn().mockResolvedValue({ device_id: 'phone', profile: null }) },
+}));
 
 const mockMedicine: Schedule = {
   id: 'medicine',
@@ -90,4 +103,32 @@ it('still says it is private when the names cannot be read', async () => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   const text = shownText(await render(<ScheduleDetailScreen />));
   expect(text).toContain('Only the person who set it sees what it says.');
+});
+
+describe('whose controls they are', () => {
+  afterEach(() => {
+    delete mockMedicine.made_by;
+    mockMedicine.kind = { type: 'member_reminder', profile_id: 'grace', prompt: '' };
+  });
+
+  it("offers no control over someone else's, on a Pond that takes changes from its member alone", async () => {
+    mockMedicine.made_by = 'grace';
+    const text = shownText(await render(<ScheduleDetailScreen />));
+    expect(text).toContain('Only they can change it.');
+    expect(text).not.toContain('Edit');
+    expect(text).not.toContain('Delete');
+  });
+
+  it('offers them on your own, whose words the Pond shows you', async () => {
+    mockMedicine.made_by = 'grace';
+    mockMedicine.kind = { type: 'member_reminder', profile_id: 'grace', prompt: 'Take the tablets' };
+    const text = shownText(await render(<ScheduleDetailScreen />));
+    expect(text).toContain('Take the tablets');
+    expect(text).toContain('Edit');
+    expect(text).toContain('Delete');
+  });
+
+  it('offers them on an older Pond, which shows the words to nobody', async () => {
+    expect(shownText(await render(<ScheduleDetailScreen />))).toContain('Edit');
+  });
 });
