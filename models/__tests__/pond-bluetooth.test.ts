@@ -1,4 +1,4 @@
-import { isThisPhonesPond, listening, nextToGreet, searchStart } from '@/models/pond-bluetooth';
+import { askedKey, bondedOrder, isThisPhonesPond, listening, mayCallAgain, nextToAsk, nextToGreet, searchStart } from '@/models/pond-bluetooth';
 import type { NearbyPond } from '@/models/nearby-pond';
 
 const pond = (id: string, rssi: number | null, peripheral: string | null = `p-${id}`): NearbyPond => ({
@@ -26,6 +26,40 @@ describe('nextToGreet', () => {
 
   it('puts an advertiser with no signal reading last', () => {
     expect(nextToGreet([pond('a1a1', null), pond('b2b2', -90)], new Set())?.id).toBe('b2b2');
+  });
+});
+
+describe('nextToAsk', () => {
+  const heard = [pond('b2b2', -50)];
+
+  it('asks nothing until the paired devices have been read', () => {
+    expect(nextToAsk(null, heard, new Set())).toBeNull();
+  });
+
+  it('asks every paired device before anything heard over BLE', () => {
+    const asked = new Set<string>();
+    const order: (string | null)[] = [];
+    for (let next = nextToAsk(['classic:A', 'classic:B'], heard, asked); next; next = nextToAsk(['classic:A', 'classic:B'], heard, asked)) {
+      order.push(next.peripheral);
+      asked.add(askedKey(next));
+    }
+    expect(order).toEqual(['classic:A', 'classic:B', 'p-b2b2']);
+  });
+
+  it('goes straight to BLE on a phone with nothing paired', () => {
+    expect(nextToAsk([], heard, new Set())?.id).toBe('b2b2');
+  });
+
+  it('starts with the device that answered last time, while it is still paired', () => {
+    expect(bondedOrder(['classic:A', 'classic:B'], 'classic:B')).toEqual(['classic:B', 'classic:A']);
+    expect(bondedOrder(['classic:A'], 'classic:gone')).toEqual(['classic:A']);
+    expect(bondedOrder(['classic:A'], null)).toEqual(['classic:A']);
+  });
+});
+
+describe('mayCallAgain', () => {
+  it('calls a Pond three times before the search fails', () => {
+    expect([1, 2, 3].map(mayCallAgain)).toEqual([true, true, false]);
   });
 });
 

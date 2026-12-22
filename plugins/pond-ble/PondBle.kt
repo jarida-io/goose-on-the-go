@@ -40,9 +40,10 @@ import com.facebook.react.uimanager.ViewManager
 import java.util.UUID
 
 /**
- * A byte pipe to one Pond over its BLE setup service, and nothing more: scanning, one connection,
- * notifications in, writes with response out. Framing, the exchange and sealing are JavaScript's
- * (services/setup-channel). No call here ever bonds: the Pond's channel is secured above GATT.
+ * A byte pipe to one Pond, over its BLE setup service or over classic Bluetooth ([PondClassicLink]),
+ * and nothing more: scanning, one connection, bytes in, bytes out. Framing, the exchange and sealing
+ * are JavaScript's (services/setup-channel). No call here ever bonds: the channel is secured above
+ * the link.
  */
 @SuppressLint("MissingPermission")
 class PondBleModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
@@ -58,6 +59,7 @@ class PondBleModule(private val context: ReactApplicationContext) : ReactContext
   private var scanBase: UUID? = null
   private var scanMask: UUID? = null
   private var link: Link? = null
+  @Volatile private var classic: PondClassicLink? = null
   private var stateReceiver: BroadcastReceiver? = null
 
   private class Link(val address: String, val serviceUuid: UUID, val rxUuid: UUID, val txUuid: UUID) {
@@ -186,6 +188,7 @@ class PondBleModule(private val context: ReactApplicationContext) : ReactContext
     if (currentState() != "on") { promise.reject("pond_ble_unavailable", currentState()); return }
     stopScanning()
     link?.let { close(it, "replaced") }
+    classic?.close("replaced")
     val device: BluetoothDevice = try { adapter!!.getRemoteDevice(address) } catch (e: Exception) {
       promise.reject("pond_ble_connect", "Unknown device", e); return
     }
@@ -196,7 +199,33 @@ class PondBleModule(private val context: ReactApplicationContext) : ReactContext
     next.gatt = device.connectGatt(context, false, callbackFor(next), BluetoothDevice.TRANSPORT_LE)
   }
 
+  @ReactMethod fun bondedPonds(serviceUuid: String, promise: Promise) {
+    val current = adapter
+    if (current == null || currentState() != "on") { promise.reject("pond_ble_unavailable", currentState()); return }
+    promise.resolve(Arguments.fromList(PondClassicLink.candidates(current, UUID.fromString(serviceUuid))))
+  }
+
+  @ReactMethod fun connectClassic(id: String, serviceUuid: String, promise: Promise) {
+    if (currentState() != "on") { promise.reject("pond_ble_unavailable", currentState()); return }
+    // A scan running beside a page starves it.
+    stopScanning()
+    link?.let { close(it, "replaced") }
+    classic?.close("replaced")
+    val device: BluetoothDevice = try { adapter!!.getRemoteDevice(id.removePrefix(PondClassicLink.PREFIX)) } catch (e: Exception) {
+      promise.reject("pond_ble_connect", "Unknown device", e); return
+    }
+    val next = PondClassicLink(id, onData = ::deliver, onClosed = ::classicClosed)
+    classic = next
+    next.connect(device, UUID.fromString(serviceUuid), promise)
+  }
+
+  private fun classicClosed(id: String, reason: String) {
+    classic?.takeIf { it.id == id }?.let { classic = null }
+    disconnected(id, reason)
+  }
+
   @ReactMethod fun write(address: String, base64: String, promise: Promise) {
+    classic?.takeIf { it.id == address }?.let { it.write(Base64.decode(base64, Base64.NO_WRAP), promise); return }
     val current = link
     val gatt = current?.gatt
     val rx = current?.rx
@@ -221,6 +250,7 @@ class PondBleModule(private val context: ReactApplicationContext) : ReactContext
 
   @ReactMethod fun disconnect(address: String, promise: Promise) {
     link?.takeIf { it.address == address }?.let { close(it, "closed") }
+    classic?.takeIf { it.id == address }?.close("closed")
     promise.resolve(null)
   }
 
@@ -296,9 +326,13 @@ class PondBleModule(private val context: ReactApplicationContext) : ReactContext
 
   private fun deliver(l: Link, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
     if (l.closed || characteristic.uuid != l.txUuid) return
+    deliver(l.address, value)
+  }
+
+  private fun deliver(id: String, chunk: ByteArray) {
     emit("PondBleData", Arguments.createMap().apply {
-      putString("id", l.address)
-      putString("value", Base64.encodeToString(value, Base64.NO_WRAP))
+      putString("id", id)
+      putString("value", Base64.encodeToString(chunk, Base64.NO_WRAP))
     })
   }
 
@@ -317,8 +351,12 @@ class PondBleModule(private val context: ReactApplicationContext) : ReactContext
     try { l.gatt?.disconnect() } catch (_: Exception) {}
     try { l.gatt?.close() } catch (_: Exception) {}
     if (link === l) link = null
+    disconnected(l.address, reason)
+  }
+
+  private fun disconnected(id: String, reason: String) {
     emit("PondBleDisconnected", Arguments.createMap().apply {
-      putString("id", l.address)
+      putString("id", id)
       putString("reason", reason)
     })
   }
@@ -326,6 +364,7 @@ class PondBleModule(private val context: ReactApplicationContext) : ReactContext
   override fun invalidate() {
     stopScanning()
     link?.let { close(it, "invalidated") }
+    classic?.close("invalidated")
     stateReceiver?.let { try { context.unregisterReceiver(it) } catch (_: Exception) {} }
     stateReceiver = null
     super.invalidate()

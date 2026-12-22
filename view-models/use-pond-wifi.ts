@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { handoverProfile, joinedAt, onlineAt, wifiChoices, wifiErrorKey, type PondAddress } from '@/models/ble-setup';
 import { useServer } from '@/providers/server-provider';
 import { ApiError } from '@/services/api-client';
-import { connectPond, findPondById } from '@/services/ble';
+import { connectPond, findPondById, isClassic } from '@/services/ble';
 import { devicePassword } from '@/services/cpace';
 import { confirm, reject } from '@/services/haptics';
 import { getInstallId } from '@/services/install-id';
@@ -224,7 +224,7 @@ export function usePondWifi(): UsePondWifi {
     setPhase({ kind: 'reconnecting' });
     void (async () => {
       try {
-        const peripheral = await findPondById(was.cardId);
+        const peripheral = isClassic(was.peripheral) ? was.peripheral : await findPondById(was.cardId);
         if (!peripheral) throw new Error('not heard');
         const pond = { id: was.cardId, peripheral, rssi: null, url: null, pin: null, hostname: null, seenAt: Date.now() };
         const resp = await bleClaim(pond, { connect: connectPond, hold: holdSetup }).claim({

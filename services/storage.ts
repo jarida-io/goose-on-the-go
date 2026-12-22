@@ -43,6 +43,8 @@ const KEYS = {
   readerTextSize: '@goose/reader-text-size',
   /** The order the member put their interests in on My Goose; the Pond keeps no order. */
   interestOrder: '@goose/interest-order',
+  /** The paired device that answered as this phone's Pond over classic Bluetooth, tried first next time. */
+  classicPond: '@goose/classic-pond',
   /** Which of My Goose's following groups the member folded away. */
   followingFolded: '@goose/following-folded',
 } as const;

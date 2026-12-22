@@ -3,6 +3,10 @@
  * network advertises its setup channel, and a phone it paired with comes back in on its own refresh
  * token, with no code (pond-setup-channel.md, "Resuming as a paired device"). Which advertiser is
  * this phone's Pond is known only once it answers `hello` with the pin this phone saved.
+ *
+ * Devices paired in the phone's Bluetooth settings are asked first, over classic Bluetooth: some
+ * Ponds' Bluetooth chips can fail to report a BLE connection, and a paired Pond answers even when it
+ * is not advertising.
  */
 
 import type { NearbyPond } from './nearby-pond';
@@ -55,6 +59,42 @@ export function nextToGreet(heard: readonly NearbyPond[], asked: ReadonlySet<str
   const candidates = heard.filter((pond) => pond.peripheral !== null && !asked.has(pond.id));
   candidates.sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999));
   return candidates[0] ?? null;
+}
+
+/** What the search remembers having asked: a paired device has no card id until it answers. */
+export function askedKey(pond: NearbyPond): string {
+  return pond.id || (pond.peripheral ?? '');
+}
+
+/** Paired devices in the order to ask them: the one that answered last time first. */
+export function bondedOrder(bonded: readonly string[], remembered: string | null): string[] {
+  if (!remembered || !bonded.includes(remembered)) return [...bonded];
+  return [remembered, ...bonded.filter((p) => p !== remembered)];
+}
+
+/**
+ * The next Pond to ask: every paired device, then what is heard over BLE. `bonded` is null until the
+ * phone's paired devices have been read, and nothing is asked before then.
+ */
+export function nextToAsk(
+  bonded: readonly string[] | null,
+  heard: readonly NearbyPond[],
+  asked: ReadonlySet<string>,
+): NearbyPond | null {
+  if (bonded === null) return null;
+  const peripheral = bonded.find((p) => !asked.has(p));
+  if (peripheral) return { id: '', peripheral, rssi: null, url: null, pin: null, hostname: null, seenAt: 0 };
+  return nextToGreet(heard, asked);
+}
+
+/**
+ * How often a Pond heard over BLE is called before the search fails. Its radio may share a chip with
+ * its Wi-Fi and miss a call, then answer the next.
+ */
+const BLE_CALLS = 3;
+
+export function mayCallAgain(calls: number): boolean {
+  return calls < BLE_CALLS;
 }
 
 /** Whether a `hello` is from the Pond this phone is paired with. */

@@ -6519,7 +6519,7 @@
     "greeting": "Checking a Pond nearby",
     "resuming": "Found your Pond. Signing in",
     "notFound": "Your Pond did not answer over Bluetooth.",
-    "notFoundTips": "Stand near the Pond and keep Bluetooth on. The Pond shows itself over Bluetooth only once it has no network, and only while Set up over Bluetooth is on in its settings.",
+    "notFoundTips": "Stand near the Pond and keep Bluetooth on. Pairing this phone with the Pond in the phone's Bluetooth settings helps it answer. An unpaired phone finds the Pond only once it has no network. Set up over Bluetooth must be on in the Pond's settings.",
     "tryAgain": "Try again",
     "turnOn": "Turn on Bluetooth",
     "bluetoothOff": "Bluetooth is off or not allowed for this app, so the Pond cannot be reached that way.",
