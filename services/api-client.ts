@@ -3160,12 +3160,12 @@ export class PondApiClient {
   // ── Web watches and saved cards ─────────────────────────────
 
   /** Current Pond Wi-Fi, Ethernet, and Bluetooth status. */
-  async connections(): Promise<{
+  async connections(signal?: AbortSignal): Promise<{
     wifi: { state: string; ssid: string | null; address: string | null; signal: number | null };
     bluetooth: { enabled: boolean | null; state: string; reason: string | null };
     can_change: { allowed: boolean; reason: string | null };
   }> {
-    return this.get('/api/v1/connections');
+    return this.request('/api/v1/connections', { signal });
   }
 
   /** A fresh scan on the Pond: every access point it sees, one SSID possibly more than once. */

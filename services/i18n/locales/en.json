@@ -6529,6 +6529,9 @@
     "secured": "Secured",
     "unsupported": "Not supported",
     "joined": "The Pond is on {{ssid}} now",
+    "enterPassword": "Enter the Wi-Fi password for {{ssid}}.",
+    "moving": "Moving the Pond to {{ssid}}. This phone may lose it for up to a minute.",
+    "unseen": "The Pond left to join {{ssid}}, and this phone cannot see it yet. If this phone is on another network, join {{ssid}} too.",
     "errors": {
       "scanFailed": "The Pond could not scan for Wi-Fi networks. Try again in a moment.",
       "joinFailed": "The Pond could not join {{ssid}}. Try again.",

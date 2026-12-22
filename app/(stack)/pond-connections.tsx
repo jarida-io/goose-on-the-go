@@ -23,7 +23,13 @@ import { pondWifiJoinErrorKey, pondWifiRows, type PondWifiNetwork, type PondWifi
 import { ApiError, api } from '@/services/api-client';
 import { selectionTick } from '@/services/haptics';
 import { showSnackbar } from '@/services/snackbar';
+import { timeoutSignal } from '@/services/http';
+import { movePondWifi } from '@/services/pond-wifi-move';
+import { useServer } from '@/providers/server-provider';
 import { makePhoneDiscoverable } from '@/services/phone-discoverable';
+
+/** A Pond that has left the network answers nothing, so a status read gives up soon. */
+const STATUS_TIMEOUT_MS = 4_000;
 
 interface BtDevice {
   address: string;
@@ -50,6 +56,7 @@ function pairingFailure(code: string | null | undefined) {
 export default function PondConnectionsScreen() {
   const theme = useInkTheme();
   const { t } = useTranslation();
+  const { retryNow } = useServer();
   const [loading, setLoading] = useState(true);
   const [scanningWifi, setScanningWifi] = useState(false);
   const [scanningBt, setScanningBt] = useState(false);
@@ -66,6 +73,8 @@ export default function PondConnectionsScreen() {
   const [btDiscoverable, setBtDiscoverable] = useState<boolean>(false);
   const [btDevices, setBtDevices] = useState<BtDevice[]>([]);
 
+  /** The network the Pond is being moved to, while that is under way. */
+  const [movingTo, setMovingTo] = useState<string | null>(null);
   const [joiningNet, setJoiningNet] = useState<PondWifiRow | null>(null);
   const [passphrase, setPassphrase] = useState('');
 
@@ -118,21 +127,24 @@ export default function PondConnectionsScreen() {
 
   const joinWifi = async (ssid: string, password?: string) => {
     setBusy(`wifi:${ssid}`);
+    setMovingTo(ssid);
     setError(null);
-    try {
-      await api.wifiJoin(ssid, password);
+    const move = await movePondWifi(ssid, {
+      join: () => api.wifiJoin(ssid, password),
+      status: async () => (await api.connections(timeoutSignal(STATUS_TIMEOUT_MS))).wifi,
+      find: retryNow,
+    });
+    if (move.kind === 'joined') {
       showSnackbar({ message: t('pondWifi.joined', { ssid }), tone: 'success' });
       setJoiningNet(null);
       setPassphrase('');
+      // Its status is enough to mark the new network; another scan would hold the page ten seconds.
       await load();
-      await scanWifi();
-    } catch (err) {
-      const code = err instanceof ApiError ? err.detail : null;
-      console.warn('[pond-wifi] join failed', { ssid, code, status: err instanceof ApiError ? err.status : null });
-      setError(t(pondWifiJoinErrorKey(code), { ssid }));
-    } finally {
-      setBusy(null);
+    } else {
+      setError(move.kind === 'unseen' ? t('pondWifi.unseen', { ssid }) : t(pondWifiJoinErrorKey(move.code), { ssid }));
     }
+    setMovingTo(null);
+    setBusy(null);
   };
 
   const forgetWifi = async (ssid: string) => {
@@ -239,6 +251,7 @@ export default function PondConnectionsScreen() {
       <SettingsScroll refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />}>
         <View style={styles.page}>
           {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
+          {movingTo ? <InkNotice>{t('pondWifi.moving', { ssid: movingTo })}</InkNotice> : null}
 
           <InkCard contentStyle={styles.card}>
             <View style={styles.sectionHeader}>
@@ -304,6 +317,7 @@ export default function PondConnectionsScreen() {
                       onPress={() => {
                         void selectionTick();
                         if (net.needsPassword) {
+                          setError(null);
                           setJoiningNet(net);
                           setPassphrase('');
                         } else {
@@ -483,13 +497,15 @@ export default function PondConnectionsScreen() {
         </View>
       </SettingsScroll>
 
-      <InkSheet open={joiningNet !== null} onClose={() => setJoiningNet(null)} title={joiningNet?.ssid ?? 'Join Wi-Fi'} scroll>
+      <InkSheet
+        open={joiningNet !== null}
+        onClose={() => setJoiningNet(null)}
+        title={joiningNet?.ssid ?? ''}
+        description={t('pondWifi.enterPassword', { ssid: joiningNet?.ssid ?? '' })}
+      >
         <View style={styles.sheet}>
-          <InkCard>
-            <InkText size="sm" tone="secondary">
-              Enter the Wi-Fi password for {joiningNet?.ssid}.
-            </InkText>
-          </InkCard>
+          {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
+          {movingTo ? <InkNotice>{t('pondWifi.moving', { ssid: movingTo })}</InkNotice> : null}
           <InkInput
             label="Password"
             value={passphrase}
