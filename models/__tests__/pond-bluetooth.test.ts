@@ -1,4 +1,4 @@
-import { isThisPhonesPond, nextToGreet } from '@/models/pond-bluetooth';
+import { isThisPhonesPond, nextToGreet, searchStart } from '@/models/pond-bluetooth';
 import type { NearbyPond } from '@/models/nearby-pond';
 
 const pond = (id: string, rssi: number | null, peripheral: string | null = `p-${id}`): NearbyPond => ({
@@ -36,5 +36,11 @@ describe('isThisPhonesPond', () => {
     expect(isThisPhonesPond({ claimed: false, pin: 'sha256/abc=' }, 'sha256/abc=')).toBe(false);
     expect(isThisPhonesPond({ claimed: true, pin: 'sha256/abc=' }, null)).toBe(false);
     expect(isThisPhonesPond(null, 'sha256/abc=')).toBe(false);
+  });
+
+  it('says "not paired" only once the saved pairing has been read', () => {
+    expect(searchStart(false, false)).toEqual({ kind: 'looking' });
+    expect(searchStart(true, true)).toEqual({ kind: 'looking' });
+    expect(searchStart(true, false)).toEqual({ kind: 'failed', reason: 'notPaired' });
   });
 });

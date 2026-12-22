@@ -28,6 +28,14 @@ export type PondBluetoothFailure =
   /** The Bluetooth connection or exchange failed. */
   | 'connection';
 
+/**
+ * Where the search starts. A phone opened straight onto this screen has not read its saved pairing
+ * yet, and "not paired" may only be said once it has.
+ */
+export function searchStart(hydrated: boolean, paired: boolean): PondBluetoothPhase {
+  return hydrated && !paired ? { kind: 'failed', reason: 'notPaired' } : { kind: 'looking' };
+}
+
 /** How long the search runs before saying nothing answered. */
 export const SEARCH_MS = 30_000;
 

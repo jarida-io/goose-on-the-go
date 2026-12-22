@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 
-import { isThisPhonesPond, nextToGreet, SEARCH_MS, type PondBluetoothPhase } from '@/models/pond-bluetooth';
+import { isThisPhonesPond, nextToGreet, SEARCH_MS, searchStart, type PondBluetoothPhase } from '@/models/pond-bluetooth';
 import { useServer } from '@/providers/server-provider';
 import { connectPond } from '@/services/ble';
 import { devicePassword } from '@/services/cpace';
@@ -38,10 +38,9 @@ export interface UsePondBluetooth {
 export function usePondBluetooth(): UsePondBluetooth {
   const router = useRouter();
   const nearby = useNearbyPonds();
-  const { pairedPin, refreshToken, keepRotatedTokens } = useServer();
-  const [phase, setPhase] = useState<PondBluetoothPhase>(
-    pairedPin && refreshToken ? { kind: 'looking' } : { kind: 'failed', reason: 'notPaired' },
-  );
+  const { pairedPin, refreshToken, hydrated, keepRotatedTokens } = useServer();
+  const paired = !!pairedPin && !!refreshToken;
+  const [phase, setPhase] = useState<PondBluetoothPhase>(() => searchStart(hydrated, paired));
   const [waitSeconds, setWaitSeconds] = useState<number | null>(null);
   const asked = useRef(new Set<string>());
   const busy = useRef(false);
@@ -110,11 +109,12 @@ export function usePondBluetooth(): UsePondBluetooth {
     asked.current.clear();
     setWaitSeconds(null);
     nearby.actions.rescan();
-    setPhase(pairedPin && refreshToken ? { kind: 'looking' } : { kind: 'failed', reason: 'notPaired' });
-  }, [nearby.actions, pairedPin, refreshToken]);
+    setPhase(searchStart(hydrated, paired));
+  }, [nearby.actions, hydrated, paired]);
 
   return {
-    phase,
+    // A search still waiting when the saved pairing turns out to be missing has nothing to look for.
+    phase: phase.kind === 'looking' ? searchStart(hydrated, paired) : phase,
     ble: nearby.data.ble,
     waitSeconds,
     actions: { retry, fixBluetooth: nearby.actions.fixBluetooth },
