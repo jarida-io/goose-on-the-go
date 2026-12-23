@@ -29,10 +29,18 @@ import { GPressable } from '@/components/ui/g-pressable';
 import type { IconName } from '@/constants/icons';
 import { Spacing } from '@/constants/spacing';
 import { createRequest, deviceTimeZone, emptyDraft } from '@/models/schedule';
+import type { EventType } from '@/models/vision';
 import { selectionTick } from '@/services/haptics';
 import type { TranslationKey } from '@/services/i18n';
-import type { CreateScheduleRequest, RuleRequest, TriggerAction, TriggerSource } from '@/services/types';
+import type {
+  CreateScheduleRequest,
+  RuleRequest,
+  TriggerAction,
+  TriggerCondition,
+  TriggerSource,
+} from '@/services/types';
 import { supports, useDevices } from '@/view-models/use-devices';
+import { useVisionSignals } from '@/view-models/use-vision-signals';
 
 type HookKind = 'clock' | 'camera' | 'sensor' | 'device';
 type ActionCategory = 'all' | 'goose' | 'notify' | 'devices' | 'media';
@@ -83,12 +91,24 @@ const CLOCK_PRESETS = [
   { id: 'weekdays', labelKey: 'automationBuilder.clock.weekdays' as const, timing: 'weekly' as const, hour: 9, minute: 0 },
 ];
 
-/** `signal` is what the rule sends to the Pond, so it stays the same in every language. */
-const CAMERA_PRESETS: { signal: string; labelKey: TranslationKey }[] = [
-  { signal: 'Person detected', labelKey: 'automationBuilder.camera.person' },
-  { signal: 'Package arrived', labelKey: 'automationBuilder.camera.package' },
-  { signal: 'Motion at night', labelKey: 'automationBuilder.camera.nightMotion' },
-  { signal: 'Unfamiliar face', labelKey: 'automationBuilder.camera.unfamiliarFace' },
+interface CameraPreset {
+  id: string;
+  labelKey: TranslationKey;
+  /** The signal the Pond matches, exactly; absent is anything the camera sees. */
+  signal?: EventType;
+  condition?: TriggerCondition;
+}
+
+const CAMERA_PRESETS: CameraPreset[] = [
+  { id: 'person', labelKey: 'automationBuilder.camera.person', signal: 'person' },
+  { id: 'package', labelKey: 'automationBuilder.camera.package', signal: 'package' },
+  {
+    // No signal: the Pond reports what moved by name when it can, so `motion` alone would miss a person.
+    id: 'night',
+    labelKey: 'automationBuilder.camera.nightMotion',
+    condition: { after: '22:00', before: '06:00' },
+  },
+  { id: 'unfamiliar-face', labelKey: 'automationBuilder.camera.unfamiliarFace', signal: 'face_unknown' },
 ];
 
 const CATEGORIES: { id: ActionCategory; labelKey: TranslationKey; icon: IconName }[] = [
@@ -170,6 +190,40 @@ const TEMPLATES: ActionTemplate[] = [
   },
 ];
 
+/** Its own component so the Pond is asked what it watches for only while the camera choices show. */
+function CameraPresets({ selected, onSelect }: { selected: CameraPreset; onSelect: (preset: CameraPreset) => void }) {
+  const { t } = useTranslation();
+  const { options } = useVisionSignals();
+  // With no signal of its own a preset waits for movement, which the Pond may report as a person.
+  const signals: string[] = selected.signal ? [selected.signal] : ['motion', 'person'];
+  const hints = options.filter((o) => signals.includes(o.value)).map((o) => o.hint);
+  const hint = hints.every(Boolean) ? hints[0] : null;
+
+  return (
+    <>
+      <View style={styles.chips}>
+        {CAMERA_PRESETS.map((p) => (
+          <InkChoice
+            key={p.id}
+            selected={selected.id === p.id}
+            onSelect={() => {
+              void selectionTick();
+              onSelect(p);
+            }}
+          >
+            {t(p.labelKey)}
+          </InkChoice>
+        ))}
+      </View>
+      {hint ? (
+        <InkText size="sm" tone="secondary">
+          {hint}
+        </InkText>
+      ) : null}
+    </>
+  );
+}
+
 export interface VisualAutomationSheetProps {
   open: boolean;
   initialHook?: HookKind;
@@ -198,7 +252,7 @@ export function VisualAutomationSheet({
   const [name, setName] = useState('');
   const [hook, setHook] = useState<HookKind>(initialHook);
   const [clockPreset, setClockPreset] = useState(CLOCK_PRESETS[0].id);
-  const [cameraPreset, setCameraPreset] = useState(CAMERA_PRESETS[0].signal);
+  const [cameraPreset, setCameraPreset] = useState(CAMERA_PRESETS[0]);
   const [blocks, setBlocks] = useState<ActionBlock[]>([]);
   const [category, setCategory] = useState<ActionCategory>('all');
   const [search, setSearch] = useState('');
@@ -329,7 +383,7 @@ export function VisualAutomationSheet({
 
     const source: TriggerSource =
       hook === 'camera'
-        ? { kind: 'camera', signal: cameraPreset }
+        ? { kind: 'camera', ...(cameraPreset.signal ? { signal: cameraPreset.signal } : {}) }
         : hook === 'sensor'
           ? { kind: 'sensor' }
           : { kind: 'device' };
@@ -351,6 +405,7 @@ export function VisualAutomationSheet({
     const err = await onCreateRule({
       name: autoName,
       source,
+      ...(hook === 'camera' && cameraPreset.condition ? { condition: cameraPreset.condition } : {}),
       actions,
     });
     setSaving(false);
@@ -404,20 +459,7 @@ export function VisualAutomationSheet({
             </View>
           ) : null}
           {hook === 'camera' ? (
-            <View style={styles.chips}>
-              {CAMERA_PRESETS.map((p) => (
-                <InkChoice
-                  key={p.signal}
-                  selected={cameraPreset === p.signal}
-                  onSelect={() => {
-                    void selectionTick();
-                    setCameraPreset(p.signal);
-                  }}
-                >
-                  {t(p.labelKey)}
-                </InkChoice>
-              ))}
-            </View>
+            <CameraPresets selected={cameraPreset} onSelect={setCameraPreset} />
           ) : null}
         </View>
 
