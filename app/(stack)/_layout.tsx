@@ -143,6 +143,7 @@ export default function StackLayout() {
       <Stack.Screen name="goose-facts" options={{ title: t('screens.gooseFacts') }} />
       <Stack.Screen name="goose-specialists" options={{ title: t('screens.gooseSpecialists') }} />
       <Stack.Screen name="goose-ledger" options={{ title: t('screens.gooseLedger') }} />
+      <Stack.Screen name="goose-check-ins" options={{ title: t('screens.gooseCheckIns') }} />
       <Stack.Screen name="goose-work" options={{ title: t('screens.gooseWork') }} />
       <Stack.Screen name="goose-captures" options={{ title: t('screens.gooseCaptures') }} />
       <Stack.Screen name="ride" options={{ title: t('screens.ride') }} />

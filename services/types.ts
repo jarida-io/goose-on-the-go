@@ -2618,6 +2618,22 @@ export type LedgerCategoryWire =
   | 'groceries' | 'eating_out' | 'transport' | 'bills' | 'rent' | 'health' | 'shopping' | 'travel'
   | 'entertainment' | 'transfers' | 'other';
 
+/** `PUT /me/check-ins/plan`: the whole plan. `days` are 1 (Monday) to 7, for `week` only. */
+export interface CheckInPlanWire {
+  on: boolean;
+  every: 'day' | 'weekday' | 'week';
+  at: string;
+  days: number[];
+  questions: ('sleep' | 'energy' | 'mood' | 'pain')[];
+}
+
+/** `POST /me/check-ins`: today or yesterday; a question left out was skipped. */
+export interface CheckInWire {
+  asked_on: string;
+  answers: Partial<Record<'sleep' | 'energy' | 'mood' | 'pain', number>>;
+  note: string | null;
+}
+
 /** An amount is a decimal string in the currency's major unit; `note` and `anchor_id` sent as null are cleared. */
 export interface LedgerPatchWire {
   payee?: string;

@@ -116,8 +116,9 @@ What the app sends it, beyond the control traffic of the screens themselves:
 | The device's location | Once, when the user asks for a ride fare | `view-models/use-ride.ts` (`locateHere`), `services/api-client.ts` (`POST /api/v1/rides/quote`) |
 | The device's location, as the home's | At home only, on the Pond's own network: when the user takes the offer shown once per launch while the Pond's location is a guess and location is already allowed, or taps Find my location | `services/home-location.ts`, `services/api-client.ts` (`PUT /api/v1/location/device`) |
 | The name of the place the device is in | With each message, only while the user has turned on Tell Goose where this phone is | `services/phone-place.ts`, `services/api-client.ts` (`streamChat`, `device_place`) |
+| How the user slept and feels, 1 to 5, and a note | Only when the user fills in a check-in | `app/(stack)/goose-check-ins.tsx`, `services/api-client.ts` (`POST /api/v1/me/check-ins`) |
 
-Each is described under its own heading below.
+Each is described under its own heading below; check-ins are under Health check-ins.
 
 ### 2. The coordinator — only after the user opts in to remote access
 
@@ -321,6 +322,15 @@ the user's own Pond.
 
 ---
 
+## Health check-ins
+
+Off until the user turns them on. They give their own phone up to four answers (sleep, energy,
+mood, pain) from 1 to 5 and a note, and each can be skipped. The phone sends them to the user's own
+Pond and keeps no copy: nothing is written to its storage or its log. The Pond serves them only to a
+phone linked to that person, and the user can delete one day or all of them on the same screen. The
+notice that asks says only that Goose has a question, so nothing about health passes through Google
+or Apple or shows on a locked phone. Goose gives no medical advice from them.
+
 ## Draft answers
 
 ### Google Play — Data safety
@@ -334,6 +344,7 @@ the user's own Pond.
 | Files and docs | Collected, for app functionality, optional: only files the user attaches, sent to the user's own Pond | `media.ts` |
 | Audio → Voice or sound recordings | Collected, for app functionality, optional: speech in voice mode, sent to the user's own Pond and deleted from the phone once sent | `use-voice.ts` |
 | Messages → Other in-app messages | Collected, for app functionality: what the user types to Goose, sent to the user's own Pond | `api-client.ts` |
+| Health and fitness → Health info | Collected, for app functionality, optional: check-in answers and notes, sent to the user's own Pond | `use-check-ins.ts` |
 | App activity, personal info, contacts | Not collected | no such permission or code path |
 | Is data encrypted in transit? | Yes — pinned HTTPS locally, encrypted tunnel remotely | `services/api-client.ts`, `PondNetwork.kt` |
 | Can users request data deletion? | Yes — unpairing releases this phone's access, and the Pond is the user's own hardware | `profile.signOutWarning` in `services/i18n/locales/en.json` |
@@ -346,6 +357,8 @@ the user's own Pond.
   asks for.
 - **User Content → Photos or Videos**, **Audio Data**, **Other User Content** (files, and what
   the user types to Goose): App Functionality; sent only to the user's own Pond.
+- **Health & Fitness → Health**: App Functionality; check-in answers and notes, only when the user
+  gives them, sent only to the user's own Pond.
 - Not used for tracking, in every category above.
 - **Data not collected** for every other category.
 - **Tracking**: none. No ATT prompt is required, and none should be added.
@@ -386,6 +399,10 @@ recording a guess here would be worse than recording the gap.
    fare is one. Whether to rely on that exemption, or declare location as shared with Uber
    anyway, is a judgement for whoever submits. Apple's label asks whether data is linked to
    the user's identity: the pickup reaches Uber on the member's own Uber account.
+
+9. **Health apps declaration.** Play asks every app to say whether it has health features, on a form
+   of its own beside Data safety. Check-ins are likely one ("wellness" or "mood and sleep"). It has
+   to be answered before the first release that carries them.
 
 ---
 

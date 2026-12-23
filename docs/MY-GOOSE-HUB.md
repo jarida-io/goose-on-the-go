@@ -28,7 +28,7 @@ else Goose can do. This document is the contract between the Pond and the phone.
 `GET /me/hub` → `{"version":1,"about":bool,"interests":bool,"interview":bool,"news":bool,
 "todos":bool,"cart":bool,"connectors":bool,"ideas":bool,"screenshots":bool,"activity":bool,
 "catalog":bool,"anchors":bool,"facts":bool,"questions":bool,"captures":bool,"agents":bool,
-"ledger":bool,"intentions":bool,"engine_log":bool,
+"ledger":bool,"intentions":bool,"engine_log":bool,"check_ins":bool,
 "cards":[kind]}`. A Pond without the route answers 404 and the phone
 keeps its older My Goose. A key a Pond does not send is a part it does not serve, and the phone
 neither reads it nor offers it.
@@ -39,6 +39,8 @@ are specified in the Pond's own copy of this contract, `docs/architecture/my-goo
 (parts 0b-1, 1, 1a, 1b, 3 and 6b), and its design in `docs/architecture/idea-engine.md`. The
 phone reads them through `services/api-client.ts` and the readers in `models/anchors.ts`,
 `models/fact-sheet.ts`, `models/engine-log.ts`, `models/specialists.ts` and `models/captures.ts`.
+Health check-ins are part 1c there, read by `models/check-ins.ts`. The Pond answers them only to a
+phone linked to a member, and the screen says so on any other.
 
 ## 0a. About you: the member's profile
 

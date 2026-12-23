@@ -291,7 +291,7 @@ function YouAndGoose({ hub, g }: { hub: MeHub; g: UseMyGooseHub }) {
   const { t } = useTranslation();
   const styles = useThemedStyles(makeStyles);
   const activity = useGooseActivity(hub.activity);
-  if (!hub.about && !hub.interview && !hub.screenshots && !hub.activity && !hub.facts && !hub.agents && !hub.captures && !hub.engine_log && !hub.intentions) return null;
+  if (!hub.about && !hub.interview && !hub.screenshots && !hub.activity && !hub.facts && !hub.agents && !hub.captures && !hub.engine_log && !hub.intentions && !hub.checkIns) return null;
   const { items, unseen } = activity.data;
   // What it did last says more than a caption; a count says there is something new to read.
   const did = unseen > 0 ? t('goose.you.activityNew', { count: unseen }) : (items[0]?.summary ?? t('goose.you.activityDetail'));
@@ -305,6 +305,7 @@ function YouAndGoose({ hub, g }: { hub: MeHub; g: UseMyGooseHub }) {
     { shown: hub.about, key: 'about', icon: hub.facts ? 'memory' : 'profile', label: hub.facts ? t('goose.you.remembers') : t('goose.you.about'), detail: null, href: '/(stack)/goose-about' },
     { shown: hub.agents, key: 'specialists', icon: 'agent', label: t('goose.you.specialists'), detail: offered ? t('goose.you.specialistsOffered') : t('goose.you.specialistsDetail'), href: '/(stack)/goose-specialists' },
     { shown: hub.ledger && g.specialists.budgetOn, key: 'budget', icon: 'wallet', label: t('goose.you.budget'), detail: t('goose.you.budgetDetail'), href: '/(stack)/goose-ledger' },
+    { shown: hub.checkIns, key: 'checkIns', icon: 'checklist', label: t('goose.you.checkIns'), detail: t('goose.you.checkInsDetail'), href: '/(stack)/goose-check-ins' },
     { shown: hub.interview, key: 'interview', icon: 'chat', label: t('goose.you.interview'), detail: t('goose.you.interviewStart'), href: '/(stack)/goose-member-interview' },
     { shown: hub.about, key: 'notes', icon: 'file-text', label: t('goose.you.notes'), detail: t('goose.you.notesDetail'), href: '/(stack)/goose-notes' },
     { shown: hub.about, key: 'instructions', icon: 'prompts', label: t('goose.you.instructions'), detail: t('goose.you.instructionsDetail'), href: '/(stack)/settings-prompt-templates' },

@@ -128,6 +128,7 @@ export type OpenRoute =
   | { open: 'deliverable'; deliverableId?: string }
   | { open: 'questions'; batchId?: string; anchorId?: string }
   | { open: 'idea_cards' }
+  | { open: 'check_in' }
   /** Never named by the Pond: where a tapped specialist offer opens. */
   | { open: 'specialists' };
 
@@ -233,6 +234,9 @@ export function openRouteFromData(data: unknown): OpenRoute | null {
     case 'idea_cards':
     case 'cards':
       return { open: 'idea_cards' };
+    // The notice names no topic, so this is the only place it says what the question is.
+    case 'check_in':
+      return { open: 'check_in' };
     default:
       return null;
   }
@@ -309,7 +313,8 @@ type ScreenHref =
   | { pathname: '/(stack)/goose-deliverable'; params: { id: string } }
   | { pathname: '/(stack)/goose-questions'; params: { batch?: string; anchor?: string } }
   | '/(stack)/goose-specialists'
-  | '/(stack)/goose-cards';
+  | '/(stack)/goose-cards'
+  | '/(stack)/goose-check-ins';
 
 /**
  * The expo-router location a route opens. A schedule notification names the
@@ -366,5 +371,7 @@ export function screenPath(route: OpenRoute): ScreenHref {
       return '/(stack)/goose-specialists';
     case 'idea_cards':
       return '/(stack)/goose-cards';
+    case 'check_in':
+      return '/(stack)/goose-check-ins';
   }
 }

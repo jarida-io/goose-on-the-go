@@ -120,6 +120,7 @@ describe('openRouteFromData', () => {
     expect(openRouteFromData({ open: 'extensions' })).toEqual({ open: 'extensions' });
     expect(openRouteFromData({ open: 'remote_access' })).toEqual({ open: 'remote_access' });
     expect(openRouteFromData({ open: 'my_pond' })).toEqual({ open: 'my_pond' });
+    expect(openRouteFromData({ open: 'check_in', quiet_pass: true })).toEqual({ open: 'check_in' });
     expect(openRouteFromData({ open: 'ideas' })).toEqual({ open: 'ideas' });
     expect(openRouteFromData({ open: 'ideas', idea_id: 'idea-1' })).toEqual({ open: 'ideas', ideaId: 'idea-1' });
     expect(openRouteFromData({ open: 'goose_activity' })).toEqual({ open: 'goose_activity' });
@@ -169,6 +170,7 @@ describe('screenPath', () => {
     expect(screenPath({ open: 'extensions' })).toBe('/(stack)/extensions');
     expect(screenPath({ open: 'remote_access' })).toBe('/(stack)/remote-access');
     expect(screenPath({ open: 'my_pond' })).toBe('/(stack)/pond');
+    expect(screenPath({ open: 'check_in' })).toBe('/(stack)/goose-check-ins');
     expect(screenPath({ open: 'conversation', sessionId: 's-1' })).toEqual({
       pathname: '/conversation',
       params: { session: 's-1' },

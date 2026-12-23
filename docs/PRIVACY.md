@@ -60,6 +60,11 @@ That includes what you choose to give Goose: what you type, what you say when yo
 it, the photos and files you attach, and, when you ask for a ride fare, where you are. Each
 of these is described in its own section below.
 
+If you turn on check-ins, it also includes what you answer about your sleep, energy, mood and
+pain, and any note you add. Your Pond keeps those for you alone: only a phone linked to you can
+open them, Goose does not use them in conversations or remember them, and you can delete one day or
+all of them on the same screen. Your phone keeps no copy.
+
 Your Pond is your hardware, in your home. Data that reaches it has not left your household,
 and we have no access to it.
 

@@ -1,0 +1,96 @@
+/**
+ * The check-in screen: any question can be skipped or taken back, a save the Pond refused keeps
+ * what was tapped, and an unlinked phone is told why it has no check-ins.
+ */
+
+import '@/services/i18n';
+import React from 'react';
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
+import { InkProvider } from '@jarida/ink/native';
+
+import GooseCheckInsScreen from '@/app/(stack)/goose-check-ins';
+import { NO_CHECK_INS, NO_PLAN } from '@/models/check-ins';
+import type { UseCheckIns } from '@/view-models/use-check-ins';
+
+jest.mock('@/services/haptics', () => ({ selectionTick: jest.fn().mockResolvedValue(undefined), tap: jest.fn().mockResolvedValue(undefined), toggle: jest.fn().mockResolvedValue(undefined) }));
+jest.mock('@/components/ui/g-icon', () => ({ GIcon: () => null }));
+
+const mockAnswer = jest.fn();
+const mockSavePlan = jest.fn();
+let mockVm: Partial<UseCheckIns>;
+jest.mock('@/view-models/use-check-ins', () => ({ useCheckIns: () => mockVm }));
+jest.mock('@/view-models/use-content-state', () => ({ useContentState: () => 'ready' }));
+jest.mock('@/view-models/use-pull-to-refresh', () => ({ usePullToRefresh: () => ({}) }));
+jest.mock('@/providers/confirm-provider', () => ({ useConfirm: () => jest.fn() }));
+jest.mock('@/components/goose/hub-parts', () => {
+  const { View } = jest.requireActual('react-native');
+  return { RoundButton: View, ScreenScroll: View, SectionHead: View };
+});
+
+function vm(change: Partial<UseCheckIns> = {}): Partial<UseCheckIns> {
+  return {
+    data: { ...NO_CHECK_INS, plan: { ...NO_PLAN, questions: ['sleep', 'pain'] }, today: { date: '2026-12-23', entry: null }, yesterday: { date: '2026-12-22', entry: null } },
+    linked: true,
+    month: '2026-12',
+    loading: false,
+    failed: false,
+    error: null,
+    actions: { reload: jest.fn(), step: jest.fn(), savePlan: mockSavePlan, answer: mockAnswer, remove: jest.fn(), removeAll: jest.fn() },
+    ...change,
+  };
+}
+
+let tree: ReactTestRenderer;
+async function show(change?: Partial<UseCheckIns>) {
+  mockVm = vm(change);
+  await act(async () => {
+    tree = create(
+      <InkProvider>
+        <GooseCheckInsScreen />
+      </InkProvider>,
+    );
+  });
+}
+afterEach(async () => {
+  await act(async () => tree.unmount());
+  jest.clearAllMocks();
+});
+
+const words = (node: ReactTestInstance): string => node.children.map((c) => (typeof c === 'string' ? c : words(c))).join('');
+/** The innermost thing that can be pressed and says exactly `label`. */
+const button = (label: string) => tree.root.findAll((n) => typeof n.props.onPress === 'function' && words(n) === label).pop()!;
+const press = (label: string) => act(async () => void (await button(label).props.onPress()));
+const off = (label: string) => tree.root.findAll((n) => words(n) === label && n.props.disabled === true).length > 0;
+
+it('takes an answer back when it is tapped again, and will not save nothing', async () => {
+  await show();
+  expect(off('Save')).toBe(true);
+  await press('Good');
+  expect(off('Save')).toBe(false);
+  await press('Good');
+  expect(off('Save')).toBe(true);
+});
+
+it('sends only what was answered, and keeps it on screen when the Pond refuses', async () => {
+  await show();
+  mockAnswer.mockResolvedValue(false);
+  await press('Severe');
+  await press('Save');
+  expect(mockAnswer).toHaveBeenCalledWith('2026-12-23', { pain: 5 }, '');
+  expect(off('Save')).toBe(false);
+});
+
+it('answers for yesterday when that is the day chosen', async () => {
+  await show();
+  mockAnswer.mockResolvedValue(true);
+  await press('Yesterday');
+  await press('Bad');
+  await press('Save');
+  expect(mockAnswer).toHaveBeenCalledWith('2026-12-22', { sleep: 2 }, '');
+});
+
+it('asks nothing of a phone linked to nobody', async () => {
+  await show({ linked: false });
+  expect(words(tree.root)).toContain("isn't linked to you");
+  expect(button('Save')).toBeUndefined();
+});
