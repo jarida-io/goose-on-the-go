@@ -450,24 +450,24 @@ function parseTag(hex: string | null | undefined): Uint8Array {
   try { return hexToBytes(hex ?? ''); } catch { return new Uint8Array(0); }
 }
 
-/** How long to wait for /health before calling the Pond unreachable. */
+/** How long to wait for /health on the home network before calling the Pond unreachable. */
 const HEALTH_TIMEOUT_MS = 3_000;
 
-/** A Pond's tailnet address: Tailscale's CGNAT range or its ULA prefix. */
-function isTailnetUrl(url: string): boolean {
-  const host = url.replace(/^https?:\/\/\[?/, '').split(/[\]/:]/)[0] ?? '';
-  const octets = host.split('.').map(Number);
-  if (octets.length === 4 && octets[0] === 100 && octets[1] >= 64 && octets[1] < 128) return true;
-  return host.toLowerCase().startsWith('fd7a:115c:a1e0:');
-}
+/**
+ * The same for an address away from home. On 2026-12-23 the A57's mobile data stalled for about
+ * eight seconds: two checks were cut off at three, Goose said the Pond was disconnected, and the
+ * next one was answered in under half a second.
+ */
+const REMOTE_HEALTH_TIMEOUT_MS = 10_000;
 
 /**
  * Why a health probe got no answer, as a word an engineer can act on: `timeout`, or the
  * platform's exception class (`ConnectException`, `UnknownHostException`, ...), or `network`.
- * Never the message itself, which carries addresses.
+ * Never the message itself, which carries addresses. `limit` is asked rather than the error:
+ * on a phone, `fetch` does not name an aborted request `AbortError`.
  */
-function probeFailureReason(error: unknown): string {
-  if (error instanceof Error && error.name === 'AbortError') return 'timeout';
+function probeFailureReason(error: unknown, limit: AbortSignal): string {
+  if (limit.aborted) return 'timeout';
   const message = error instanceof Error ? error.message : String(error);
   return /(\w+(?:Exception|Error))\b/.exec(message)?.[1] ?? 'network';
 }
@@ -478,7 +478,7 @@ function probeFailureReason(error: unknown): string {
  */
 function logProbeFailure(url: string, reason: string, latencyMs: number): void {
   console.info('[connection] probe got no answer', {
-    kind: 'route_probe_failed', route: isTailnetUrl(url) ? 'remote' : 'local', reason, latencyMs,
+    kind: 'route_probe_failed', route: isLocalPairingUrl(url) ? 'local' : 'remote', reason, latencyMs,
   });
 }
 
@@ -818,16 +818,17 @@ export class PondApiClient {
    */
   async health(): Promise<{ ok: boolean; latencyMs: number; trustFailure?: boolean }> {
     const start = Date.now();
+    const limit = timeoutSignal(isLocalPairingUrl(this.baseUrl) ? HEALTH_TIMEOUT_MS : REMOTE_HEALTH_TIMEOUT_MS);
     try {
       const res = await this.send(`${this.baseUrl}/api/v1/health`, {
         headers: {},
-        signal: timeoutSignal(HEALTH_TIMEOUT_MS),
+        signal: limit,
       });
       if (!res.ok) logProbeFailure(this.baseUrl, `http_${res.status}`, Date.now() - start);
       return { ok: res.ok, latencyMs: Date.now() - start };
     } catch (error) {
       const trustFailure = await pondTrustFailed(this.baseUrl).catch(() => true);
-      logProbeFailure(this.baseUrl, trustFailure ? 'trust' : probeFailureReason(error), Date.now() - start);
+      logProbeFailure(this.baseUrl, trustFailure ? 'trust' : probeFailureReason(error, limit), Date.now() - start);
       return { ok: false, latencyMs: Date.now() - start, trustFailure };
     }
   }

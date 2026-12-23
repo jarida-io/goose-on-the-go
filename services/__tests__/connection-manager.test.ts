@@ -285,6 +285,22 @@ it('rides out a working route that drops for a moment, without announcing it', a
   manager.environment(false, false);
 });
 
+it('waits out a remote address once, not twice, before saying the Pond is unavailable', async () => {
+  jest.useFakeTimers();
+  const { deps, manager } = fixture();
+  await manager.configure(profile, pin);
+  manager.environment(true, true); await manager.recover();
+  expect(manager.current.state).toBe('remote');
+  deps.probe.mockClear();
+  deps.probe.mockImplementation(() => new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 10_000)));
+  const recovery = manager.recover();
+  await jest.advanceTimersByTimeAsync(10_000);
+  expect(await recovery).toBeNull();
+  expect(manager.current.state).toBe('disconnected');
+  expect(deps.probe).toHaveBeenCalledTimes(1);
+  manager.environment(false, false);
+});
+
 it('gives a route that was never working no second pass', async () => {
   jest.useFakeTimers();
   const { deps, manager } = fixture();

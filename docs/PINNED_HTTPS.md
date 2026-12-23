@@ -228,6 +228,12 @@ under the same pin; the Pond's certificate on it names only the tunnel host. Unt
 held remote access up for each saved address's three-second probe timeout, then
 for discovery.
 
+A home address gets 3 s to answer and one away from home 10 s: mobile data stalls for longer than
+that now and then, and the 3 s both had until 2026-12-23 reported each stall as a lost Pond. A
+working route that drops is checked once more a second later before the change is shown, unless the
+first check already waited 5 s or more. A check that runs out of time is logged as `reason:
+'timeout'` in `route_probe_failed`.
+
 Foreground resume and network changes restart selection. When the phone already
 has a working route, it stays on screen while it is re-checked; only a failed
 check changes the state. A saved pairing starts as `reconnecting`, never

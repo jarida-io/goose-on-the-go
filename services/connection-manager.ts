@@ -46,6 +46,12 @@ const LOCAL_HEAD_START_MS = 250;
 const SECOND_CHANCE_MS = 1_000;
 
 /**
+ * A pass this long has already waited out a remote address, which gets longer to answer than a
+ * home one. Another would only keep "reconnecting" on screen for twice as long.
+ */
+const LONG_PASS_MS = 5_000;
+
+/**
  * The longest wait between checks of a Pond that is not answering, kept up for as long as the app
  * is in front. Six tries and a stop, about a minute, left "Pond is unavailable" on screen for two
  * hours after the Pond came back, on the iPhone simulator on 2026-10-24.
@@ -274,8 +280,10 @@ export class ConnectionManager {
     const work = async () => {
       // A route that was working gets a second pass, inside this same recovery, so the read that
       // asked for it is retried against the route it finds instead of failing.
+      const started = Date.now();
       for (let pass = 0; pass < (wasWorking ? 2 : 1); pass++) {
         if (pass > 0) {
+          if (Date.now() - started >= LONG_PASS_MS) break;
           await new Promise((resolve) => setTimeout(resolve, SECOND_CHANCE_MS));
           if (!current()) return null;
         }
