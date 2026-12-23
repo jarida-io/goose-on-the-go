@@ -1,0 +1,85 @@
+/**
+ * Who this phone acts as on the Pond, read once for the whole app and kept for every screen.
+ *
+ * `useCallerReader` does the reading and runs in the root layout; `useCaller` and `useRefusal`
+ * only look at what it found, so a row can ask without a request of its own.
+ */
+
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useTranslation } from 'react-i18next';
+import { AppState } from 'react-native';
+
+import { callerOf, refusalFor, type Caller, type Need } from '@/models/caller';
+import { useServer } from '@/providers/server-provider';
+import { api } from '@/services/api-client';
+import { logFailure } from './describe-error';
+import { liveLoop } from './use-live';
+
+/** A role changes when the owner changes it, which is rare. */
+export const CALLER_MS = 5 * 60_000;
+
+let known: Caller | undefined;
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Exported for tests, which have no Pond to read it from. */
+export function setCaller(next: Caller | undefined): void {
+  if (known?.memberId === next?.memberId && known?.role === next?.role) return;
+  known = next;
+  listeners.forEach((l) => l());
+}
+
+/**
+ * Read who this phone is while the app is in front, and on every return to it. A failed read keeps
+ * the last answer; another pairing starts with none.
+ */
+export function useCallerReader(): void {
+  const { hydrated, paired, profileId } = useServer();
+  useEffect(() => {
+    if (!hydrated || !paired) return;
+    let current = true;
+    const loop = liveLoop(
+      () =>
+        api
+          .deviceSelf()
+          .then((self) => {
+            if (current) setCaller(callerOf(self));
+          })
+          .catch((e: unknown) => logFailure('caller', 'could not read who this phone is', e)),
+      () => CALLER_MS,
+    );
+    if (AppState.currentState !== 'background') loop.start();
+    const listening = AppState.addEventListener('change', (state) => {
+      if (state === 'active') loop.start();
+      else if (state === 'background') loop.stop();
+    });
+    return () => {
+      current = false;
+      listening.remove();
+      loop.stop();
+      setCaller(undefined);
+    };
+  }, [hydrated, paired, profileId]);
+}
+
+/** Who this phone acts as; undefined until the Pond has said. */
+export function useCaller(): Caller | undefined {
+  return useSyncExternalStore(subscribe, () => known, () => undefined);
+}
+
+/** Why the person holding this phone would be refused `need`, in words, or null when they would not. */
+export function useRefusal(): (need: Need) => string | null {
+  const caller = useCaller();
+  const { t } = useTranslation();
+  return useCallback(
+    (need) => {
+      const refusal = refusalFor(caller, need);
+      return refusal && t(refusal);
+    },
+    [caller, t],
+  );
+}

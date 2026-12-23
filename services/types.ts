@@ -1395,6 +1395,11 @@ export interface Profile {
 export interface DeviceSelf {
   device_id: string;
   profile: { id: string; display_name: string } | null;
+  /**
+   * The role the Pond's permission checks give this device; null when it is linked to nobody in a
+   * home of several. An older Pond leaves it out.
+   */
+  role?: 'owner' | 'member' | 'guest' | 'developer' | null;
 }
 
 /**

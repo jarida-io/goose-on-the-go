@@ -43,6 +43,7 @@ import { followWakePhrase, installPhoneWake } from '@/services/phone-wake-pond';
 import { loadReplyNoticePreference } from '@/services/reply-notices';
 import { offerHomeLocationOnce } from '@/services/home-location';
 import { showSnackbar } from '@/services/snackbar';
+import { useCallerReader } from '@/view-models/use-caller';
 import { usePondSettings, type UsePondSettings } from '@/view-models/use-pond-settings';
 import { useCaptureSync } from '@/view-models/use-capture-sync';
 import { installMediaLibraryCapture } from '@/services/media-library-capture';
@@ -202,6 +203,12 @@ function CaptureSync() {
   return null;
 }
 
+/** Reads who this phone acts as on the Pond, once for every screen that asks. Draws nothing. */
+function CallerSync() {
+  useCallerReader();
+  return null;
+}
+
 function RootStack() {
   const reduced = useReduceMotion();
   return (
@@ -268,6 +275,7 @@ function ThemedApp() {
             <ConnectionStatus />
             <PondSettingsSync />
             <CaptureSync />
+            <CallerSync />
             <RootStack />
             <StatusBar style={isDark ? 'light' : 'dark'} />
           </ConfirmProvider>

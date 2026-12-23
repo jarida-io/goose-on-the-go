@@ -3157,6 +3157,13 @@
       "footer": "How long Goose took over its latest conversation. Tap it for each command: time to the first word, the whole answer and any tool it used."
     }
   },
+  "caller": {
+    "ownerOnly": "Only your Pond's owner can change this.",
+    "membersOnly": "Only people who live here can change this, not guests.",
+    "notLinked": "This phone isn't linked to anyone in this home, so it can't change this.",
+    "memberOrOwnerOnly": "Only this person or your Pond's owner can change this.",
+    "makerOrOwnerOnly": "Only the person who made this or your Pond's owner can change it."
+  },
   "errors": {
     "busy": "Your Pond is busy right now.",
     "generic": "Your Pond could not finish that.",
