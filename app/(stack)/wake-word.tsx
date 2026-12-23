@@ -1,6 +1,7 @@
 /**
  * The wake word, left out of owner setup because choosing it well takes a quiet room and five
  * recorded sentences. Reached from Home's "Finish setting up" card and from Settings > Voice and Listening.
+ * Whoever may not change it sees the phrase in use and why.
  */
 
 import React, { useRef } from 'react';
@@ -18,12 +19,14 @@ import { GKeyboardView, useFocusedInputReveal } from '@/components/ui/g-keyboard
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
+import { useRefusal } from '@/view-models/use-caller';
 import { useWakeWord } from '@/view-models/use-wake-word';
 
 export default function WakeWordScreen() {
   const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const wake = useWakeWord();
+  const refused = useRefusal()('member');
   const { draft, saved, valid, changed } = wake.data;
   const state = useContentState({ loading: wake.loading, failed: wake.failed, hasContent: !wake.loading && !wake.failed });
   // Reading the settings again keeps the draft: edits are held apart from what the Pond has.
@@ -60,14 +63,16 @@ export default function WakeWordScreen() {
           {...reveal}
         >
           {saved ? <InkText tone="secondary">{t('setup.wake.current', { phrase: saved })}</InkText> : null}
-          <WakeStep draft={draft} patch={wake.actions.patch} />
+          {refused ? <InkNotice tone="neutral">{refused}</InkNotice> : <WakeStep draft={draft} patch={wake.actions.patch} />}
           {wake.error ? <InkNotice tone="danger">{wake.error}</InkNotice> : null}
         </ScrollView>
-        <View style={styles.foot}>
-          <InkButton variant="primary" block disabled={!valid || !changed} loading={wake.saving} onPress={() => void wake.actions.save()}>
-            {t('setup.wake.save')}
-          </InkButton>
-        </View>
+        {refused ? null : (
+          <View style={styles.foot}>
+            <InkButton variant="primary" block disabled={!valid || !changed} loading={wake.saving} onPress={() => void wake.actions.save()}>
+              {t('setup.wake.save')}
+            </InkButton>
+          </View>
+        )}
       </GKeyboardView>
     </SafeAreaView>
   );

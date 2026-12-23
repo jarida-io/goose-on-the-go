@@ -17,6 +17,7 @@ import { ROUTE_NEEDS, SETTINGS_PAGES } from '@/constants/settings-pages';
 import type { TranslationKey } from '@/services/i18n';
 import {
   type SettingItem,
+  type SettingsSection,
   type SettingsPageId,
   type SpecialId,
   type SummaryId,
@@ -33,6 +34,7 @@ import {
   listRows,
   MenuRow,
   NumberRow,
+  ReadOnlyControls,
   radioRows,
   SliderRow,
   SwitchRow,
@@ -55,7 +57,7 @@ import {
   ToolModelRow,
   WakeWordResetRow,
 } from './special-rows';
-import { SettingsScroll } from './settings-scroll';
+import { SettingsNotice, SettingsScroll } from './settings-scroll';
 import { VisionStatusCard, visionEventTypeRows } from './vision-rows';
 import { DebugScreenGroup } from './debug-row';
 import { VoicePicker } from './voice-picker';
@@ -77,6 +79,19 @@ const BARE_SPECIALS = new Set<SpecialId>(['visionStatus', 'debugScreen']);
 /** Settings that live on this phone, so the page works with no Pond at all. */
 const PHONE_PAGES = new Set<SettingsPageId>(['appearance', 'phoneNotifications']);
 
+/** Rows that change this phone alone, which whoever holds it may do. */
+const PHONE_SPECIALS = new Set<SpecialId>(['theme', 'accent', 'haptics', 'stayConnected', 'replyNotices', 'phoneAssistant']);
+
+/** Rows that only say how things stand. */
+const DISPLAY_SPECIALS = new Set<SpecialId>(['visionStatus', 'posture']);
+
+/** Whether a section holds a setting of the Pond's, rather than links, words and this phone's own. */
+function changesPond(section: SettingsSection): boolean {
+  return section.items.some(
+    (item) => item.kind !== 'link' && !(item.kind === 'special' && (PHONE_SPECIALS.has(item.id) || DISPLAY_SPECIALS.has(item.id))),
+  );
+}
+
 interface Context {
   settings: PondSettings;
   vm: UsePondSettings;
@@ -84,6 +99,8 @@ interface Context {
   refusal: ReturnType<typeof useRefusal>;
   t: TFunction;
   restartNoted: boolean;
+  /** This phone may not change the Pond's settings. */
+  readOnly: boolean;
   go: (route: string) => void;
   theme: ReturnType<typeof useTheme>;
   haptics: { on: boolean; set: (next: boolean) => void };
@@ -92,7 +109,7 @@ interface Context {
 }
 
 function noteFor(item: { restart?: boolean }, ctx: Context): string | null {
-  return item.restart && !ctx.restartNoted ? ctx.t('settings.restartNote') : null;
+  return item.restart && !ctx.restartNoted && !ctx.readOnly ? ctx.t('settings.restartNote') : null;
 }
 
 function rowsFor(item: SettingItem, i: number, ctx: Context): ReactElement[] {
@@ -216,7 +233,12 @@ function specialRows(id: SpecialId, ctx: Context): ReactElement[] {
     case 'timezone':
       return [<TimezoneRow key={id} {...props} />];
     case 'location':
-      return [<LocationRows key={id} {...props} />, <PhonePlaceRow key={`${id}-phone`} />];
+      return [
+        <LocationRows key={id} {...props} />,
+        <ReadOnlyControls key={`${id}-phone`} when={false}>
+          <PhonePlaceRow />
+        </ReadOnlyControls>,
+      ];
     case 'retitle':
       return ctx.refusal('member') ? [] : [<RetitleRow key={id} />];
     case 'retentionOverrides':
@@ -338,6 +360,7 @@ export function SettingsPageScreen({ page: id }: { page: SettingsPageId }) {
   const theme = useTheme();
   const vm = usePondSettings();
   const refusal = useRefusal();
+  const refused = refusal('member');
   const summaryIds = useMemo(() => linkSummaries(id), [id]);
   const extras = useSummaryExtras(summaryIds, vm.settings?.vision_camera_id ?? null);
   const [hapticsOn, setHapticsOn] = useState(hapticsEnabled);
@@ -370,6 +393,7 @@ export function SettingsPageScreen({ page: id }: { page: SettingsPageId }) {
       vm,
       extras,
       refusal,
+      readOnly: refused !== null,
       t,
       go,
       theme,
@@ -395,22 +419,29 @@ export function SettingsPageScreen({ page: id }: { page: SettingsPageId }) {
         },
       },
     };
+    const firstOfPond = page.sections.findIndex(changesPond);
     body = page.sections.map((section, s) => {
       const sectionCtx = { ...ctx, restartNoted: !!section.footerKey && RESTART_FOOTERS.has(section.footerKey) };
       // The camera's status card is the page's picture, and wears its own edge rather than sit as a row.
-      if (section.items.length === 1 && section.items[0].kind === 'special' && BARE_SPECIALS.has(section.items[0].id)) {
-        return <React.Fragment key={`bare-${s}`}>{rowsFor(section.items[0], 0, sectionCtx)}</React.Fragment>;
-      }
+      const bare = section.items.length === 1 && section.items[0].kind === 'special' && BARE_SPECIALS.has(section.items[0].id);
       const hasTiles = section.items.every((item) => item.kind === 'link' && !!item.icon);
+      const rows = section.items.flatMap((item, i) => rowsFor(item, i, sectionCtx));
       return (
-        <SettingsGroup
-          key={section.titleKey ?? `section-${s}`}
-          title={section.titleKey ? t(section.titleKey) : null}
-          footer={section.footerKey ? t(section.footerKey) : null}
-          inset={hasTiles ? TILE_INSET : undefined}
-        >
-          {section.items.flatMap((item, i) => rowsFor(item, i, sectionCtx))}
-        </SettingsGroup>
+        <ReadOnlyControls key={section.titleKey ?? `section-${s}`} when={refused !== null && changesPond(section)}>
+          {/* Above the first setting it is about, below any of this phone's own. */}
+          {refused && s === firstOfPond ? <SettingsNotice tone="neutral">{refused}</SettingsNotice> : null}
+          {bare ? (
+            rows
+          ) : (
+            <SettingsGroup
+              title={section.titleKey ? t(section.titleKey) : null}
+              footer={section.footerKey ? t(section.footerKey) : null}
+              inset={hasTiles ? TILE_INSET : undefined}
+            >
+              {rows}
+            </SettingsGroup>
+          )}
+        </ReadOnlyControls>
       );
     });
   }

@@ -50,6 +50,12 @@ export async function refreshCaller(): Promise<void> {
   }
 }
 
+/** Whether the Pond would refuse this phone `need`, reading who it is first if that is not known yet. */
+export async function wouldBeRefused(need: Need): Promise<boolean> {
+  if (!known) await refreshCaller();
+  return refusalFor(known, need) !== null;
+}
+
 /**
  * Read who this phone is while the app is in front, and on every return to it. Another pairing
  * starts with no answer.

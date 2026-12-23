@@ -23,7 +23,7 @@ import { selectionTick } from '@/services/haptics';
 import type { UsePondSettings } from '@/view-models/use-pond-settings';
 import { useModelChoices, voiceChoices, type VoiceChoice } from '@/view-models/use-settings-extras';
 import { useVoicePreview, type PreviewState, type VoicePreview } from '@/view-models/use-voice-preview';
-import { sliderText } from './setting-controls';
+import { sliderText, useReadOnly } from './setting-controls';
 import { SettingsMessage } from './settings-list';
 import { SettingsSlider } from './settings-slider';
 import { useSettingsStyles, type SettingsColors, type SettingsMetrics, type SettingsType } from './settings-theme';
@@ -90,6 +90,7 @@ export function VoicePicker({ vm }: { vm: UsePondSettings }) {
   // The page's pull reads the settings; the voices are this section's own read.
   useReloadOnPull(models.refresh);
   const preview = useVoicePreview();
+  const readOnly = useReadOnly();
   const settings = vm.settings;
   const voices = useMemo(() => voiceChoices(models.items), [models.items]);
   const settingsState = useContentState({ loading: !vm.failed, failed: vm.failed, hasContent: settings !== null });
@@ -118,6 +119,7 @@ export function VoicePicker({ vm }: { vm: UsePondSettings }) {
       onChoose={(id) => vm.actions.update('voice_tts_voice', id)}
       onPace={(next) => vm.actions.update('voice_tts_speed', next)}
       preview={preview}
+      readOnly={readOnly}
     />
   );
 }
@@ -134,9 +136,11 @@ export interface VoicePickerViewProps {
   /** Null where the Pond cannot play a sample to this phone; `silentLine` is shown in its place. */
   preview: VoicePreview | null;
   silentLine?: string;
+  /** Shows and plays the voice in use, with none to choose. */
+  readOnly?: boolean;
 }
 
-export function VoicePickerView({ voices, current, pace: savedPace, applying, problem: saveProblem, onChoose, onPace, preview, silentLine }: VoicePickerViewProps) {
+export function VoicePickerView({ voices, current, pace: savedPace, applying, problem: saveProblem, onChoose, onPace, preview, silentLine, readOnly }: VoicePickerViewProps) {
   const { t } = useTranslation();
   const theme = useInkTheme();
   const styles = useSettingsStyles(makeStyles);
@@ -239,7 +243,7 @@ export function VoicePickerView({ voices, current, pace: savedPace, applying, pr
       </InkStage>
       {problem ? <InkNotice tone="warning">{problem}</InkNotice> : null}
 
-      {accents.length > 1 ? (
+      {accents.length > 1 && !readOnly ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -256,66 +260,70 @@ export function VoicePickerView({ voices, current, pace: savedPace, applying, pr
         </ScrollView>
       ) : null}
 
-      <View style={styles.voices}>
-        <View style={styles.voicesHead}>
-          <InkEyebrow>{t('settings.voice.voice')}</InkEyebrow>
-          {all.length > FEW ? (
-            <GPressable feedback="none"
-              onPress={() => {
-                void selectionTick();
-                setShowAll((open) => !open);
-              }}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: showAll }}
-            >
-              <Text style={styles.more}>{showAll ? t('settings.voice.showFewer') : t('settings.voice.showAll', { count: all.length })}</Text>
-            </GPressable>
-          ) : null}
+      {readOnly ? null : (
+        <View style={styles.voices}>
+          <View style={styles.voicesHead}>
+            <InkEyebrow>{t('settings.voice.voice')}</InkEyebrow>
+            {all.length > FEW ? (
+              <GPressable feedback="none"
+                onPress={() => {
+                  void selectionTick();
+                  setShowAll((open) => !open);
+                }}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showAll }}
+              >
+                <Text style={styles.more}>{showAll ? t('settings.voice.showFewer') : t('settings.voice.showAll', { count: all.length })}</Text>
+              </GPressable>
+            ) : null}
+          </View>
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel={t('settings.voice.voice')}
+            style={styles.chips}
+            onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}
+          >
+            {shown.map((v) => {
+              const selected = v.id === current;
+              const needsDownload = !installed.has(v.id) && !fetched.has(v.id);
+              return (
+                <View key={v.id} style={chipWidth ? { width: chipWidth } : styles.chip}>
+                  <InkChoice
+                    role="radio"
+                    selected={selected}
+                    disabled={applying}
+                    onSelect={() => void choose(v.id)}
+                    meta={
+                      <View style={styles.meta}>
+                        <Text style={[styles.grade, selected && { color: theme.color.ink }]}>{v.grade ?? t('settings.voice.ungraded')}</Text>
+                        {needsDownload ? <GIcon name="download" size={11} color={theme.color.accent} /> : null}
+                      </View>
+                    }
+                  >
+                    {v.name}
+                  </InkChoice>
+                </View>
+              );
+            })}
+          </View>
         </View>
-        <View
-          accessibilityRole="radiogroup"
-          accessibilityLabel={t('settings.voice.voice')}
-          style={styles.chips}
-          onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}
-        >
-          {shown.map((v) => {
-            const selected = v.id === current;
-            const needsDownload = !installed.has(v.id) && !fetched.has(v.id);
-            return (
-              <View key={v.id} style={chipWidth ? { width: chipWidth } : styles.chip}>
-                <InkChoice
-                  role="radio"
-                  selected={selected}
-                  disabled={applying}
-                  onSelect={() => void choose(v.id)}
-                  meta={
-                    <View style={styles.meta}>
-                      <Text style={[styles.grade, selected && { color: theme.color.ink }]}>{v.grade ?? t('settings.voice.ungraded')}</Text>
-                      {needsDownload ? <GIcon name="download" size={11} color={theme.color.accent} /> : null}
-                    </View>
-                  }
-                >
-                  {v.name}
-                </InkChoice>
-              </View>
-            );
-          })}
-        </View>
-      </View>
+      )}
 
       <InkField label={t('settings.voice.pace')} reading={paceText}>
-        <SettingsSlider
-          value={pace}
-          min={0.5}
-          max={2}
-          step={0.05}
-          label={t('settings.voice.pace')}
-          valueText={paceText}
-          disabled={applying}
-          onChange={setMovingPace}
-          onCommit={(next) => void commitPace(next)}
-        />
+        {readOnly ? null : (
+          <SettingsSlider
+            value={pace}
+            min={0.5}
+            max={2}
+            step={0.05}
+            label={t('settings.voice.pace')}
+            valueText={paceText}
+            disabled={applying}
+            onChange={setMovingPace}
+            onCommit={(next) => void commitPace(next)}
+          />
+        )}
       </InkField>
     </View>
   );

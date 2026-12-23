@@ -146,9 +146,9 @@ it('leaves pairing a smart device out of the pairing menu for a guest', async ()
   expect(await menu()).not.toContain('Pair smart device');
 });
 
-describe('opening a phone’s row', () => {
-  async function fieldsOf(id: string) {
-    const tree = await open([{ id, name: 'A phone', device_type: 'gotg', is_online: true }]);
+describe('opening a device’s row', () => {
+  async function fieldsOf(id: string, device_type = 'gotg') {
+    const tree = await open([{ id, name: 'A device', device_type, is_online: true }]);
     const card = tree.root.findAll((n) => n.props.onEdit && n.props.device?.id === id)[0];
     await act(async () => card.props.onEdit(card.props.device));
     return { inputs: tree.root.findAllByType(InkInput).length, words: texts(tree) };
@@ -164,6 +164,23 @@ describe('opening a phone’s row', () => {
 
   it('still edits this phone’s own', async () => {
     expect((await fieldsOf('this-phone')).inputs).toBe(2);
+  });
+
+  it.each([
+    ['a guest', { memberId: 'visitor', role: 'guest' }, 'caller.membersOnly'],
+    ['a phone linked to nobody', { memberId: null, role: null }, 'caller.notLinked'],
+  ] as const)('shows %s what a light is and why they may not change it', async (_who, caller, why) => {
+    act(() => setCaller(caller));
+    const light = await fieldsOf('lamp', 'light');
+    expect(light.inputs).toBe(0);
+    expect(light.words).toContain(i18n.t(why));
+    expect(light.words).not.toContain(i18n.t('deviceEdit.save'));
+  });
+
+  it('lets a member, or anybody until the Pond has said who they are, change a light', async () => {
+    expect((await fieldsOf('lamp', 'light')).inputs).toBe(2);
+    act(() => setCaller({ memberId: 'liz', role: 'member' }));
+    expect((await fieldsOf('lamp', 'light')).inputs).toBe(2);
   });
 
   it('gives a guest rooms to pick but none to make', async () => {

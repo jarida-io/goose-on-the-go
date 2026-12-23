@@ -1,6 +1,7 @@
 /**
  * Choosing the home's time zone from the Pond's own list, searchable by city, zone or offset.
- * The phone's zone is offered first, since it is nearly always the answer.
+ * The phone's zone is offered first, since it is nearly always the answer. Whoever may not choose
+ * it sees the one in use and why.
  */
 
 import { GPressable } from '@/components/ui/g-pressable';
@@ -18,10 +19,11 @@ import { GIcon } from '@/components/ui/g-icon';
 import { Spacing } from '@/constants/spacing';
 import { selectionTick } from '@/services/haptics';
 import type { ZoneChoice } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 import { usePondSettings } from '@/view-models/use-pond-settings';
 import { searchZones, useTimeZones } from '@/view-models/use-settings-extras';
 import { SettingsGroup, SettingsMessage, SettingsRow } from './settings-list';
-import { useSettingsPagePadding } from './settings-scroll';
+import { SettingsNotice, SettingsScroll, useSettingsPagePadding } from './settings-scroll';
 import { useSettingsColors, useSettingsStyles, type SettingsColors, type SettingsMetrics, type SettingsType } from './settings-theme';
 
 export function TimezonePickerScreen() {
@@ -33,6 +35,7 @@ export function TimezonePickerScreen() {
   const vm = usePondSettings();
   const zones = useTimeZones();
   const zonesState = useContentState({ loading: zones.loading, failed: zones.error !== null, hasContent: zones.items.length > 0 });
+  const settingsState = useContentState({ loading: !vm.failed, failed: vm.failed, hasContent: vm.settings !== null });
   const [query, setQuery] = useState('');
   const current = vm.settings?.timezone ?? '';
   const phoneZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -41,6 +44,7 @@ export function TimezonePickerScreen() {
   const { refresh: refreshZones } = zones;
   const reloadZones = useCallback(() => Promise.all([refreshZones(), vm.actions.refresh()]), [refreshZones, vm.actions]);
   const pull = usePullToRefresh(reloadZones);
+  const refused = useRefusal()('member');
 
   const choose = (zone: string) => {
     void selectionTick();
@@ -72,6 +76,23 @@ export function TimezonePickerScreen() {
       </GPressable>
     );
   };
+
+  if (refused) {
+    return (
+      <SettingsScroll refreshControl={<RefreshControl {...pull} />}>
+        <SettingsNotice tone="neutral">{refused}</SettingsNotice>
+        {isUnavailable(settingsState) ? (
+          <ContentUnavailable state={settingsState} reason={vm.error} onRetry={vm.actions.refresh} />
+        ) : vm.settings ? (
+          <SettingsGroup>
+            <SettingsRow label={t('settings.timezone.label')} value={current ? current.replace(/_/g, ' ') : t('settings.notSet')} />
+          </SettingsGroup>
+        ) : (
+          <InkSpinner label={t('settings.loading')} />
+        )}
+      </SettingsScroll>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>

@@ -16,6 +16,7 @@ import {
   type UseTeachVoice,
 } from '@/view-models/use-teach-voice';
 import type { TakeHandlers } from '@/view-models/use-take-recorder';
+import { setCaller } from '@/view-models/use-caller';
 import { finishChecklistItem } from '@/view-models/use-setup-checklist';
 import { resetMockVoice } from '@/view-models/voice-source';
 
@@ -105,6 +106,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => {
     trees.splice(0).forEach((t) => t.unmount());
+    setCaller(undefined);
   });
 });
 
@@ -229,6 +231,17 @@ it('clears what the Pond learned about the phrase only when it saves a new phras
   expect(pond.resetWakeWordCalibration).toHaveBeenCalledTimes(1);
   expect(mockSettingsUpdate).toHaveBeenCalledWith('voice_wake_word', 'jambo bata');
   expect(pond.resetWakeWordCalibration.mock.invocationCallOrder[0]).toBeLessThan(mockSettingsUpdate.mock.invocationCallOrder[0]);
+});
+
+it('teaches a guest’s voice without choosing the household’s phrase', async () => {
+  setCaller({ memberId: 'amina', role: 'guest' });
+  const m = await mount(undefined, 'jambo bata');
+  await act(async () => {
+    await m.vm.actions.start();
+  });
+  expect(m.vm.phase).toBe('takes');
+  expect(pond.resetWakeWordCalibration).not.toHaveBeenCalled();
+  expect(mockSettingsUpdate).not.toHaveBeenCalled();
 });
 
 it('teaches only the wake phrase for a phone that belongs to no one', async () => {

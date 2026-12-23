@@ -145,8 +145,9 @@ function Intro({
             <SettingsRow
               label={t('teachVoice.intro.phrase')}
               value={`“${vm.phrase}”`}
-              accessory="next"
-              onPress={onChangePhrase}
+              note={why}
+              accessory={why ? 'none' : 'next'}
+              onPress={why ? undefined : onChangePhrase}
             />
           </SettingsGroup>
         ) : null}
@@ -171,7 +172,8 @@ function Intro({
             <SettingsRow
               label={model.state === 'downloading' ? t('voiceMatch.model.downloading') : model.state === 'failed' ? t('voiceMatch.model.failed') : t('voiceMatch.model.missing')}
               description={model.credit || null}
-              note={model.state === 'downloading' ? null : why}
+              // The phrase's row above says it, except on the way in that has none.
+              note={model.state !== 'downloading' && from === 'wake' ? why : null}
               value={model.state === 'downloading' && model.progress !== null ? `${Math.round(model.progress * 100)}%` : null}
             >
               {model.state === 'downloading' ? <ProgressBar fraction={model.progress} /> : null}

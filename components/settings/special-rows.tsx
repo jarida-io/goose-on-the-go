@@ -38,7 +38,7 @@ import type { UsePondSettings } from '@/view-models/use-pond-settings';
 import { usePhoneAssistant } from '@/view-models/use-phone-assistant';
 import { usePhonePlace } from '@/view-models/use-phone-place';
 import { usePhoneWake } from '@/view-models/use-phone-wake';
-import { MenuRow, SwitchRow, TextRow } from './setting-controls';
+import { MenuRow, SwitchRow, TextRow, useReadOnly } from './setting-controls';
 import { RowSeparator, SettingsMessage, SettingsRow } from './settings-list';
 import { useSettingsColors, useSettingsStyles, type SettingsColors, type SettingsMetrics, type SettingsType } from './settings-theme';
 
@@ -88,6 +88,7 @@ export function WakeWordResetRow({ settings, vm }: SpecialProps) {
   const styles = useSettingsStyles(makeStyles);
   const confirm = useConfirm();
   const reset = useResetWakeWord();
+  const readOnly = useReadOnly();
   const count = settings.voice_wake_word_transcriptions.length;
   const confirmClear = useCallback(async () => {
     const yes = await confirm({
@@ -103,7 +104,7 @@ export function WakeWordResetRow({ settings, vm }: SpecialProps) {
       label={count > 0 ? t('settings.wake.learned', { count }) : t('settings.wake.none')}
       error={reset.message}
       trailing={
-        count > 0 ? (
+        count > 0 && !readOnly ? (
           <GPressable feedback="none" onPress={() => void confirmClear()} disabled={reset.busy} hitSlop={8} accessibilityRole="button">
             <Text style={[styles.inlineAction, { color: colors.danger }]}>{t('settings.wake.clear')}</Text>
           </GPressable>
@@ -116,11 +117,13 @@ export function WakeWordResetRow({ settings, vm }: SpecialProps) {
 export function TimezoneRow({ settings }: SpecialProps) {
   const { t } = useTranslation();
   const router = useRouter();
+  const value = settings.timezone ? zoneCity(settings.timezone) : t('settings.notSet');
+  if (useReadOnly()) return <SettingsRow label={t('settings.timezone.label')} value={value} />;
   return (
     <SettingsRow
       label={t('settings.timezone.label')}
       description={t('settings.timezone.hint')}
-      value={settings.timezone ? zoneCity(settings.timezone) : t('settings.notSet')}
+      value={value}
       accessory="next"
       onPress={() => {
         void selectionTick();
@@ -137,6 +140,7 @@ export function TimezoneRow({ settings }: SpecialProps) {
 export function LocationRows({ settings, vm }: SpecialProps) {
   const { t } = useTranslation();
   const detect = useFindLocation();
+  const readOnly = useReadOnly();
   const find = useCallback(async () => {
     void tap();
     const place = await detect.run(settings.weather_location_name);
@@ -166,15 +170,19 @@ export function LocationRows({ settings, vm }: SpecialProps) {
         error={vm.fieldErrors.weather_location_name}
         onCommit={(next) => void vm.actions.update('weather_location_name', next)}
       />
-      <RowSeparator />
-      <ActionRow
-        label={t('settings.location.find')}
-        busyLabel={t('settings.location.finding')}
-        busy={detect.busy}
-        message={detect.message}
-        tone={detect.tone}
-        onPress={() => void find()}
-      />
+      {readOnly ? null : (
+        <>
+          <RowSeparator />
+          <ActionRow
+            label={t('settings.location.find')}
+            busyLabel={t('settings.location.finding')}
+            busy={detect.busy}
+            message={detect.message}
+            tone={detect.tone}
+            onPress={() => void find()}
+          />
+        </>
+      )}
     </>
   );
 }
@@ -297,9 +305,10 @@ export function ProviderRow({ settings, vm, field }: SpecialProps & { field: 'ch
   const { t } = useTranslation();
   const models = useModelChoices();
   const refusal = useRefusal();
+  const readOnly = useReadOnly();
   const current = settings[field];
   // The Pond counts this one as choosing which model answers.
-  const refused = field === 'chat_provider' ? refusal('owner') : null;
+  const refused = field === 'chat_provider' && !readOnly ? refusal('owner') : null;
   if (refused) {
     return (
       <SettingsRow

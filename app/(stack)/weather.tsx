@@ -25,6 +25,7 @@ import { Spacing } from '@/constants/spacing';
 import { conditionIcon } from '@/models/weather-card';
 import { api } from '@/services/api-client';
 import type { WeatherResponse } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 
 function formatSunTime(raw?: string): string {
   if (!raw) return '—';
@@ -39,6 +40,7 @@ function formatSunTime(raw?: string): string {
 export default function WeatherScreen() {
   const theme = useInkTheme();
   const router = useRouter();
+  const refused = useRefusal()('member');
   const [data, setData] = useState<WeatherResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -86,12 +88,18 @@ export default function WeatherScreen() {
 
         {data && !data.enabled ? (
           <InkEmptyState icon="cloud" title="Local weather is off">
-            <InkText size="sm" tone="secondary">
-              Turn on local weather in My Home so Goose can check conditions and forecasts.
-            </InkText>
-            <InkButton variant="primary" onPress={() => router.push('/(stack)/settings-household')}>
-              Open My Home
-            </InkButton>
+            {refused ? (
+              <InkText size="sm" tone="secondary">{refused}</InkText>
+            ) : (
+              <>
+                <InkText size="sm" tone="secondary">
+                  Turn on local weather in My Home so Goose can check conditions and forecasts.
+                </InkText>
+                <InkButton variant="primary" onPress={() => router.push('/(stack)/settings-household')}>
+                  Open My Home
+                </InkButton>
+              </>
+            )}
           </InkEmptyState>
         ) : null}
 
@@ -206,19 +214,21 @@ export default function WeatherScreen() {
               </InkCard>
             ) : null}
 
-            <GPressable onPress={() => router.push('/(stack)/settings-household')} accessibilityRole="button">
-              <InkCard raised={false} contentStyle={styles.locationFooter}>
-                <View style={styles.locationWords}>
-                  <InkText size="sm" weight="semibold">
-                    Weather location
-                  </InkText>
-                  <InkText size="xs" tone="secondary">
-                    Change where Goose checks local weather in My Home
-                  </InkText>
-                </View>
-                <GIcon name="chevron-right" size={18} color={theme.color.textTertiary} />
-              </InkCard>
-            </GPressable>
+            {refused ? null : (
+              <GPressable onPress={() => router.push('/(stack)/settings-household')} accessibilityRole="button">
+                <InkCard raised={false} contentStyle={styles.locationFooter}>
+                  <View style={styles.locationWords}>
+                    <InkText size="sm" weight="semibold">
+                      Weather location
+                    </InkText>
+                    <InkText size="xs" tone="secondary">
+                      Change where Goose checks local weather in My Home
+                    </InkText>
+                  </View>
+                  <GIcon name="chevron-right" size={18} color={theme.color.textTertiary} />
+                </InkCard>
+              </GPressable>
+            )}
           </>
         ) : null}
       </ScrollView>

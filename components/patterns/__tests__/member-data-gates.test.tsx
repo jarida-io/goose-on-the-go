@@ -14,6 +14,7 @@ import TeachVoiceScreen from '@/app/teach-voice';
 import { FaceSheet } from '@/components/patterns/face-sheet';
 import { VoicePrintSheet } from '@/components/patterns/voice-print-sheet';
 import { InkButton } from '@/components/ui/ink';
+import { ReadOnlyControls } from '@/components/settings/setting-controls';
 import { RoomVoiceRows } from '@/components/settings/room-voice-rows';
 import type { Caller } from '@/models/caller';
 import { ThemeProvider } from '@/providers/theme-provider';
@@ -115,23 +116,25 @@ jest.mock('@/view-models/use-voice-agent', () => ({
     actions: {},
   }),
 }));
+const mockSuggestion = { template: 'morning', title: 'Morning', description: '', why: '', activations_summary: '', needs: [] };
 jest.mock('@/view-models/use-agents', () => ({
   useAgents: () => ({
     ...mockQuiet,
-    data: { agents: [], builtIn: [mockPrefill], suggestions: [], building: null, retentionDays: 14, prefillsReported: true },
+    data: { agents: [], builtIn: [mockPrefill], suggestions: [mockSuggestion], building: null, retentionDays: 14, prefillsReported: true },
     rebuilding: null,
     enabling: null,
     suggestionErrors: {},
     actions: {},
   }),
 }));
+let mockSaved = true;
 let mockUnreadable: { line: number | null } | null = null;
 jest.mock('@/view-models/use-agent-editor', () => ({
   useAgentEditor: () => ({
     ...mockQuiet,
     load: 'ready',
     data: {
-      agent: { id: 'r1', name: 'lock-up' },
+      agent: mockSaved ? { id: 'r1', name: 'lock-up' } : null,
       form: { title: 'Lock up', description: '', instructions: 'Lock the doors.', maxTurns: '', toolGroups: [], personalData: 'inherit' },
       reading: null,
       unreadable: mockUnreadable,
@@ -178,6 +181,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockMemories = [];
   mockUnreadable = null;
+  mockSaved = true;
 });
 afterEach(async () => {
   await act(async () => {
@@ -185,6 +189,16 @@ afterEach(async () => {
     setCaller(undefined);
   });
   tree = undefined;
+});
+
+describe('adding a person', () => {
+  it.each([[GUEST, MEMBERS_ONLY], [UNLINKED, NOT_LINKED]])('is left out for %j, who is told why once', async (caller, why) => {
+    const text = await shown(caller, <AddUsersScreen />);
+    expect(text).toContain('Liz');
+    expect(text).not.toContain('Add a person');
+    expect(text.split(why)).toHaveLength(2);
+    expect(text).not.toContain("Only your Pond's owner can remove someone.");
+  });
 });
 
 describe('removing a person', () => {
@@ -287,14 +301,16 @@ describe('memories', () => {
   });
 });
 
-it('shows a guest whether the room listens, without the switch', async () => {
-  const rows = <RoomVoiceRows settings={{ voice_wake_word: 'hey goose' } as never} vm={{ actions: {} } as never} />;
+it('shows whether the room listens, without the switch, where the page is read only', async () => {
+  const rows = (when: boolean) => (
+    <ReadOnlyControls when={when}>
+      <RoomVoiceRows settings={{ voice_wake_word: 'hey goose' } as never} vm={{ actions: {} } as never} />
+    </ReadOnlyControls>
+  );
   const switches = () => tree!.root.findAll((n) => n.props.accessibilityRole === 'switch').length;
-  const text = await shown(GUEST, rows);
-  expect(text).toContain('On');
-  expect(text).toContain(MEMBERS_ONLY);
+  expect(await shown(GUEST, rows(true))).toContain('On');
   expect(switches()).toBe(0);
-  await shown(LIZ, rows);
+  await shown(LIZ, rows(false));
   expect(switches()).toBeGreaterThan(0);
 });
 
@@ -316,17 +332,29 @@ describe('the Voice agent', () => {
 });
 
 describe('agents', () => {
-  it('are rebuilt by the people who live here, while a guest may still make one', async () => {
-    const text = await shown(GUEST, <AgentsScreen />);
-    expect(text).toContain('New agent');
+  it.each([[GUEST, MEMBERS_ONLY], [UNLINKED, NOT_LINKED]])('are made and rebuilt by the people who live here, and %j is told why once', async (caller, why) => {
+    const text = await shown(caller, <AgentsScreen />);
+    expect(text.split(why)).toHaveLength(2);
+    expect(text).not.toContain('New agent');
     expect(text).not.toContain('Rebuild all');
-    expect(await shown(LIZ, <AgentsScreen />)).toContain('Rebuild all');
+    for (const member of [LIZ, undefined]) {
+      const theirs = await shown(member, <AgentsScreen />);
+      expect(theirs).toContain('New agent');
+      expect(theirs).toContain('Rebuild all');
+    }
   });
 
   it('do not tell a guest to mend a file they may not change', async () => {
     mockUnreadable = { line: 4 };
     expect(await shown(GUEST, <AgentScreen />)).toContain(i18n.t('agents.editor.unreadableReadOnly'));
     expect(await shown(LIZ, <AgentScreen />)).toContain(i18n.t('agents.editor.unreadableLine', { line: 4 }));
+  });
+
+  it('open to a guest without an empty form for a new one', async () => {
+    mockSaved = false;
+    const text = await shown(GUEST, <AgentScreen />);
+    expect(text.trim()).toBe(MEMBERS_ONLY);
+    expect(await shown(LIZ, <AgentScreen />)).toContain('Save');
   });
 
   it('open read only for a guest', async () => {

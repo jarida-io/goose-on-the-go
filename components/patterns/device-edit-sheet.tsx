@@ -3,8 +3,8 @@
  *
  * Those are the two things `PUT /devices/{id}` lets a person set. The room is picked from the
  * household's rooms, or typed, and a name no room has yet becomes a new room on save. No room is a
- * choice too, and it puts the device under Unassigned. Another phone's or computer's row is shown,
- * not edited: the Pond lets only that one change it.
+ * choice too, and it puts the device under Unassigned. A device this phone may not change is shown,
+ * not edited, with why.
  */
 
 import React, { useState } from 'react';
@@ -25,8 +25,8 @@ export interface DeviceEditSheetProps {
   rooms: Room[];
   /** False on a Pond that cannot keep rooms: the room is shown, not offered. */
   roomsEditable: boolean;
-  /** Another phone's or computer's row. */
-  readOnly: boolean;
+  /** Why this phone may not change it, or null when it may. */
+  refused: string | null;
   onClose: () => void;
   /** Resolves to why the Pond refused it, or null once it is saved. */
   onSave: (edits: DeviceEdit[]) => Promise<string | null>;
@@ -34,7 +34,7 @@ export interface DeviceEditSheetProps {
   roomNamed: (name: string) => Promise<{ id: string } | { error: string }>;
 }
 
-export function DeviceEditSheet({ device, rooms, roomsEditable, readOnly, onClose, onSave, roomNamed }: DeviceEditSheetProps) {
+export function DeviceEditSheet({ device, rooms, roomsEditable, refused, onClose, onSave, roomNamed }: DeviceEditSheetProps) {
   const { t } = useTranslation();
   const refusal = useRefusal();
   const unlinked = useCaller()?.role === null;
@@ -63,24 +63,24 @@ export function DeviceEditSheet({ device, rooms, roomsEditable, readOnly, onClos
       }
       roomId = found.id;
     }
-    const refused = await onSave([{ device, name, roomId }]);
+    const problem = await onSave([{ device, name, roomId }]);
     setSubmitting(false);
-    if (refused) {
+    if (problem) {
       void reject();
-      setError(refused);
+      setError(problem);
       return;
     }
     void confirm();
     onClose();
   };
 
-  if (readOnly) {
+  if (refused) {
     return (
       <InkSheet open onClose={onClose} title={device.name}>
         <InkFormField label={t('deviceEdit.room')}>
           <InkText>{room || t('devices.roomUnassigned')}</InkText>
         </InkFormField>
-        <InkText size="sm" tone="tertiary">{t('deviceEdit.otherClient')}</InkText>
+        <InkText size="sm" tone="tertiary">{refused}</InkText>
       </InkSheet>
     );
   }

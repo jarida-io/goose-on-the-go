@@ -50,7 +50,7 @@ function SuggestionCard({
   enabling,
   busy,
   error,
-  why,
+  mayAnswer,
   onEnable,
   onDismiss,
 }: {
@@ -58,8 +58,8 @@ function SuggestionCard({
   enabling: boolean;
   busy: boolean;
   error: string | undefined;
-  /** Why this phone may not answer the suggestion, or null. */
-  why: string | null;
+  /** False on a phone linked to nobody, which the list above it says once. */
+  mayAnswer: boolean;
   onEnable: () => void;
   onDismiss: () => void;
 }) {
@@ -91,9 +91,7 @@ function SuggestionCard({
           {error}
         </Text>
       ) : null}
-      {why ? (
-        <InkText size="sm" tone="secondary">{why}</InkText>
-      ) : (
+      {mayAnswer ? (
         <View style={styles.actions}>
           <InkButton variant="primary" icon="power" onPress={onEnable} disabled={busy}>
             {enabling ? t('agents.suggested.turningOn') : t('agents.suggested.turnOn')}
@@ -102,7 +100,7 @@ function SuggestionCard({
             {t('agents.suggested.dismiss')}
           </InkButton>
         </View>
-      )}
+      ) : null}
     </InkCard>
   );
 }
@@ -230,11 +228,13 @@ export default function AgentsScreen() {
           <SettingsGroup
             title={t('agents.yours')}
             footer={
-              <View style={styles.footerAction}>
-                <InkButton variant="primary" icon="plus" onPress={() => open()}>
-                  {t('agents.new')}
-                </InkButton>
-              </View>
+              notMember ?? (
+                <View style={styles.footerAction}>
+                  <InkButton variant="primary" icon="plus" onPress={() => open()}>
+                    {t('agents.new')}
+                  </InkButton>
+                </View>
+              )
             }
           >
             {data.agents.length === 0 ? <SettingsRow label={t('agents.empty')} /> : null}
@@ -266,7 +266,7 @@ export default function AgentsScreen() {
                   enabling={enabling === s.template}
                   busy={busy}
                   error={suggestionErrors[s.template]}
-                  why={refusal('linked')}
+                  mayAnswer={refusal('linked') === null}
                   onEnable={() => void enable(s.template)}
                   onDismiss={() => void actions.dismissSuggestion(s.template)}
                 />

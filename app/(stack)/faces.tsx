@@ -27,6 +27,7 @@ import { useSettingsColors, useSettingsStyles, type SettingsType } from '@/compo
 import { GIcon } from '@/components/ui/g-icon';
 import { sampleCount } from '@/models/faces';
 import { selectionTick } from '@/services/haptics';
+import { useRefusal } from '@/view-models/use-caller';
 import { useFaces } from '@/view-models/use-faces';
 import { usePondSettings } from '@/view-models/use-pond-settings';
 import { Spacing } from '@/constants/spacing';
@@ -39,6 +40,7 @@ export default function FacesScreen() {
   const { data, loading, error, failed, actions } = useFaces();
   const state = useContentState({ loading, failed, hasContent: data.people.length > 0 });
   const settings = usePondSettings();
+  const refused = useRefusal()('member');
   const [openId, setOpenId] = useState<string | null>(null);
 
   const open = useMemo(() => data.people.find((p) => p.profile_id === openId) ?? null, [data.people, openId]);
@@ -66,13 +68,17 @@ export default function FacesScreen() {
       {recognitionOff ? (
         <View style={styles.notice}>
           <InkNotice tone="warning">{t('faces.recognitionOff')}</InkNotice>
-          <InkButton
-            variant="quiet"
-            icon="power"
-            onPress={() => void settings.actions.update('vision_face_recognition_enabled', true)}
-          >
-            {t('faces.switchOn')}
-          </InkButton>
+          {refused ? (
+            <InkText size="sm" tone="secondary">{refused}</InkText>
+          ) : (
+            <InkButton
+              variant="quiet"
+              icon="power"
+              onPress={() => void settings.actions.update('vision_face_recognition_enabled', true)}
+            >
+              {t('faces.switchOn')}
+            </InkButton>
+          )}
         </View>
       ) : null}
 
@@ -91,9 +97,11 @@ export default function FacesScreen() {
           icon="users"
           title={t('faces.emptyTitle')}
           action={
-            <InkButton variant="quiet" icon="plus" onPress={() => router.push('/(stack)/add-users')}>
-              {t('faces.addPerson')}
-            </InkButton>
+            refused ? null : (
+              <InkButton variant="quiet" icon="plus" onPress={() => router.push('/(stack)/add-users')}>
+                {t('faces.addPerson')}
+              </InkButton>
+            )
           }
         >
           <InkText>{t('faces.emptyBody')}</InkText>

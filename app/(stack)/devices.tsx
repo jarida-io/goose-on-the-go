@@ -56,6 +56,7 @@ import { lockSummaryWords, usePairingLockSummary } from '@/view-models/use-pairi
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { DeviceEditSheet } from '@/components/patterns/device-edit-sheet';
 import { isUnavailable } from '@/models/content-state';
+import { isPlaceable } from '@/models/setup-rooms';
 import { useContentState } from '@/view-models/use-content-state';
 import type { Device } from '@/services/types';
 import { Grey } from '@/constants/colors';
@@ -570,7 +571,7 @@ export default function DevicesTab() {
           device={editing}
           rooms={namedRooms}
           roomsEditable={data.roomsEditable}
-          readOnly={isAnotherClient(editing, ownId)}
+          refused={isAnotherClient(editing, ownId) ? t('deviceEdit.otherClient') : isPlaceable(editing) ? addRefused : null}
           onClose={() => setEditing(null)}
           onSave={actions.edit}
           roomNamed={actions.roomNamed}

@@ -178,22 +178,29 @@ export default function WebSearchScreen() {
             <View style={styles.switchWords}>
               <InkTitle level={3}>{t('webSearch.nearby.label')}</InkTitle>
             </View>
-            <InkSwitch
-              label={t('webSearch.nearby.label')}
-              checked={data.nearby?.enabled ?? false}
-              onChange={(next) => void handleNearby(next)}
-              disabled={!data.canToggleNearby}
-            />
+            {refused ? (
+              <InkText>{data.nearby?.enabled ? t('common.on') : t('common.off')}</InkText>
+            ) : (
+              <InkSwitch
+                label={t('webSearch.nearby.label')}
+                checked={data.nearby?.enabled ?? false}
+                onChange={(next) => void handleNearby(next)}
+                disabled={!data.canToggleNearby}
+              />
+            )}
           </View>
-          <InkText size="sm" tone="secondary">
-            {nearbyNote(data.nearby, t)}
-          </InkText>
+          {/* Without a town its words say to set one, which is not theirs to do. */}
+          {refused && !data.nearby?.town ? null : (
+            <InkText size="sm" tone="secondary">
+              {nearbyNote(data.nearby, t)}
+            </InkText>
+          )}
           {nearbyError ? (
             <Text accessibilityRole="alert" style={errorText.style}>
               {nearbyError}
             </Text>
           ) : null}
-          {data.nearby && !data.nearby.town ? (
+          {data.nearby && !data.nearby.town && !refused ? (
             <View style={styles.actionsStart}>
               <InkButton variant="quiet" icon="home" onPress={handleSetLocation}>
                 {t('webSearch.nearby.setLocation')}

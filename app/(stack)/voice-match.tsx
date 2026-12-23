@@ -109,9 +109,11 @@ export default function VoiceMatchScreen() {
           icon="users"
           title={t('voiceMatch.emptyTitle')}
           action={
-            <InkButton variant="quiet" icon="plus" onPress={() => router.push('/(stack)/add-users')}>
-              {t('faces.addPerson')}
-            </InkButton>
+            why ? null : (
+              <InkButton variant="quiet" icon="plus" onPress={() => router.push('/(stack)/add-users')}>
+                {t('faces.addPerson')}
+              </InkButton>
+            )
           }
         >
           <InkText>{t('voiceMatch.emptyBody')}</InkText>

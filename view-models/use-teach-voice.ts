@@ -5,7 +5,7 @@
  * refuses keeps the same sentence and says why.
  *
  * What the Pond learned about the phrase belongs to the phrase, not the person, so a run adds to it;
- * it is cleared only when the run saves a different phrase. A print being recorded again is
+ * it is cleared only when the run saves a different phrase, which a guest's run never does. A print being recorded again is
  * forgotten first, so five new sentences make it rather than five more. The run counts its own
  * sentences: the Pond's verdict on the detector is the household's, across every taught member.
  */
@@ -21,6 +21,7 @@ import type { VoicePrints, VoiceTakeResult, WakeDetectorVerdict } from '@/servic
 import { VOICE_PRINT_TAKES, teachSentences } from '@/models/voice-room';
 import { isMissingRoute } from './agents-source';
 import { describeApiError, describeRoleRefusal, logFailure } from './describe-error';
+import { useRefusal } from './use-caller';
 import { usePondSettings } from './use-pond-settings';
 import { finishChecklistItem } from './use-setup-checklist';
 import { useTakeRecorder } from './use-take-recorder';
@@ -133,6 +134,7 @@ export function useTeachVoice({ member, phrase }: { member: TeachMember | null; 
   const source = useVoiceSource();
   const prints = useVoicePrints();
   const settings = usePondSettings();
+  const mayChoosePhrase = useRefusal()('member') === null;
   const sentences = teachSentences(phrase);
 
   const [phase, setPhase] = useState<TeachPhase>('intro');
@@ -260,7 +262,7 @@ export function useTeachVoice({ member, phrase }: { member: TeachMember | null; 
       }
       await recorder.start(async () => {
         // Another member's pronunciations of the same phrase stay; a new phrase starts the list again.
-        if (phrase.trim() && phrase.trim() !== saved) {
+        if (mayChoosePhrase && phrase.trim() && phrase.trim() !== saved) {
           await source.resetCalibration();
           if (!(await update('voice_wake_word', phrase.trim()))) throw new Error('The wake phrase was not saved');
         }
@@ -278,7 +280,7 @@ export function useTeachVoice({ member, phrase }: { member: TeachMember | null; 
     } finally {
       setStarting(false);
     }
-  }, [member, memberTakes, pauseRoom, phrase, recorder, saved, source, update]);
+  }, [mayChoosePhrase, member, memberTakes, pauseRoom, phrase, recorder, saved, source, update]);
 
   const retry = useCallback(async () => {
     setSaid(null);

@@ -125,9 +125,18 @@ export default function AgentScreen() {
   const times = data.prefill ? prefillTimes(data.prefill) : null;
   const paused = data.agent?.active === false;
   const busy = saving || deleting;
-  // The Pond lets a guest make an agent, but not change one that is saved.
-  const why = data.agent ? refusal('member') : null;
+  const why = refusal('member');
   const fixed = busy || why !== null;
+
+  // A saved agent is still theirs to read; a new one is an empty form they could not save.
+  if (why && !data.agent) {
+    return (
+      <SettingsScroll>
+        <Stack.Screen options={{ title }} />
+        <SettingsNotice tone="neutral">{why}</SettingsNotice>
+      </SettingsScroll>
+    );
+  }
 
   return (
     <SettingsScroll typing>

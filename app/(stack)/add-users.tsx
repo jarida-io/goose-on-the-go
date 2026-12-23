@@ -125,6 +125,7 @@ export default function AddUsersScreen() {
   );
 
   const mayRemove = refusal('owner') === null;
+  const cannotAdd = refusal('member');
   // An owner on a phone linked to nobody lives alone, so the one person listed is the owner.
   const isOwner = (id: string) => caller?.role === 'owner' && (caller.memberId ?? id) === id;
 
@@ -151,11 +152,13 @@ export default function AddUsersScreen() {
           ))}
         </InkCard>
       ) : null}
-      {data.profiles.length > 0 && !mayRemove ? (
+      {cannotAdd ? (
+        <InkText size="sm" tone="secondary">{cannotAdd}</InkText>
+      ) : data.profiles.length > 0 && !mayRemove ? (
         <InkText size="sm" tone="secondary">{t('people.removeOwnerOnly')}</InkText>
       ) : null}
 
-      {showAdd ? (
+      {cannotAdd ? null : showAdd ? (
         <InkCard contentStyle={styles.form}>
           <InkTitle level={3}>{t('people.addTitle')}</InkTitle>
           <InkFormField label={t('people.name')}>

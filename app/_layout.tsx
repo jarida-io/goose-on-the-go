@@ -41,11 +41,10 @@ import { loadPhonePlacePreference } from '@/services/phone-place';
 import { phoneWakeSupported } from '@/services/phone-wake';
 import { followWakePhrase, installPhoneWake } from '@/services/phone-wake-pond';
 import { loadReplyNoticePreference } from '@/services/reply-notices';
-import { offerHomeLocationOnce } from '@/services/home-location';
-import { showSnackbar } from '@/services/snackbar';
 import { useCallerReader } from '@/view-models/use-caller';
 import { usePondSettings, type UsePondSettings } from '@/view-models/use-pond-settings';
 import { useCaptureSync } from '@/view-models/use-capture-sync';
+import { useHomeLocationOffer } from '@/view-models/use-home-location-offer';
 import { installMediaLibraryCapture } from '@/services/media-library-capture';
 
 // Before any screen or the capture sync reads the library; installing it asks the member nothing.
@@ -152,32 +151,9 @@ function PondSettingsSync() {
   );
 }
 
-/**
- * Offers to give the Pond this phone's location when the phone reaches it at home and the Pond's
- * location is still a guess (a town's centre from its time zone or a typed name), where location is
- * already allowed. Nothing leaves the phone until the person takes the offer. Away from home it does
- * nothing, and the Pond would refuse it anyway (`services/home-location.ts`). Draws nothing.
- */
+/** Offers the Pond this phone's location while the Pond's own is a guess. Draws nothing. */
 function HomeLocationSync({ pond }: { pond: UsePondSettings }) {
-  const { t } = useTranslation();
-  const { connectionState, isScreenReal } = useServer();
-  const loaded = pond.settings !== null;
-  const source = pond.settings?.weather_location_source ?? '';
-  const hasLocation =
-    (pond.settings?.weather_latitude != null && pond.settings?.weather_longitude != null) ||
-    Boolean(pond.settings?.weather_location_name?.trim());
-  const { refresh } = pond.actions;
-  const atHome = connectionState === 'local' && isScreenReal('settings');
-  useEffect(() => {
-    if (!loaded || !atHome || source === 'manual' || source === 'device' || hasLocation) return;
-    const ask = () =>
-      new Promise<boolean>((resolve) => {
-        showSnackbar({ message: t('settings.location.offer'), action: { label: t('settings.location.offerUse'), onPress: () => resolve(true) } });
-      });
-    void offerHomeLocationOnce(ask).then((applied) => {
-      if (applied) void refresh();
-    });
-  }, [loaded, atHome, source, hasLocation, refresh, t]);
+  useHomeLocationOffer(pond);
   return null;
 }
 
