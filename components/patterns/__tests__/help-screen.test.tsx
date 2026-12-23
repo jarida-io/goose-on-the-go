@@ -1,5 +1,5 @@
 // Help & Feedback: each common problem opens to its answer and a way to the screen that fixes it,
-// and the contact rows write to support.
+// Send feedback has a row of its own, and the contact rows write to support.
 
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
@@ -62,12 +62,18 @@ describe('the Help & Feedback screen', () => {
     expect(mockPush).toHaveBeenCalledWith('/(stack)/remote-access');
   });
 
+  it('leads to Send feedback', async () => {
+    const tree = await render();
+    await press(tree, 'Send feedback');
+    expect(mockPush).toHaveBeenCalledWith('/(stack)/feedback');
+  });
+
   it('writes a problem report or feedback to support', async () => {
     const tree = await render();
     expect(shownText(tree)).toContain('support@jarida.io');
 
-    await press(tree, 'Report a problem');
-    await press(tree, 'Send feedback');
+    await press(tree, 'Email us about a problem');
+    await press(tree, 'Email us an idea');
     expect(mockWrite.mock.calls).toEqual([['problem'], ['feedback']]);
   });
 

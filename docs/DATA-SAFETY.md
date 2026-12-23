@@ -59,6 +59,9 @@ purpose is that re-pairing updates the same device row rather than accumulating 
 the Pond whose My Pond key the phone keeps, so the app knows one is kept without a biometric
 prompt. The key itself is never written here.
 
+`@goose/feedback-reports/`: feedback written under Send feedback, kept until the user says it was
+sent or deletes it. Each holds the user's own words and the diagnostics they were shown.
+
 The connection profile (`models/connection.ts:2-9`) holds the Pond's host, port, its
 local URLs, an optional remote URL, an optional tunnel URL (the household's own ngrok, below),
 and whether remote access is off or embedded along with the coordinator's control URL. These are addresses of a household server, not
@@ -209,7 +212,15 @@ IP address, when it connects and how much it sends. They do not see the content:
 terminate TLS for this tunnel, and the app pins the same Pond key as at home. When the Pond
 reports no tunnel, the saved address is dropped.
 
-### 6. Nobody else
+### 6. GitHub — only a report the user opens there
+
+Send feedback (goose-in-a-pond#966) opens the browser on GitHub's new-issue form with the report in the link;
+the app makes no request of its own. GitHub receives the text when the page opens and the issue is public once
+the user submits it. The screen says so before the button. Diagnostics (app and Pond version, phone system,
+model name, recent Pond errors with everything but their fixed wording hidden) are off by default, shown in
+full and editable.
+
+### 7. Nobody else
 
 Verified against the dependency list rather than asserted: there is no analytics SDK, no
 crash reporter, no advertising or attribution SDK, and no tracking library of any kind in

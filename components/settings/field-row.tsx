@@ -19,6 +19,7 @@ export function FieldRow({
   multiline,
   numeric,
   plain,
+  maxLength,
   disabled,
 }: {
   label: string;
@@ -31,6 +32,7 @@ export function FieldRow({
   numeric?: boolean;
   /** A name, not words: no capitals, no corrections. */
   plain?: boolean;
+  maxLength?: number;
   disabled?: boolean;
 }) {
   const styles = useSettingsStyles(makeStyles);
@@ -44,6 +46,7 @@ export function FieldRow({
         placeholderTextColor={colors.textTertiary}
         multiline={multiline}
         editable={!disabled}
+        maxLength={maxLength}
         keyboardType={numeric ? 'number-pad' : 'default'}
         autoCapitalize={plain ? 'none' : 'sentences'}
         autoCorrect={!plain}

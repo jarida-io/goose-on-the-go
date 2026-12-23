@@ -78,6 +78,8 @@ const FAMILIES = {
   interviewOffer: '@goose/interview-offer/',
   /** Which library pictures were sent to a Pond, by Pond address, so none is sent twice. Ids only. */
   captureSync: '@goose/capture-sync/',
+  /** Feedback written and not yet sent, by report: the person's own words and the diagnostics they were shown. */
+  feedbackReports: '@goose/feedback-reports/',
 } as const;
 
 type StorageFamily = keyof typeof FAMILIES;

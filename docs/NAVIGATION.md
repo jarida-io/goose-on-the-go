@@ -101,8 +101,24 @@ at the top leads to `ACCOUNT_ROUTE`, You and your household. Labels are
 | Records | Memories, Conversations, Activity, Schedule |
 | This phone | Appearance, and Haptic feedback as a switch on the row |
 | Advanced | Advanced |
-| Help | Help & Feedback: a guide to common problems, and email to support (#249) |
+| Help | Help & Feedback: a guide to common problems, Send feedback (`feedback`, below), and private email to support (#249) |
 | Developer | Developer mode (dev builds only, #21) |
+
+### Send feedback
+
+`/(stack)/feedback`, from Help, writes a problem or an idea (goose-in-a-pond#966) and opens it as a filled-in
+issue on goose-in-a-pond's public `bug.yml` or `feature.yml` form, by field id. The app sends nothing itself.
+`models/feedback.ts` builds the link, the text on screen and the saved copy from one `Report`, so they cannot
+differ; change `ISSUE_FORMS` there when a form's fields change. A link is kept under 8,000 characters by
+cutting the end of the diagnostics, never the person's words.
+
+Diagnostics are off until asked for, and only the problem form has a field for them. `models/log-mask.ts` keeps
+an error's module and, before its first colon, the words listed in `constants/log-words.ts`; a word belongs on
+that list only if it is part of the Pond's own log wording and could not be a name or something from a home. After
+the colon comes whatever the Pond was given, so only the faults in `KNOWN_FAULTS` are named there. The rest is
+hidden. A Pond that refuses `GET /logs` leaves the errors out, and the screen says so.
+
+Opening a report saves it first, and it stays on the phone until the person says they submitted it or deletes it.
 
 ### Settings pages
 

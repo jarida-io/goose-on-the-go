@@ -1,6 +1,7 @@
 /**
  * HelpScreen — a guide to the problems people hit most, each pointing to the screen that fixes it,
- * and a way to write to support. The guide is `constants/help-guide.ts`; the email is `useHelp`.
+ * a way to send feedback, and a private email to support. The guide is `constants/help-guide.ts`; the
+ * email is `useHelp`.
  */
 
 import React, { useState } from 'react';
@@ -59,6 +60,16 @@ export default function HelpScreen() {
         {HELP_TOPICS.map((topic) => (
           <TopicRows key={topic.id} topic={topic} onOpen={open} />
         ))}
+      </SettingsGroup>
+      <SettingsGroup title={t('help.feedbackRow.heading')}>
+        <SettingsRow
+          label={t('help.feedbackRow.label')}
+          description={t('help.feedbackRow.hint')}
+          icon="compose"
+          tile="green"
+          accessory="next"
+          onPress={() => open('/(stack)/feedback')}
+        />
       </SettingsGroup>
       <SettingsGroup
         title={t('help.contact.heading')}

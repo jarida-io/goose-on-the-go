@@ -1935,7 +1935,8 @@
     "gooseLedger": "Budget",
     "gooseWork": "What Goose is working on",
     "gooseCaptures": "Pictures you send Goose",
-    "gooseCards": "Ideas for you"
+    "gooseCards": "Ideas for you",
+    "feedback": "Send feedback"
   },
   "nav": {
     "goose": "Goose",
@@ -2374,13 +2375,101 @@
       }
     },
     "contact": {
-      "heading": "Contact us",
-      "problem": "Report a problem",
+      "heading": "Write to us privately",
+      "problem": "Email us about a problem",
       "problemHint": "Tell us what went wrong.",
-      "feedback": "Send feedback",
+      "feedback": "Email us an idea",
       "feedbackHint": "Share an idea or tell us what you think.",
       "footer": "Opens your mail app with an email to {{email}}. It includes the app version, your phone and your Pond's version, and nothing is sent until you send it.",
       "noMail": "This phone has no mail app to open. Write to {{email}} from any email account."
+    },
+    "feedbackRow": {
+      "heading": "Tell us",
+      "label": "Send feedback",
+      "hint": "Report a problem or suggest an idea on GitHub, where everyone can follow it."
+    }
+  },
+  "feedback": {
+    "description": "Report a problem or suggest an idea. It opens as an issue on the Goose In A Pond project's GitHub page, where the people who build it will see it.",
+    "kind": {
+      "label": "What would you like to send?",
+      "problem": "A problem",
+      "idea": "An idea"
+    },
+    "fields": {
+      "heading": "Your report",
+      "title": "Title",
+      "titleHint": "A few words that say what it is about.",
+      "whatHappened": "What happened, and what you expected",
+      "steps": "Steps to make it happen again",
+      "what": "What should happen",
+      "whoAndWhy": "Who needs it, and why",
+      "privacy": "Privacy",
+      "privacyHint": "Would it send something out of the home, or show one person's things to another? Leave this empty if you're not sure.",
+      "diagnostics": "Diagnostics",
+      "askedThere": "GitHub needs this too. If you leave it empty here, fill it in there.",
+      "footer": "Other people will read this, so leave out names, addresses, passwords and codes. It is filed under the phone app; you can change that on GitHub."
+    },
+    "diagnostics": {
+      "heading": "Diagnostics",
+      "switch": "Add diagnostics",
+      "hint": "App and Pond versions, your phone's system, the model Goose uses, and recent errors from your Pond.",
+      "reading": "Reading from your Pond...",
+      "shown": "This is exactly what will be sent. Change or remove whatever you like.",
+      "footer": "Names, addresses, codes and everything else that differs from home to home are hidden from the errors. Check the text before you send it.",
+      "errorsLeftOut": "Your Pond didn't share its recent errors, so they are not included. It may be out of reach, or only show them to its main member.",
+      "platform": "Phone system",
+      "model": "Model",
+      "errors": "Recent errors",
+      "none": "None",
+      "notIncluded": "Not included"
+    },
+    "fit": {
+      "shortened": "Your report is too long for one link, so the end of the diagnostics was cut. Your own words are all there.",
+      "tooLong": "Your report is too long to fill in for you. Copy the full text, then open GitHub and paste it into the form. Only the title is filled in."
+    },
+    "copy": {
+      "action": "Copy the full text",
+      "done": "Copied",
+      "failed": "Couldn't copy the text. Try again."
+    },
+    "send": {
+      "heading": "Before you send it",
+      "public": "The issue is public: anyone can read it. It opens in your browser, and you need a GitHub account. Opening it gives GitHub this text to fill in the form, and nothing is posted until you submit it there.",
+      "open": "Open on GitHub",
+      "save": "Save for later",
+      "empty": "Fill in \"{{field}}\" first."
+    },
+    "open": {
+      "opened": "Opened on GitHub. The report stays here until you say it was sent.",
+      "openedTooLong": "Opened on GitHub with only the title filled in, because the report is too long for a link. Copy the full text and paste it there.",
+      "openedNotKept": "Opened on GitHub, but this phone couldn't keep a copy. Leave this page open until you have submitted it.",
+      "offline": "You're offline. The report is saved here to send later.",
+      "failed": "Your browser didn't open. The report is saved here to try again.",
+      "offlineNotKept": "You're offline, and this phone couldn't save the report. Copy the full text to keep it.",
+      "failedNotKept": "Your browser didn't open, and this phone couldn't save the report. Copy the full text to keep it."
+    },
+    "saved": {
+      "heading": "Saved on this phone",
+      "footer": "The app can't tell whether you submitted an issue, so each report stays here until you say it was sent or delete it.",
+      "savedOn": "Saved {{date}}",
+      "openedOn": "Saved {{date}}. Opened on GitHub: did you submit it?",
+      "sent": "I submitted it",
+      "delete": "Delete report",
+      "deleteTitle": "Delete this report?",
+      "deleteBody": "It is only kept on this phone, so it cannot be brought back.",
+      "deleteConfirm": "Delete",
+      "done": "Saved on this phone",
+      "failed": "This phone couldn't save the report. Copy the full text to keep it.",
+      "thanks": "Thank you. The report is no longer kept here.",
+      "deleted": "Report deleted",
+      "removeFailed": "Couldn't remove the report. Try again.",
+      "unread": "This phone couldn't read its saved reports."
+    },
+    "leave": {
+      "title": "Leave without saving?",
+      "body": "What you wrote will be lost, both as a problem and as an idea.",
+      "confirm": "Leave"
     }
   },
   "privacy": {

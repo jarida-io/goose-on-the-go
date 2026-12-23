@@ -118,7 +118,7 @@ export interface SettingsRowProps {
   onPress?: () => void;
   /** The row's control, read with it by a screen reader: `switch`, `button`, `radio`. */
   accessibilityRole?: 'button' | 'switch' | 'radio' | 'link' | 'adjustable';
-  accessibilityState?: { checked?: boolean; selected?: boolean; disabled?: boolean; busy?: boolean };
+  accessibilityState?: { expanded?: boolean; checked?: boolean; selected?: boolean; disabled?: boolean; busy?: boolean };
   /** Content under the label, such as a text field, that belongs to this row. */
   children?: ReactNode;
 }
