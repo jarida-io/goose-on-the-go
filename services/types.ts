@@ -1805,7 +1805,7 @@ export interface WarmupStatus {
   elapsed_ms: number;
 }
 
-/** `PATCH /api/v1/profiles/{id}`. The map sent replaces the stored one whole. */
+/** `PATCH /api/v1/profiles/{id}`: `preferences` are the ones sent, as the Pond now holds them. */
 export interface ProfilePrefs {
   id: string;
   display_name: string;

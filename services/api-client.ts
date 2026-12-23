@@ -2771,7 +2771,7 @@ export class PondApiClient {
     return this.del<void>(`/api/v1/profiles/${encodeURIComponent(id)}`);
   }
 
-  /** Replaces the member's whole preference map: a key left out is deleted. */
+  /** Merged into the member's preferences: a key left out is kept, an empty value removes its key. */
   setProfilePrefs(id: string, preferences: Record<string, string>): Promise<ProfilePrefs> {
     return this.patch<ProfilePrefs>(`/api/v1/profiles/${encodeURIComponent(id)}`, { preferences });
   }

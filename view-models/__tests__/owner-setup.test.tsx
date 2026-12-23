@@ -151,10 +151,37 @@ it('saves About you with where you are, makes the owner once, and records both o
   expect(pond.setProfilePrefs).toHaveBeenCalledTimes(1);
   expect(pond.setProfilePrefs).toHaveBeenLastCalledWith('owner-1', {
     language: 'sw',
-    accessibility_atypical_speech: 'false',
     accessibility_slow_speech: 'true',
   });
   expect(pond.recordOnboardStep.mock.calls.map(([step]) => step)).toEqual(['Basics', 'Location']);
+  m.unmount();
+});
+
+it('sends a blank only for a field this phone had saved, which is the owner clearing it', async () => {
+  pond.onboardStatus.mockResolvedValue(status('not_started'));
+  const m = await mount();
+  await act(async () => m.vm.actions.patch({ userName: 'Amina', birthday: '1990-04-02' }));
+  await act(async () => m.vm.actions.next());
+  await act(async () => m.vm.actions.back());
+  await act(async () => m.vm.actions.patch({ birthday: '' }));
+  await act(async () => m.vm.actions.next());
+
+  const sent = pond.setProfilePrefs.mock.calls.map(([, prefs]) => prefs);
+  expect(sent.map((p) => p.birthday)).toEqual(['1990-04-02', '']);
+  expect(sent.every((p) => !('preferred_name' in p))).toBe(true);
+  m.unmount();
+});
+
+it('takes back an answer the Pond may have kept though its reply never came', async () => {
+  pond.onboardStatus.mockResolvedValue(status('not_started'));
+  pond.setProfilePrefs.mockRejectedValueOnce(new Error('timed out'));
+  const m = await mount();
+  await act(async () => m.vm.actions.patch({ userName: 'Amina', birthday: '1990-04-02' }));
+  await act(async () => m.vm.actions.next());
+  expect(m.vm.step).toBe('about-you');
+  await act(async () => m.vm.actions.patch({ birthday: '' }));
+  await act(async () => m.vm.actions.next());
+  expect(pond.setProfilePrefs).toHaveBeenLastCalledWith('owner-1', expect.objectContaining({ birthday: '' }));
   m.unmount();
 });
 
