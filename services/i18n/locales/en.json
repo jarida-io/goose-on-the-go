@@ -6446,6 +6446,7 @@
       "previous": "Previous month",
       "next": "Next month",
       "empty": "Nothing for this month.",
+      "monthFailed": "That month could not be read.",
       "answered": "{{question}}: {{answer}}",
       "delete": "Delete",
       "deleteDay": "Delete {{day}}",

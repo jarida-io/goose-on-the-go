@@ -38,17 +38,31 @@ import { useCheckIns, type UseCheckIns } from '@/view-models/use-check-ins';
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 
-/** The day's questions and a note. Mounted anew for each day and each saved entry. */
-function DayCard({ day, vm }: { day: CheckInDay; vm: UseCheckIns }) {
+interface Draft {
+  answers: CheckInAnswers;
+  note: string;
+}
+
+interface DayCardProps {
+  day: CheckInDay;
+  plan: CheckInPlan;
+  /** What was tapped or typed and not saved; without one the saved entry shows. */
+  draft: Draft | undefined;
+  saving: boolean;
+  onDraft: (draft: Draft) => void;
+  onSave: (draft: Draft) => void;
+}
+
+/** The day's questions and a note. */
+function DayCard({ day, plan, draft, saving, onDraft, onSave }: DayCardProps) {
   const { t } = useTranslation();
-  const [answers, setAnswers] = useState<CheckInAnswers>(day.entry?.answers ?? {});
-  const [note, setNote] = useState(day.entry?.note ?? '');
-  const [saving, setSaving] = useState(false);
+  const shown = draft ?? { answers: day.entry?.answers ?? {}, note: day.entry?.note ?? '' };
+  const { answers, note } = shown;
   const empty = !CHECK_IN_QUESTIONS.some((question) => answers[question]) && !note.trim();
   return (
     <InkCard>
       <View style={styles.questions}>
-        {questionsFor(vm.data.plan, day.entry).map((question) => (
+        {questionsFor(plan, day.entry).map((question) => (
           <View key={question} style={styles.question}>
             <InkText weight="semibold">{t(checkInQuestionKey(question))}</InkText>
             <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={t(checkInQuestionKey(question))}>
@@ -60,7 +74,7 @@ function DayCard({ day, vm }: { day: CheckInDay; vm: UseCheckIns }) {
                     selected={chosen}
                     disabled={saving}
                     // Tapping the chosen answer again takes it back: the question is skipped.
-                    onPress={() => setAnswers((a) => ({ ...a, [question]: chosen ? undefined : answer }))}
+                    onPress={() => onDraft({ note, answers: { ...answers, [question]: chosen ? undefined : answer } })}
                   >
                     {t(checkInAnswerKey(question, answer))}
                   </InkChip>
@@ -69,28 +83,20 @@ function DayCard({ day, vm }: { day: CheckInDay; vm: UseCheckIns }) {
             </View>
           </View>
         ))}
-        <InkTextArea
-          label={t('goose.checkIns.note')}
-          placeholder={t('goose.checkIns.noteHint')}
-          value={note}
-          onChange={setNote}
-          disabled={saving}
-          inputProps={{ maxLength: MAX_CHECK_IN_NOTE }}
-        />
+        <InkFormField label={t('goose.checkIns.note')}>
+          <InkTextArea
+            label={t('goose.checkIns.note')}
+            placeholder={t('goose.checkIns.noteHint')}
+            value={note}
+            onChange={(typed) => onDraft({ answers, note: typed })}
+            disabled={saving}
+            inputProps={{ maxLength: MAX_CHECK_IN_NOTE }}
+          />
+        </InkFormField>
         <InkText size="sm" tone="tertiary">
           {t('goose.checkIns.skip')}
         </InkText>
-        <InkButton
-          variant="primary"
-          block
-          loading={saving}
-          disabled={saving || empty}
-          onPress={async () => {
-            setSaving(true);
-            await vm.actions.answer(day.date, answers, note);
-            setSaving(false);
-          }}
-        >
+        <InkButton variant="primary" block loading={saving} disabled={saving || empty} onPress={() => onSave(shown)}>
           {day.entry ? t('goose.checkIns.saveAgain') : t('goose.checkIns.save')}
         </InkButton>
       </View>
@@ -174,10 +180,21 @@ export default function GooseCheckInsScreen() {
   const ask = useConfirm();
   const vm = useCheckIns();
   const pull = usePullToRefresh(vm.actions.reload);
-  const [which, setWhich] = useState<'today' | 'yesterday'>('today');
+  // By date, not by "today": after midnight a day half answered is still on screen, as yesterday.
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
   const state = useContentState({ loading: vm.loading, failed: vm.failed, hasContent: !vm.loading && !vm.failed });
   const { today, yesterday, week, entries } = vm.data;
-  const day = which === 'yesterday' && yesterday.date ? yesterday : today;
+  const day = chosen && chosen === yesterday.date ? yesterday : today;
+  const save = async (draft: Draft) => {
+    setSaving(day.date);
+    if (await vm.actions.answer(day.date, draft.answers, draft.note)) {
+      setDrafts(({ [day.date]: _saved, ...others }) => others);
+      setChosen((date) => (day === today ? null : date));
+    }
+    setSaving(null);
+  };
   const [y, m] = vm.month.split('-').map(Number);
   const monthName = y && m ? new Date(y, m - 1, 1).toLocaleDateString(i18n.language, { month: 'long', year: 'numeric' }) : vm.month;
   const dayName = (iso: string) => {
@@ -207,14 +224,24 @@ export default function GooseCheckInsScreen() {
           <ListSection title={t('goose.checkIns.howAreYou')}>
             <InkSegmented<'today' | 'yesterday'>
               label={t('goose.checkIns.whichDay')}
-              value={which}
+              value={day === today ? 'today' : 'yesterday'}
               options={[
                 { value: 'today', label: t('goose.checkIns.today') },
                 { value: 'yesterday', label: t('goose.checkIns.yesterday') },
               ]}
-              onChange={setWhich}
+              onChange={(which) => setChosen(which === 'yesterday' ? yesterday.date : drafts[today.date] ? today.date : null)}
             />
-            <DayCard key={`${day.date}:${day.entry?.id ?? ''}`} day={day} vm={vm} />
+            <DayCard
+              day={day}
+              plan={vm.data.plan}
+              draft={drafts[day.date]}
+              saving={saving === day.date}
+              onDraft={(draft) => {
+                setDrafts((all) => ({ ...all, [day.date]: draft }));
+                setChosen(day.date);
+              }}
+              onSave={(draft) => void save(draft)}
+            />
           </ListSection>
 
           {week.length > 0 ? (
@@ -245,8 +272,15 @@ export default function GooseCheckInsScreen() {
               </InkText>
               <RoundButton icon="chevron-right" label={t('goose.checkIns.next')} onPress={() => vm.actions.step(1)} />
             </View>
-            {entries.length === 0 ? <InkText tone="secondary">{t('goose.checkIns.empty')}</InkText> : null}
-            {entries.length > 0 ? (
+            {vm.monthState === 'loading' ? <InkSpinner label={t('goose.checkIns.loading')} /> : null}
+            {vm.monthState === 'failed' ? (
+              <>
+                <InkNotice>{t('goose.checkIns.monthFailed')}</InkNotice>
+                <InkButton onPress={() => void vm.actions.reload()}>{t('goose.errors.tryAgain')}</InkButton>
+              </>
+            ) : null}
+            {vm.monthState === 'ready' && entries.length === 0 ? <InkText tone="secondary">{t('goose.checkIns.empty')}</InkText> : null}
+            {vm.monthState === 'ready' && entries.length > 0 ? (
               <InsetGroup>
                 {entries.map((entry, i) => (
                   <SentenceRow

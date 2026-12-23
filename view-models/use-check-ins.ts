@@ -1,12 +1,12 @@
 // The member's health check-ins: their plan, their answers a month at a time, and the last week.
 // The Pond serves them only to a phone linked to the member. Nothing here logs an answer.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
-import { NO_CHECK_INS, type CheckIn, type CheckInAnswers, type CheckInPlan, type CheckIns } from '@/models/check-ins';
-import { monthOf, stepMonth } from '@/models/specialists';
+import { NO_CHECK_INS, type CheckIn, type CheckInAnswers, type CheckInDay, type CheckInPlan, type CheckIns } from '@/models/check-ins';
+import { stepMonth } from '@/models/specialists';
 import type { ConfirmFn } from '@/providers/confirm-provider';
-import { api } from '@/services/api-client';
+import { ApiError, api } from '@/services/api-client';
 import i18n from '@/services/i18n';
 import { showSnackbar } from '@/services/snackbar';
 import { refusalReason } from './describe-error';
@@ -14,19 +14,35 @@ import { hubAction, useHubRead } from './hub-read';
 
 export const CHECK_INS_MS = 5 * 60_000;
 
-export function useCheckIns(now: () => Date = () => new Date()) {
-  const [month, setMonth] = useState(() => monthOf(now()));
+export function useCheckIns() {
+  // Null until the member steps to one: the Pond's own month, which may not be this phone's.
+  const [asked, setAsked] = useState<string | null>(null);
+  const [monthFailed, setMonthFailed] = useState(false);
   const [linked, setLinked] = useState(true);
+  const [pending, setPending] = useState<CheckInPlan | null>(null);
+  const wantedMonth = useRef<string | null>(null);
+  const wantedPlan = useRef<CheckInPlan | null>(null);
+  const sending = useRef(false);
+  const writes = useRef(0);
   const read = useHubRead<CheckIns>(
     'check-ins',
     async () => {
       try {
-        const mine = await api.checkIns(month);
-        setLinked(true);
-        return mine;
+        for (;;) {
+          const [month, before] = [wantedMonth.current, writes.current];
+          const mine = await api.checkIns(month ?? undefined);
+          // Out of date before it arrived: another month was chosen, or something was saved.
+          if (month !== wantedMonth.current || before !== writes.current) continue;
+          setLinked(true);
+          setMonthFailed(false);
+          return mine;
+        }
       } catch (e) {
         // Not a failure to retry: the Pond serves these only to a phone linked to a member.
-        if (refusalReason(e) !== 'not_linked') throw e;
+        if (refusalReason(e) !== 'not_linked') {
+          setMonthFailed(true);
+          throw e;
+        }
         setLinked(false);
         return NO_CHECK_INS;
       }
@@ -35,31 +51,41 @@ export function useCheckIns(now: () => Date = () => new Date()) {
     CHECK_INS_MS,
   );
   const { reload, setData } = read;
-  const shown = useRef(month);
+  const month = asked ?? read.data.month;
+  const monthState = read.data.month === month ? 'ready' : monthFailed ? 'failed' : 'loading';
 
-  // A new month is a new read; the plan and the last week are the same in every month.
-  useEffect(() => {
-    if (shown.current === month) return;
-    shown.current = month;
-    setData((c) => ({ ...c, month, entries: [] }));
-    void reload();
-  }, [month, reload, setData]);
+  const step = useCallback(
+    (delta: -1 | 1) => {
+      const next = stepMonth(month, delta);
+      wantedMonth.current = next;
+      setAsked(next);
+      setMonthFailed(false);
+      void reload();
+    },
+    [month, reload],
+  );
 
-  const step = useCallback((delta: -1 | 1) => setMonth((m) => stepMonth(m, delta)), []);
-
+  /** One save at a time, each with the newest plan, so a slow answer never undoes a later tap. */
   const savePlan = useCallback(
     async (plan: CheckInPlan) => {
-      const { on, every, at, days, questions } = plan;
-      let before = plan;
-      setData((c) => {
-        before = c.plan;
-        return { ...c, plan };
-      });
-      const saved = await hubAction('check-ins', () => api.saveCheckInPlan({ on, every, at, days, questions }));
-      setData((c) => ({ ...c, plan: saved ?? before }));
-      if (!saved) return false;
-      showSnackbar({ message: saved.on ? i18n.t('goose.checkIns.planOn') : i18n.t('goose.checkIns.planOff'), tone: 'success' });
-      return true;
+      wantedPlan.current = plan;
+      setPending(plan);
+      if (sending.current) return;
+      sending.current = true;
+      let saved: CheckInPlan | null = null;
+      for (let next: CheckInPlan | null = plan; next; ) {
+        const { on, every, at, days, questions } = next;
+        const kept = await hubAction('check-ins', () => api.saveCheckInPlan({ on, every, at, days, questions }));
+        if (kept) {
+          writes.current += 1;
+          setData((c) => ({ ...c, plan: kept }));
+        }
+        saved = kept;
+        next = wantedPlan.current === next ? null : wantedPlan.current;
+      }
+      sending.current = false;
+      setPending(null);
+      if (saved) showSnackbar({ message: saved.on ? i18n.t('goose.checkIns.planOn') : i18n.t('goose.checkIns.planOff'), tone: 'success' });
     },
     [setData],
   );
@@ -69,11 +95,15 @@ export function useCheckIns(now: () => Date = () => new Date()) {
     async (askedOn: string, answers: CheckInAnswers, note: string) => {
       const kept = await hubAction('check-ins', () => api.answerCheckIn({ asked_on: askedOn, answers, note: note.trim() || null }));
       if (!kept) return false;
+      writes.current += 1;
+      // Shown even if the read after it fails.
+      const put = (day: CheckInDay) => (day.date === kept.askedOn ? { ...day, entry: kept } : day);
+      setData((c) => ({ ...c, today: put(c.today), yesterday: put(c.yesterday) }));
       await reload();
       showSnackbar({ message: i18n.t('goose.checkIns.saved'), tone: 'success' });
       return true;
     },
-    [reload],
+    [reload, setData],
   );
 
   const remove = useCallback(
@@ -84,10 +114,17 @@ export function useCheckIns(now: () => Date = () => new Date()) {
         confirmLabel: i18n.t('goose.checkIns.delete'),
         destructive: true,
       });
-      if (!yes) return false;
-      const gone = await hubAction('check-ins', () => api.deleteCheckIn(entry.id).then(() => true));
-      if (gone) await reload();
-      return gone === true;
+      if (!yes) return;
+      await hubAction('check-ins', async () => {
+        try {
+          await api.deleteCheckIn(entry.id);
+        } catch (e) {
+          // Another phone of theirs deleted it first.
+          if (!(e instanceof ApiError && e.status === 404)) throw e;
+        }
+      });
+      writes.current += 1;
+      await reload();
     },
     [reload],
   );
@@ -100,17 +137,17 @@ export function useCheckIns(now: () => Date = () => new Date()) {
         confirmLabel: i18n.t('goose.checkIns.deleteAll'),
         destructive: true,
       });
-      if (!yes) return false;
+      if (!yes) return;
       const gone = await hubAction('check-ins', () => api.deleteAllCheckIns().then(() => true));
-      if (!gone) return false;
+      writes.current += 1;
       await reload();
-      showSnackbar({ message: i18n.t('goose.checkIns.deletedAll'), tone: 'success' });
-      return true;
+      if (gone) showSnackbar({ message: i18n.t('goose.checkIns.deletedAll'), tone: 'success' });
     },
     [reload],
   );
 
-  return { ...read, linked, month, actions: { reload, step, savePlan, answer, remove, removeAll } };
+  const data = pending ? { ...read.data, plan: pending } : read.data;
+  return { ...read, data, linked, month, monthState, actions: { reload, step, savePlan, answer, remove, removeAll } };
 }
 
 export type UseCheckIns = ReturnType<typeof useCheckIns>;

@@ -34,13 +34,18 @@ const pond = jest.mocked(api);
 const NOTE = 'knee hurts on the stairs';
 const entry: CheckIn = { id: 'c1', askedOn: '2026-12-23', answers: { sleep: 4 }, note: NOTE };
 const held: CheckIns = { ...NO_CHECK_INS, today: { date: '2026-12-23', entry }, month: '2026-12', entries: [entry] };
-const december = () => new Date(2026, 11, 23);
+/** An answer the test gives when it chooses. */
+function later<T>() {
+  let settle!: (value: T) => void;
+  const promise = new Promise<T>((done) => (settle = done));
+  return { promise, settle };
+}
 
 let tree: ReactTestRenderer;
 async function mount(): Promise<{ readonly vm: UseCheckIns }> {
   let latest!: UseCheckIns;
   const Probe = () => {
-    latest = useCheckIns(december);
+    latest = useCheckIns();
     return null;
   };
   await act(async () => {
@@ -65,12 +70,34 @@ afterEach(async () => {
   warned.mockRestore();
 });
 
-it('reads this month, and another when stepped to', async () => {
+it("reads the Pond's own month, and another when stepped to", async () => {
   const screen = await mount();
-  expect(pond.checkIns).toHaveBeenLastCalledWith('2026-12');
+  expect(pond.checkIns).toHaveBeenLastCalledWith(undefined);
+  expect([screen.vm.month, screen.vm.monthState]).toEqual(['2026-12', 'ready']);
   expect(screen.vm.data.entries).toEqual([entry]);
+  pond.checkIns.mockResolvedValue({ ...held, month: '2026-11', entries: [] });
   await act(async () => screen.vm.actions.step(-1));
   expect(pond.checkIns).toHaveBeenLastCalledWith('2026-11');
+  expect([screen.vm.month, screen.vm.monthState]).toEqual(['2026-11', 'ready']);
+});
+
+it('never takes a slow month for the one now chosen, nor a failed one for an empty one', async () => {
+  const screen = await mount();
+  const november = later<CheckIns>();
+  pond.checkIns.mockImplementation((month) => (month === '2026-11' ? november.promise : Promise.resolve({ ...held, month: month!, entries: [] })));
+  await act(async () => screen.vm.actions.step(-1));
+  expect(screen.vm.monthState).toBe('loading');
+  await act(async () => screen.vm.actions.step(-1));
+  expect([screen.vm.data.month, screen.vm.monthState]).toEqual(['2026-10', 'ready']);
+  await act(async () => november.settle({ ...held, month: '2026-11' }));
+  expect([screen.vm.data.month, screen.vm.monthState]).toEqual(['2026-10', 'ready']);
+
+  pond.checkIns.mockRejectedValue(new ApiError('no', 500, null));
+  await act(async () => screen.vm.actions.step(-1));
+  expect([screen.vm.month, screen.vm.monthState]).toEqual(['2026-09', 'failed']);
+  pond.checkIns.mockResolvedValue({ ...held, month: '2026-09' });
+  await act(async () => screen.vm.actions.reload());
+  expect(screen.vm.monthState).toBe('ready');
 });
 
 it('says the phone is not linked, and is not a failure', async () => {
@@ -94,6 +121,31 @@ it('puts the plan back when the Pond refuses it', async () => {
   pond.saveCheckInPlan.mockResolvedValue(on);
   await act(async () => void (await screen.vm.actions.savePlan({ ...NO_PLAN, on: true })));
   expect(screen.vm.data.plan).toEqual(on);
+});
+
+it('sends overlapping plan changes one at a time, and ends on the last one', async () => {
+  const screen = await mount();
+  const first = { ...NO_PLAN, on: true };
+  const last = { ...first, at: '21:00' };
+  const slow = later<typeof first>();
+  pond.saveCheckInPlan.mockReturnValueOnce(slow.promise).mockResolvedValueOnce({ ...last, nextAt: '2026-12-23T18:00:00Z' });
+  const stale = later<CheckIns>();
+  pond.checkIns.mockReturnValueOnce(stale.promise);
+  await act(async () => {
+    void screen.vm.actions.reload();
+    void screen.vm.actions.savePlan(first);
+    void screen.vm.actions.savePlan({ ...first, at: '20:30' });
+    void screen.vm.actions.savePlan(last);
+  });
+  expect(pond.saveCheckInPlan).toHaveBeenCalledTimes(1);
+  expect(screen.vm.data.plan).toEqual(last);
+  pond.checkIns.mockResolvedValue({ ...held, plan: last });
+  await act(async () => slow.settle(first));
+  expect(pond.saveCheckInPlan).toHaveBeenCalledTimes(2);
+  expect(pond.saveCheckInPlan).toHaveBeenLastCalledWith(expect.objectContaining({ at: '21:00' }));
+  // Read before the saves and answered after them: it still holds the old plan.
+  await act(async () => stale.settle(held));
+  expect(screen.vm.data.plan).toEqual(last);
 });
 
 it('says whether an answer was kept, and never logs it', async () => {
@@ -122,4 +174,13 @@ it('deletes nothing before a yes', async () => {
   await act(async () => void (await screen.vm.actions.remove(entry, async () => true)));
   expect(pond.deleteCheckIn).toHaveBeenCalledWith('c1');
   expect(screen.vm.data.entries).toEqual([]);
+});
+
+it('counts an entry already deleted elsewhere as deleted', async () => {
+  const screen = await mount();
+  pond.deleteCheckIn.mockRejectedValue(new ApiError('gone', 404, null));
+  pond.checkIns.mockResolvedValue({ ...held, entries: [] });
+  await act(async () => void (await screen.vm.actions.remove(entry, async () => true)));
+  expect(screen.vm.data.entries).toEqual([]);
+  expect(currentSnackbar()).toBeNull();
 });

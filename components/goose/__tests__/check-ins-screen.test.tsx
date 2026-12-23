@@ -32,6 +32,7 @@ function vm(change: Partial<UseCheckIns> = {}): Partial<UseCheckIns> {
     data: { ...NO_CHECK_INS, plan: { ...NO_PLAN, questions: ['sleep', 'pain'] }, today: { date: '2026-12-23', entry: null }, yesterday: { date: '2026-12-22', entry: null } },
     linked: true,
     month: '2026-12',
+    monthState: 'ready',
     loading: false,
     failed: false,
     error: null,
@@ -41,15 +42,21 @@ function vm(change: Partial<UseCheckIns> = {}): Partial<UseCheckIns> {
 }
 
 let tree: ReactTestRenderer;
+const screen = () => (
+  <InkProvider>
+    <GooseCheckInsScreen />
+  </InkProvider>
+);
 async function show(change?: Partial<UseCheckIns>) {
   mockVm = vm(change);
   await act(async () => {
-    tree = create(
-      <InkProvider>
-        <GooseCheckInsScreen />
-      </InkProvider>,
-    );
+    tree = create(screen());
   });
+}
+/** What the next poll brings. */
+async function poll(change: Partial<UseCheckIns['data']>) {
+  mockVm = { ...mockVm, data: { ...mockVm.data!, ...change } };
+  await act(async () => tree.update(screen()));
 }
 afterEach(async () => {
   await act(async () => tree.unmount());
@@ -87,6 +94,39 @@ it('answers for yesterday when that is the day chosen', async () => {
   await press('Bad');
   await press('Save');
   expect(mockAnswer).toHaveBeenCalledWith('2026-12-22', { sleep: 2 }, '');
+});
+
+it('keeps what was tapped while another day is open, and past midnight', async () => {
+  await show();
+  await press('Severe');
+  await press('Yesterday');
+  expect(off('Save')).toBe(true);
+  await press('Today');
+  expect(off('Save')).toBe(false);
+
+  await poll({ today: { date: '2026-12-24', entry: null }, yesterday: { date: '2026-12-23', entry: null } });
+  mockAnswer.mockResolvedValue(true);
+  await press('Save');
+  expect(mockAnswer).toHaveBeenCalledWith('2026-12-23', { pain: 5 }, '');
+});
+
+it('shows what another phone saved, unless something here is not saved yet', async () => {
+  await show();
+  const today = { date: '2026-12-23', entry: { id: 'c1', askedOn: '2026-12-23', answers: { sleep: 4 as const }, note: null } };
+  await poll({ today });
+  expect(off('Save changes')).toBe(false);
+  await press('Good');
+  expect(off('Save changes')).toBe(true);
+  await poll({ today: { ...today, entry: { ...today.entry, answers: { sleep: 1 as const } } } });
+  expect(off('Save changes')).toBe(true);
+});
+
+it('says a month could not be read, and never that it is empty', async () => {
+  await show({ monthState: 'failed' });
+  expect(words(tree.root)).toContain('That month could not be read.');
+  expect(words(tree.root)).not.toContain('Nothing for this month.');
+  await press('Try again');
+  expect(mockVm.actions!.reload).toHaveBeenCalled();
 });
 
 it('asks nothing of a phone linked to nobody', async () => {
