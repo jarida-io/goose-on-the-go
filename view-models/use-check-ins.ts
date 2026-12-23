@@ -27,24 +27,25 @@ export function useCheckIns() {
   const read = useHubRead<CheckIns>(
     'check-ins',
     async () => {
-      try {
-        for (;;) {
-          const [month, before] = [wantedMonth.current, writes.current];
+      for (;;) {
+        const [month, before] = [wantedMonth.current, writes.current];
+        try {
           const mine = await api.checkIns(month ?? undefined);
           // Out of date before it arrived: another month was chosen, or something was saved.
           if (month !== wantedMonth.current || before !== writes.current) continue;
           setLinked(true);
           setMonthFailed(false);
           return mine;
+        } catch (e) {
+          if (month !== wantedMonth.current) continue;
+          // Not a failure to retry: the Pond serves these only to a phone linked to a member.
+          if (refusalReason(e) !== 'not_linked') {
+            setMonthFailed(true);
+            throw e;
+          }
+          setLinked(false);
+          return NO_CHECK_INS;
         }
-      } catch (e) {
-        // Not a failure to retry: the Pond serves these only to a phone linked to a member.
-        if (refusalReason(e) !== 'not_linked') {
-          setMonthFailed(true);
-          throw e;
-        }
-        setLinked(false);
-        return NO_CHECK_INS;
       }
     },
     NO_CHECK_INS,
@@ -80,6 +81,11 @@ export function useCheckIns() {
           writes.current += 1;
           setData((c) => ({ ...c, plan: kept }));
         }
+        // A save that timed out may have been kept: show what the Pond has, not a guess.
+        if (!kept && wantedPlan.current === next) {
+          writes.current += 1;
+          await reload();
+        }
         saved = kept;
         next = wantedPlan.current === next ? null : wantedPlan.current;
       }
@@ -87,7 +93,7 @@ export function useCheckIns() {
       setPending(null);
       if (saved) showSnackbar({ message: saved.on ? i18n.t('goose.checkIns.planOn') : i18n.t('goose.checkIns.planOff'), tone: 'success' });
     },
-    [setData],
+    [reload, setData],
   );
 
   /** Resolves false when the Pond did not keep it, so the screen can hold on to what was typed. */
@@ -106,6 +112,7 @@ export function useCheckIns() {
     [reload, setData],
   );
 
+  /** Resolves true when it is gone, so the screen can let go of what was typed over it. */
   const remove = useCallback(
     async (entry: CheckIn, ask: ConfirmFn) => {
       const yes = await ask({
@@ -114,19 +121,25 @@ export function useCheckIns() {
         confirmLabel: i18n.t('goose.checkIns.delete'),
         destructive: true,
       });
-      if (!yes) return;
-      await hubAction('check-ins', async () => {
+      if (!yes) return false;
+      const gone = await hubAction('check-ins', async () => {
         try {
           await api.deleteCheckIn(entry.id);
         } catch (e) {
           // Another phone of theirs deleted it first.
           if (!(e instanceof ApiError && e.status === 404)) throw e;
         }
+        return true;
       });
       writes.current += 1;
+      if (gone) {
+        const cleared = (day: CheckInDay) => (day.entry?.id === entry.id ? { ...day, entry: null } : day);
+        setData((c) => ({ ...c, today: cleared(c.today), yesterday: cleared(c.yesterday), entries: c.entries.filter((e) => e.id !== entry.id) }));
+      }
       await reload();
+      return gone === true;
     },
-    [reload],
+    [reload, setData],
   );
 
   const removeAll = useCallback(
@@ -137,13 +150,15 @@ export function useCheckIns() {
         confirmLabel: i18n.t('goose.checkIns.deleteAll'),
         destructive: true,
       });
-      if (!yes) return;
+      if (!yes) return false;
       const gone = await hubAction('check-ins', () => api.deleteAllCheckIns().then(() => true));
       writes.current += 1;
+      if (gone) setData((c) => ({ ...c, today: { ...c.today, entry: null }, yesterday: { ...c.yesterday, entry: null }, week: [], entries: [] }));
       await reload();
       if (gone) showSnackbar({ message: i18n.t('goose.checkIns.deletedAll'), tone: 'success' });
+      return gone === true;
     },
-    [reload],
+    [reload, setData],
   );
 
   const data = pending ? { ...read.data, plan: pending } : read.data;

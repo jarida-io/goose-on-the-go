@@ -131,9 +131,9 @@ export function readCheckIns(raw: unknown): CheckIns | null {
   };
 }
 
-/** The questions to show for a day: the plan's, and any other the member has already answered. */
-export function questionsFor(plan: CheckInPlan, entry: CheckIn | null): CheckInQuestion[] {
-  return CHECK_IN_QUESTIONS.filter((q) => plan.questions.includes(q) || entry?.answers[q] !== undefined);
+/** The questions to show for a day: the plan's, and any other answered in one of `given`. */
+export function questionsFor(plan: CheckInPlan, ...given: (CheckInAnswers | undefined)[]): CheckInQuestion[] {
+  return CHECK_IN_QUESTIONS.filter((q) => plan.questions.includes(q) || given.some((answers) => answers?.[q] !== undefined));
 }
 
 /** The words for an answer. Pain runs from none to severe, the others from very bad to very good. */

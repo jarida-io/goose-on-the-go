@@ -17,6 +17,7 @@ jest.mock('@/components/ui/g-icon', () => ({ GIcon: () => null }));
 
 const mockAnswer = jest.fn();
 const mockSavePlan = jest.fn();
+const mockRemoveAll = jest.fn();
 let mockVm: Partial<UseCheckIns>;
 jest.mock('@/view-models/use-check-ins', () => ({ useCheckIns: () => mockVm }));
 jest.mock('@/view-models/use-content-state', () => ({ useContentState: () => 'ready' }));
@@ -36,7 +37,7 @@ function vm(change: Partial<UseCheckIns> = {}): Partial<UseCheckIns> {
     loading: false,
     failed: false,
     error: null,
-    actions: { reload: jest.fn(), step: jest.fn(), savePlan: mockSavePlan, answer: mockAnswer, remove: jest.fn(), removeAll: jest.fn() },
+    actions: { reload: jest.fn(), step: jest.fn(), savePlan: mockSavePlan, answer: mockAnswer, remove: jest.fn(), removeAll: mockRemoveAll },
     ...change,
   };
 }
@@ -119,6 +120,53 @@ it('shows what another phone saved, unless something here is not saved yet', asy
   expect(off('Save changes')).toBe(true);
   await poll({ today: { ...today, entry: { ...today.entry, answers: { sleep: 1 as const } } } });
   expect(off('Save changes')).toBe(true);
+});
+
+it('drops nothing typed while a save is out, for either day', async () => {
+  await show();
+  const settle: ((kept: boolean) => void)[] = [];
+  mockAnswer.mockImplementation(() => new Promise<boolean>((done) => settle.push(done)));
+  await press('Severe');
+  await press('Save');
+  await press('Yesterday');
+  await press('Bad');
+  // Today was kept: the member stays on yesterday, with what they tapped there.
+  await act(async () => settle[0](true));
+  expect(off('Save')).toBe(false);
+  await press('Save');
+  expect(mockAnswer).toHaveBeenLastCalledWith('2026-12-22', { sleep: 2 }, '');
+  await press('Today');
+  await press('Good');
+  await press('Save');
+  await act(async () => settle[1](true));
+  // Yesterday's save ending does not open today's card, whose own save is still out.
+  expect(off('Good')).toBe(true);
+  await act(async () => settle[2](false));
+  expect(off('Good')).toBe(false);
+  expect(off('Save')).toBe(false);
+});
+
+it('lets go of a tap taken back, so the day on the Pond shows', async () => {
+  await show();
+  await press('Good');
+  await press('Good');
+  await poll({ today: { date: '2026-12-23', entry: { id: 'c1', askedOn: '2026-12-23', answers: { sleep: 4 }, note: null } } });
+  expect(off('Save changes')).toBe(false);
+});
+
+it('never saves deleted answers again, or one whose question is not shown', async () => {
+  const today = { date: '2026-12-23', entry: { id: 'c1', askedOn: '2026-12-23', answers: { sleep: 4 as const, pain: 5 as const }, note: 'private' } };
+  await show();
+  await poll({ today });
+  await press('Bad');
+  mockRemoveAll.mockResolvedValue(true);
+  await press('Delete all my answers');
+  await poll({ today: { date: '2026-12-23', entry: null } });
+  expect(off('Save')).toBe(true);
+
+  await press('Severe');
+  await poll({ plan: { ...NO_PLAN, questions: ['sleep'] } });
+  expect(button('Severe')).toBeDefined();
 });
 
 it('says a month could not be read, and never that it is empty', async () => {

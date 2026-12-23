@@ -92,10 +92,22 @@ it('never takes a slow month for the one now chosen, nor a failed one for an emp
   await act(async () => november.settle({ ...held, month: '2026-11' }));
   expect([screen.vm.data.month, screen.vm.monthState]).toEqual(['2026-10', 'ready']);
 
-  pond.checkIns.mockRejectedValue(new ApiError('no', 500, null));
+  // A month already left that fails says nothing about the one now loading.
+  let fail!: (e: Error) => void;
+  const [slow, open] = [new Promise<CheckIns>((_, no) => (fail = no)), later<CheckIns>()];
+  pond.checkIns.mockReturnValueOnce(slow).mockReturnValue(open.promise);
+  await act(async () => screen.vm.actions.step(1));
   await act(async () => screen.vm.actions.step(-1));
-  expect([screen.vm.month, screen.vm.monthState]).toEqual(['2026-09', 'failed']);
-  pond.checkIns.mockResolvedValue({ ...held, month: '2026-09' });
+  await act(async () => screen.vm.actions.step(-1));
+  await act(async () => fail(new ApiError('no', 500, null)));
+  expect([screen.vm.month, screen.vm.monthState]).toEqual(['2026-09', 'loading']);
+  await act(async () => open.settle({ ...held, month: '2026-09' }));
+  expect(screen.vm.monthState).toBe('ready');
+
+  pond.checkIns.mockReset().mockRejectedValue(new ApiError('no', 500, null));
+  await act(async () => screen.vm.actions.step(-1));
+  expect([screen.vm.month, screen.vm.monthState]).toEqual(['2026-08', 'failed']);
+  pond.checkIns.mockResolvedValue({ ...held, month: '2026-08' });
   await act(async () => screen.vm.actions.reload());
   expect(screen.vm.monthState).toBe('ready');
 });
@@ -183,4 +195,21 @@ it('counts an entry already deleted elsewhere as deleted', async () => {
   await act(async () => void (await screen.vm.actions.remove(entry, async () => true)));
   expect(screen.vm.data.entries).toEqual([]);
   expect(currentSnackbar()).toBeNull();
+});
+
+it('takes deleted answers off the screen even when the read after it fails', async () => {
+  const screen = await mount();
+  pond.deleteAllCheckIns.mockResolvedValue(undefined);
+  pond.checkIns.mockRejectedValue(new ApiError('no', 500, null));
+  await act(async () => void (await screen.vm.actions.removeAll(async () => true)));
+  expect([screen.vm.data.entries, screen.vm.data.today.entry]).toEqual([[], null]);
+});
+
+it('shows the plan the Pond kept when only its answer was lost', async () => {
+  const screen = await mount();
+  const on = { ...NO_PLAN, on: true };
+  pond.saveCheckInPlan.mockRejectedValue(new ApiError('timed out', 0, null));
+  pond.checkIns.mockResolvedValue({ ...held, plan: on });
+  await act(async () => void (await screen.vm.actions.savePlan(on)));
+  expect(screen.vm.data.plan).toEqual(on);
 });

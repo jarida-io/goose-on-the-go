@@ -28,8 +28,8 @@ describe('reading check-ins', () => {
 
   it('still shows a question that was answered and is no longer asked', () => {
     const asked = { questions: ['mood'] } as unknown as CheckInPlan;
-    expect(questionsFor(asked, readCheckIn(entry))).toEqual(['sleep', 'mood']);
-    expect(questionsFor(asked, null)).toEqual(['mood']);
+    expect(questionsFor(asked, readCheckIn(entry)?.answers)).toEqual(['sleep', 'mood']);
+    expect(questionsFor(asked, undefined)).toEqual(['mood']);
   });
 
   it('words an average as the answer nearest to it, and pain in its own words', () => {

@@ -62,7 +62,7 @@ function DayCard({ day, plan, draft, saving, onDraft, onSave }: DayCardProps) {
   return (
     <InkCard>
       <View style={styles.questions}>
-        {questionsFor(plan, day.entry).map((question) => (
+        {questionsFor(plan, day.entry?.answers, draft?.answers).map((question) => (
           <View key={question} style={styles.question}>
             <InkText weight="semibold">{t(checkInQuestionKey(question))}</InkText>
             <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={t(checkInQuestionKey(question))}>
@@ -183,17 +183,27 @@ export default function GooseCheckInsScreen() {
   // By date, not by "today": after midnight a day half answered is still on screen, as yesterday.
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [chosen, setChosen] = useState<string | null>(null);
-  const [saving, setSaving] = useState<string | null>(null);
+  const [saving, setSaving] = useState<readonly string[]>([]);
   const state = useContentState({ loading: vm.loading, failed: vm.failed, hasContent: !vm.loading && !vm.failed });
   const { today, yesterday, week, entries } = vm.data;
   const day = chosen && chosen === yesterday.date ? yesterday : today;
+  const forget = (date: string) => {
+    setDrafts(({ [date]: _dropped, ...others }) => others);
+    // A day with nothing unsaved needs no holding on to past midnight.
+    if (date === today.date) setChosen((c) => (c === date ? null : c));
+  };
+  const edit = (draft: Draft) => {
+    const saved = day.entry;
+    const same = draft.note === (saved?.note ?? '') && CHECK_IN_QUESTIONS.every((q) => draft.answers[q] === saved?.answers[q]);
+    if (same) return forget(day.date);
+    setDrafts((all) => ({ ...all, [day.date]: draft }));
+    setChosen(day.date);
+  };
   const save = async (draft: Draft) => {
-    setSaving(day.date);
-    if (await vm.actions.answer(day.date, draft.answers, draft.note)) {
-      setDrafts(({ [day.date]: _saved, ...others }) => others);
-      setChosen((date) => (day === today ? null : date));
-    }
-    setSaving(null);
+    const { date } = day;
+    setSaving((dates) => [...dates, date]);
+    if (await vm.actions.answer(date, draft.answers, draft.note)) forget(date);
+    setSaving((dates) => dates.filter((d) => d !== date));
   };
   const [y, m] = vm.month.split('-').map(Number);
   const monthName = y && m ? new Date(y, m - 1, 1).toLocaleDateString(i18n.language, { month: 'long', year: 'numeric' }) : vm.month;
@@ -235,11 +245,8 @@ export default function GooseCheckInsScreen() {
               day={day}
               plan={vm.data.plan}
               draft={drafts[day.date]}
-              saving={saving === day.date}
-              onDraft={(draft) => {
-                setDrafts((all) => ({ ...all, [day.date]: draft }));
-                setChosen(day.date);
-              }}
+              saving={saving.includes(day.date)}
+              onDraft={edit}
               onSave={(draft) => void save(draft)}
             />
           </ListSection>
@@ -289,12 +296,12 @@ export default function GooseCheckInsScreen() {
                     text={dayName(entry.askedOn)}
                     detail={[said(entry), entry.note].filter(Boolean).join('. ')}
                     detailLines={6}
-                    trailing={<RoundButton icon="trash" label={t('goose.checkIns.deleteDay', { day: dayName(entry.askedOn) })} onPress={() => void vm.actions.remove(entry, ask)} />}
+                    trailing={<RoundButton icon="trash" label={t('goose.checkIns.deleteDay', { day: dayName(entry.askedOn) })} onPress={async () => (await vm.actions.remove(entry, ask)) && forget(entry.askedOn)} />}
                   />
                 ))}
               </InsetGroup>
             ) : null}
-            <DangerQuietButton icon="trash" onPress={() => void vm.actions.removeAll(ask)}>
+            <DangerQuietButton icon="trash" onPress={async () => (await vm.actions.removeAll(ask)) && setDrafts({})}>
               {t('goose.checkIns.deleteAll')}
             </DangerQuietButton>
           </ListSection>
