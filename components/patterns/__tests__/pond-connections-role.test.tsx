@@ -89,6 +89,12 @@ it('keeps every control for a phone the Pond lets change them', async () => {
   expect(switches()).toEqual([false, false]);
 });
 
+it('tells a guest that guests may not change them', async () => {
+  await draw(false, { memberId: 'ada', role: 'guest' });
+  expect(text()).toContain('not guests');
+  expect(text()).not.toContain("couldn't check");
+});
+
 it('does not call a member’s phone unlinked when the Pond could not tell whose it is', async () => {
   await draw(false, { memberId: 'liz', role: 'member' });
   expect(text()).not.toContain("isn't linked");

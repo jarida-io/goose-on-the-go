@@ -52,7 +52,7 @@ export default function PondConnectionsScreen() {
   // The Pond's own answer: the phone that set it up may change these before it is linked to anyone.
   const [canChange, setCanChange] = useState(true);
   // The Pond also says no when it could not look up whose phone this is.
-  const notLinked = useRefusal()('linked');
+  const refused = useRefusal()('member');
   const [wifiSsid, setWifiSsid] = useState<string | null>(null);
   const [wifiState, setWifiState] = useState<string>('unknown');
   const [networks, setNetworks] = useState<WifiNet[]>([]);
@@ -204,7 +204,7 @@ export default function PondConnectionsScreen() {
     <>
       <SettingsScroll refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />}>
         <View style={styles.page}>
-          {canChange ? null : <InkNotice tone="neutral">{notLinked ?? t('caller.uncertain')}</InkNotice>}
+          {canChange ? null : <InkNotice tone="neutral">{refused ?? t('caller.uncertain')}</InkNotice>}
           {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
 
           <InkCard contentStyle={styles.card}>
