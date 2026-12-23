@@ -9,7 +9,9 @@ import type { TFunction } from 'i18next';
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 
+import type { NavGroup } from '@/constants/navigation';
 import { SETTINGS_PAGES } from '@/constants/settings-pages';
+import { refusalFor } from '@/models/caller';
 import type { SettingsPageId } from '@/models/pond-settings';
 import i18n from '@/services/i18n';
 import {
@@ -128,6 +130,18 @@ describe('developer rows', () => {
   it('are found in a development build, as the menu shows them', () => {
     expect(developerIn(true)).toBe(true);
   });
+});
+
+it('does not lead a guest to the Secrets page, which a member still finds', () => {
+  // Tools is opened from Developer today; a menu row is what brings its links into search.
+  const tools: NavGroup[] = [
+    { groupKey: 'settings.menu.home', items: [{ id: 'tools', labelKey: 'screens.settingsTools', icon: 'link', tile: 'orange', route: routeOfPage('tools') }] },
+  ];
+  const routesFor = (role: 'member' | 'guest') =>
+    buildSettingsIndex(t, tools, (need) => refusalFor({ memberId: 'liz', role }, need)).map((entry) => entry.route);
+  expect(routesFor('member')).toContain('/(stack)/secrets');
+  expect(routesFor('guest')).not.toContain('/(stack)/secrets');
+  expect(routesFor('guest')).toContain('/(stack)/extensions');
 });
 
 describe('the screen hook', () => {

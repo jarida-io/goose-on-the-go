@@ -253,6 +253,8 @@ it('says each refusal in plain words, and ends the run on anything else', () => 
   );
   expect(refusalWords(refusal(409, { error: 'model_not_ready' }), 'hey goose')).toBeNull();
   expect(describeTeachError(refusal(409, { error: 'model_not_ready' }))).toBe(i18n.t('teachVoice.error.modelNotReady'));
+  const someoneElses = { who_can_grant: 'owner', owners: ['Jerry'] };
+  expect(describeTeachError(refusal(403, someoneElses))).toBe(i18n.t('errors.ownerOnlyNamed', { owner: 'Jerry' }));
   expect(describeTeachError(new TypeError('network'))).toBe(i18n.t('teachVoice.error.failed'));
 });
 

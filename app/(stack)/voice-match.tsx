@@ -28,6 +28,7 @@ import { isUnavailable } from '@/models/content-state';
 import { memberStatus } from '@/models/voice-room';
 import type { VoicePrintMember } from '@/services/types';
 import { selectionTick } from '@/services/haptics';
+import { useRefusal } from '@/view-models/use-caller';
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { useVoicePrints } from '@/view-models/use-voice-prints';
@@ -44,6 +45,7 @@ export default function VoiceMatchScreen() {
   const open = useMemo(() => data.members.find((m) => m.profile_id === openId) ?? null, [data.members, openId]);
   const model = data.model;
   const ready = model?.state === 'ready';
+  const why = useRefusal()('member');
 
   const quietRefresh = useCallback(() => actions.refresh(), [actions]);
   const teach = useCallback(
@@ -90,12 +92,13 @@ export default function VoiceMatchScreen() {
                   ? t('voiceMatch.model.failed')
                   : t('voiceMatch.model.missing')
             }
-            description={model.state === 'failed' ? t('voiceMatch.model.failedBody') : t('voiceMatch.model.body')}
+            description={model.state === 'failed' && !why ? t('voiceMatch.model.failedBody') : t('voiceMatch.model.body')}
+            note={model.state === 'downloading' ? null : why}
             value={model.state === 'downloading' && model.progress !== null ? `${Math.round(model.progress * 100)}%` : null}
           >
             {model.state === 'downloading' ? <ProgressBar fraction={model.progress} /> : null}
           </SettingsRow>
-          {model.state === 'failed' || model.state === 'missing' ? (
+          {!why && (model.state === 'failed' || model.state === 'missing') ? (
             <SettingsRow label={t('voiceMatch.model.retry')} icon="download" tile="pink" action onPress={() => void actions.retryModel()} />
           ) : null}
         </SettingsGroup>

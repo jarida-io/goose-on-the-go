@@ -3,7 +3,11 @@
  * nothing on the Pond reads are left out, as the desktop hides them, so no switch does nothing.
  */
 
+import type { Need } from '@/models/caller';
 import type { SettingsPage, SettingsPageId } from '@/models/pond-settings';
+
+/** Pages the Pond refuses even to show some callers: left out of the menu and of search for them. */
+export const ROUTE_NEEDS: Partial<Record<string, Need>> = { '/(stack)/secrets': 'member' };
 
 const assistant: SettingsPage = {
   id: 'assistant',

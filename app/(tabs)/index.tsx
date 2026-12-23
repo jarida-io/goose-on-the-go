@@ -57,6 +57,7 @@ import { useHomeLayout, type HomeWidgetKey } from '@/view-models/use-home-layout
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { useRecentSessions } from '@/view-models/use-recent-sessions';
+import { useRefusal } from '@/view-models/use-caller';
 import { useDevices } from '@/view-models/use-devices';
 import { initialOf, useMember } from '@/view-models/use-household';
 import { useRightNow } from '@/view-models/use-right-now';
@@ -135,6 +136,7 @@ export default function HomeScreen() {
   const offline = hydrated && !online;
   const recent = useRecentSessions();
   const devices = useDevices();
+  const addRefused = useRefusal()('member');
   // The member the Pond attributes this phone to. No name when nobody has
   // claimed it — the first household profile is not necessarily whoever holds
   // this phone.
@@ -334,6 +336,7 @@ export default function HomeScreen() {
           <DevicesWidget
             devices={shownDevices}
             powerById={devices.data.powerById}
+            noAccess={devices.data.noAccess}
             online={devicesKnown ? { count: devices.data.onlineCount, total: devices.data.devices.length } : null}
             state={devicesState}
             error={devices.error}
@@ -345,12 +348,15 @@ export default function HomeScreen() {
                 icon="device"
                 title={t('home.noDevices')}
                 action={
-                  <InkButton variant="primary" onPress={() => router.push('/(stack)/commission-device')}>
-                    {t('home.addDevice')}
-                  </InkButton>
+                  addRefused ? null : (
+                    <InkButton variant="primary" onPress={() => router.push('/(stack)/commission-device')}>
+                      {t('home.addDevice')}
+                    </InkButton>
+                  )
                 }
               >
                 <InkText>{t('home.noDevicesBody')}</InkText>
+                {addRefused ? <InkText>{addRefused}</InkText> : null}
               </InkEmptyState>
             }
           />
@@ -358,7 +364,7 @@ export default function HomeScreen() {
       },
     };
     return layout.order.map((key) => all[key]).filter((w): w is BoardWidget => w !== null);
-  }, [layout.order, engine, hasIdeas, ideas, rightNow, now, recent, recentState, devices, shownDevices, devicesState, devicesKnown, handleDeviceToggle, ask, router, t]);
+  }, [layout.order, engine, hasIdeas, ideas, rightNow, now, recent, recentState, devices, shownDevices, devicesState, devicesKnown, handleDeviceToggle, addRefused, ask, router, t]);
 
   const shown = widgets.map((w) => w.key);
 

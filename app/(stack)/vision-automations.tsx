@@ -5,7 +5,8 @@
  * A starter is built from what the pond is watching for and who it knows by face, so it is offered
  * only when the pond would ever produce what it listens for, and it goes once it is added. The
  * rules are the same ones the Schedule screen lists among every other automation, narrowed to the
- * camera's, and edited in the same form.
+ * camera's, and edited in the same form. A guest, or a phone linked to nobody, reads them and is
+ * told why there is nothing to add.
  */
 
 import React, { useCallback, useState } from 'react';
@@ -27,6 +28,7 @@ import { Spacing } from '@/constants/spacing';
 import type { PeopleBlock, Starter } from '@/models/vision';
 import { confirm, reject, selectionTick } from '@/services/haptics';
 import type { Rule, RuleRequest } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 import { useScheduleMakers } from '@/view-models/use-schedule-makers';
 import { useVisionAutomations } from '@/view-models/use-vision-automations';
 
@@ -52,6 +54,7 @@ export default function VisionAutomationsScreen() {
   const styles = useSettingsStyles(makeStyles);
   const { data, loading, error, failed, adding, actions } = useVisionAutomations();
   const { madeBy } = useScheduleMakers();
+  const cannotAdd = useRefusal()('member');
   const state = useContentState({ loading, failed: failed || error !== null, hasContent: data.rules.length > 0 });
   const unavailable = isUnavailable(state);
   const pull = usePullToRefresh(actions.refresh);
@@ -84,15 +87,17 @@ export default function VisionAutomationsScreen() {
 
   return (
     <SettingsScroll refreshControl={<RefreshControl {...pull} />}>
-      <SettingsHeader icon="bolt" tile="amber" title={t('screens.visionAutomations')} description={t('visionAutomations.intro')} />
+      <SettingsHeader icon="bolt" tile="amber" title={t('screens.visionAutomations')} description={cannotAdd ?? t('visionAutomations.intro')} />
 
-      <View style={styles.actions}>
-        <InkButton variant="primary" icon="plus" onPress={() => setCreating(true)}>
-          {t('visionAutomations.new')}
-        </InkButton>
-      </View>
+      {cannotAdd ? null : (
+        <View style={styles.actions}>
+          <InkButton variant="primary" icon="plus" onPress={() => setCreating(true)}>
+            {t('visionAutomations.new')}
+          </InkButton>
+        </View>
+      )}
 
-      {data.starters.length > 0 || blockedNote ? (
+      {!cannotAdd && (data.starters.length > 0 || blockedNote) ? (
         <SettingsGroup title={t('visionAutomations.startersTitle')} footer={blockedNote}>
           {data.starters.map((starter) => (
             <SettingsRow
@@ -119,7 +124,7 @@ export default function VisionAutomationsScreen() {
 
       {state === 'empty' ? (
         <InkEmptyState icon="bolt" title={t('visionAutomations.emptyTitle')}>
-          <InkText>{t('visionAutomations.emptyBody')}</InkText>
+          {cannotAdd ? null : <InkText>{t('visionAutomations.emptyBody')}</InkText>}
         </InkEmptyState>
       ) : null}
 
@@ -153,6 +158,7 @@ export default function VisionAutomationsScreen() {
           open
           onClose={() => setEditing(null)}
           rule={editing}
+          madeBy={madeBy(editing.made_by)}
           onSubmit={(req) => actions.update(editing, req)}
           onDelete={() => actions.remove(editing)}
         />

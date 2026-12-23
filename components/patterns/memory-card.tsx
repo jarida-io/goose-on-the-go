@@ -13,6 +13,7 @@ import { InkBadge, InkButton, InkCard, InkText } from '@/components/ui/ink';
 
 import { isKept, segmentLabel } from '@/models/memory';
 import type { MemoryFragment } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 import { relativeWhen } from '@/view-models/use-chat-history';
 import { Spacing } from '@/constants/spacing';
 
@@ -24,6 +25,9 @@ export interface MemoryCardProps {
 
 export const MemoryCard = React.memo(function MemoryCard({ memory, onEdit, onDelete }: MemoryCardProps) {
   const { t } = useTranslation();
+  const refusal = useRefusal();
+  // What the whole home shares is the owner's to forget; the screen says so once, above the cards.
+  const forgettable = memory.profile_id !== null || refusal('owner') === null;
   const when = relativeWhen(memory.created_at, new Date(), undefined, t('sessions.yesterday'));
 
   return (
@@ -31,6 +35,7 @@ export const MemoryCard = React.memo(function MemoryCard({ memory, onEdit, onDel
       <View style={styles.badges}>
         {memory.segment ? <InkBadge tone="brand">{segmentLabel(memory.segment)}</InkBadge> : null}
         {isKept(memory) ? <InkBadge tone="neutral">{t('memories.card.kept')}</InkBadge> : null}
+        {forgettable ? null : <InkBadge tone="neutral">{t('memories.card.shared')}</InkBadge>}
       </View>
       <InkText>{memory.content}</InkText>
       <View style={styles.footer}>
@@ -39,9 +44,11 @@ export const MemoryCard = React.memo(function MemoryCard({ memory, onEdit, onDel
           <InkButton variant="quiet" icon="edit" onPress={() => onEdit(memory)}>
             {t('memories.card.edit')}
           </InkButton>
-          <InkButton variant="quiet" icon="trash" onPress={() => onDelete(memory)}>
-            {t('memories.card.forget')}
-          </InkButton>
+          {forgettable ? (
+            <InkButton variant="quiet" icon="trash" onPress={() => onDelete(memory)}>
+              {t('memories.card.forget')}
+            </InkButton>
+          ) : null}
         </View>
       </View>
     </InkCard>

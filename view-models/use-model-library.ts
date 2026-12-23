@@ -25,7 +25,7 @@ import type {
   ModelUse,
 } from '@/services/types';
 import { holderOf, isLive, roleOf, rollbackTarget, routeCategory, withRole } from '@/models/model-library';
-import { describeApiError, logFailure } from './describe-error';
+import { describeApiError, describeRoleRefusal, logFailure } from './describe-error';
 import { useLive } from './use-live';
 
 const LIBRARY_MS = 60_000;
@@ -133,21 +133,23 @@ async function loadDownloads(): Promise<void> {
 }
 
 function failure(e: unknown, fallback: string): string {
+  const role = describeRoleRefusal(e);
+  if (role) return role;
   if (e instanceof ApiError && e.detail) return e.detail;
   return describeApiError(e) ?? fallback;
 }
 
 /**
  * Say that a change did not take, at the foot of the screen, with Try again when trying again is
- * the same request. Every Models page and the setup step share this store, so the message has to
- * live outside any one of them; the engineer's half goes to the log.
+ * the same request and might be answered differently. Every Models page and the setup step share this
+ * store, so the message has to live outside any one of them; the engineer's half goes to the log.
  */
 function refused(scope: string, e: unknown, text: string, retry?: () => void): void {
   logFailure('models', `${scope} failed`, e);
   showSnackbar({
     message: text,
     tone: 'danger',
-    action: retry ? { label: i18n.t('common.retry'), onPress: retry } : undefined,
+    action: retry && !describeRoleRefusal(e) ? { label: i18n.t('common.retry'), onPress: retry } : undefined,
   });
 }
 

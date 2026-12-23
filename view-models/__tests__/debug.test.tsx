@@ -19,8 +19,10 @@ import {
   mergeNewestFirst,
   modelLabel,
 } from '@/models/debug';
-import { useDebug, type UseDebug } from '@/view-models/use-debug';
+import { setCaller } from '@/view-models/use-caller';
+import { STREAM_RETRY_MS, useDebug, type UseDebug } from '@/view-models/use-debug';
 
+jest.mock('@/providers/server-provider', () => ({ useServer: () => ({}) }));
 jest.mock('@/services/pond-trust', () => ({ assertPondTrust: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/services/api-client', () => {
   const actual = jest.requireActual('@/services/api-client');
@@ -333,6 +335,27 @@ describe('useDebug', () => {
     const m = await mount();
     await m.unmount();
     expect(stream.signal?.aborted).toBe(true);
+  });
+
+  it('does not ask again for a log only the owner may read', async () => {
+    jest.useFakeTimers();
+    pond.streamLogs.mockRejectedValue(new ApiError('GET → 403', 403, null, 'only the owner', { who_can_grant: 'owner' }));
+    const m = await mount();
+    await act(async () => jest.advanceTimersByTimeAsync(STREAM_RETRY_MS * 3));
+    expect(pond.streamLogs).toHaveBeenCalledTimes(1);
+    expect(m.vm.data.stream).toBe('refused');
+    await m.unmount();
+    jest.useRealTimers();
+  });
+
+  it('does not ask for the log at all once the Pond has said this is a member', async () => {
+    openStream();
+    act(() => setCaller({ memberId: 'liz', role: 'member' }));
+    const m = await mount();
+    expect(pond.streamLogs).not.toHaveBeenCalled();
+    expect(m.vm.data.stream).toBe('refused');
+    await m.unmount();
+    act(() => setCaller(undefined));
   });
 
   it('puts the switch back and says why when the Pond refuses it', async () => {

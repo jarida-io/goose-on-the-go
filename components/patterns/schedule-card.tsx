@@ -3,7 +3,8 @@
  *
  * The top of the card opens the schedule's own screen; the switch and Run now sit below
  * it as siblings, not inside the same pressable, so a flip of the switch is
- * never also read as a tap on the card.
+ * never also read as a tap on the card. Somebody who may not change it sees
+ * whether it is on, without a switch.
  */
 
 import React from 'react';
@@ -13,9 +14,10 @@ import { InkBadge, InkButton, InkCard, InkText } from '@/components/ui/ink';
 
 import { LabelledSwitch } from '@/components/patterns/labelled-switch';
 import { GPressable } from '@/components/ui/g-pressable';
-import { describeWhen, formatScheduleTime, isOneOff } from '@/models/schedule';
+import { describeWhen, formatScheduleTime, isOneOff, privateOwner } from '@/models/schedule';
 import { toggle } from '@/services/haptics';
 import type { Schedule } from '@/services/types';
+import { useScheduleRefusal } from '@/view-models/use-schedule-makers';
 import { Spacing } from '@/constants/spacing';
 
 export interface ScheduleCardProps {
@@ -41,11 +43,14 @@ export const ScheduleCard = React.memo(function ScheduleCard({
   madeBy = null,
 }: ScheduleCardProps) {
   const { t } = useTranslation();
+  const refusal = useScheduleRefusal();
+  const cannotChange = refusal(schedule, 'change');
   // When it runs in words, or the cron itself where there are none for it.
   const when = describeWhen(schedule, phoneZone);
   // The Pond cannot resume a paused one-off: it re-parses the `@once`
   // placeholder as a cron and answers 404, so a one-off gets no switch.
   const oneOff = isOneOff(schedule);
+  const state = schedule.paused ? t('schedule.card.paused') : t('schedule.card.enabled');
   // A one-off's line already says when it fires.
   const next = !oneOff && schedule.next_run ? t('schedule.card.next', { when: formatScheduleTime(schedule.next_run) }) : null;
 
@@ -82,30 +87,36 @@ export const ScheduleCard = React.memo(function ScheduleCard({
         </View>
       </GPressable>
 
-      <View style={styles.actions}>
-        {oneOff ? null : (
-          <LabelledSwitch
-            label={schedule.paused ? t('schedule.card.paused') : t('schedule.card.enabled')}
-            checked={!schedule.paused}
-            onChange={(on) => {
-              void toggle();
-              onSetPaused(schedule, !on);
-            }}
-          />
-        )}
-        {canRun ? (
-          <InkButton
-            variant="quiet"
-            size="sm"
-            icon="play"
-            disabled={schedule.currently_running || schedule.paused}
-            onPress={() => onRunNow(schedule)}
-            style={styles.runNow}
-          >
-            {t('schedule.card.runNow')}
-          </InkButton>
-        ) : null}
-      </View>
+      {cannotChange && privateOwner(schedule) != null ? (
+        <InkText size="sm" tone="secondary" style={styles.notYours}>{cannotChange}</InkText>
+      ) : (
+        <View style={styles.actions}>
+          {oneOff ? null : cannotChange ? (
+            <InkText size="sm" tone="secondary">{state}</InkText>
+          ) : (
+            <LabelledSwitch
+              label={state}
+              checked={!schedule.paused}
+              onChange={(on) => {
+                void toggle();
+                onSetPaused(schedule, !on);
+              }}
+            />
+          )}
+          {canRun && !refusal(schedule, 'run') ? (
+            <InkButton
+              variant="quiet"
+              size="sm"
+              icon="play"
+              disabled={schedule.currently_running || schedule.paused}
+              onPress={() => onRunNow(schedule)}
+              style={styles.runNow}
+            >
+              {t('schedule.card.runNow')}
+            </InkButton>
+          ) : null}
+        </View>
+      )}
     </InkCard>
   );
 });
@@ -124,4 +135,5 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
   },
   runNow: { alignSelf: 'flex-start' },
+  notYours: { marginTop: Spacing.md },
 });

@@ -241,6 +241,18 @@ describe('the other actions', () => {
     expect(m.vm.schedule?.paused).toBe(true);
   });
 
+  it.each(['setPaused', 'runNow'] as const)('offers no Try again for a %s only the owner may do', async (action) => {
+    const refusal = new ApiError('x', 403, null, 'x', { who_can_grant: 'owner', owners: ['Jerry'] });
+    pond.pauseSchedule.mockRejectedValue(refusal);
+    pond.runScheduleNow.mockRejectedValue(refusal);
+    const m = await mount();
+    await act(async () => {
+      await (action === 'setPaused' ? m.vm.actions.setPaused(true) : m.vm.actions.runNow());
+    });
+    expect(currentSnackbar()).toMatchObject({ tone: 'danger' });
+    expect(currentSnackbar()?.action).toBeUndefined();
+  });
+
   it('says so, with Try again, when the Pond refuses a run', async () => {
     pond.runScheduleNow.mockRejectedValue(new ApiError('x', 500, null));
     const m = await mount();

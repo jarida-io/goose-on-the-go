@@ -23,6 +23,7 @@ import { useConfirm } from '@/providers/confirm-provider';
 import { selectionTick, tap } from '@/services/haptics';
 import { homeLocationIsPinned } from '@/services/home-location';
 import type { PondSettings } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 import {
   llmModels,
   providerChoices,
@@ -295,7 +296,20 @@ export function providerLabel(provider: string, t: TFunction): string {
 export function ProviderRow({ settings, vm, field }: SpecialProps & { field: 'chat_provider' | 'llm_provider' }) {
   const { t } = useTranslation();
   const models = useModelChoices();
+  const refusal = useRefusal();
   const current = settings[field];
+  // The Pond counts this one as choosing which model answers.
+  const refused = field === 'chat_provider' ? refusal('owner') : null;
+  if (refused) {
+    return (
+      <SettingsRow
+        label={t('settings.provider.chatLabel')}
+        description={t('settings.provider.chatHint')}
+        value={providerLabel(current, t)}
+        note={refused}
+      />
+    );
+  }
   const providers = providerChoices(models.items, settings.mesh_enabled);
   const all = ['', ...providers, ...(current && !providers.includes(current) ? [current] : [])];
   return (

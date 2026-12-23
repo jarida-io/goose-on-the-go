@@ -10,6 +10,7 @@ import { ScheduleCard } from '@/components/patterns/schedule-card';
 import { ThemeProvider } from '@/providers/theme-provider';
 import { api } from '@/services/api-client';
 import type { Profile, Schedule } from '@/services/types';
+import { setCaller } from '@/view-models/use-caller';
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
@@ -117,6 +118,24 @@ describe('whose controls they are', () => {
     expect(text).toContain('Only they can change it.');
     expect(text).not.toContain('Edit');
     expect(text).not.toContain('Delete');
+  });
+
+  it("offers no switch and no Run now on someone else's card, the owner included", async () => {
+    mockMedicine.made_by = 'grace';
+    act(() => setCaller({ memberId: 'jerry', role: 'owner' }));
+    const text = shownText(
+      await render(<ScheduleCard schedule={mockMedicine} canRun phoneZone="Africa/Nairobi" onOpen={jest.fn()} onSetPaused={jest.fn()} onRunNow={jest.fn()} />),
+    );
+    expect(text).toContain('Only they can change it.');
+    expect(text).not.toContain('Run now');
+    act(() => setCaller(undefined));
+  });
+
+  it('asks nobody else about a run their reminder missed', async () => {
+    mockMedicine.made_by = 'grace';
+    mockMedicine.missed_run = { due_at: '2026-10-02T17:00:00Z' };
+    expect(shownText(await render(<ScheduleDetailScreen />))).not.toContain('Skip');
+    delete mockMedicine.missed_run;
   });
 
   it('offers them on your own, whose words the Pond shows you', async () => {

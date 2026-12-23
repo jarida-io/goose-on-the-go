@@ -35,6 +35,7 @@ import {
   type SetupStep,
 } from '@/models/owner-setup';
 import { genericPhoneName } from '@/models/ble-setup';
+import { refreshCaller } from './use-caller';
 import { describeApiError } from './describe-error';
 import { openSetupChecklist } from './use-setup-checklist';
 import { markGettingReady, markSetupDone } from './use-setup-gate';
@@ -338,6 +339,8 @@ export function useOwnerSetup(): UseOwnerSetup {
           void drafts.remove([profileId]).catch(() => {});
         }
         if (result.interview) setInterview(await openingInterview(result.interview.profileId));
+        // The Pond has just linked this phone to its owner, and Home must not call it nobody's.
+        await refreshCaller();
         setPhase('finished');
         return true;
       }

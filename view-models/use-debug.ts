@@ -28,13 +28,15 @@ import {
   type CommandTiming,
   type LogItem,
 } from '@/models/debug';
-import { describeApiError } from './describe-error';
+import { describeApiError, describeRoleRefusal, logFailure } from './describe-error';
+import { useRefusal } from './use-caller';
 
 export const STREAM_RETRY_MS = 5_000;
 /** After a 503: the other viewers are not about to leave. */
 export const STREAM_BUSY_RETRY_MS = 30_000;
 
-export type StreamState = 'connecting' | 'live' | 'busy' | 'offline';
+/** `refused`: the log is the owner's to read, so nothing is retried. */
+export type StreamState = 'connecting' | 'live' | 'busy' | 'offline' | 'refused';
 
 export interface UseDebug {
   data: {
@@ -83,6 +85,7 @@ export function useDebug(): UseDebug {
   const [deviceNames, setDeviceNames] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [skipped, setSkipped] = useState(0);
   const [stream, setStream] = useState<StreamState>('connecting');
+  const ownerOnly = useRefusal()('owner') !== null;
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState({ debug: false, rollback: false });
   const [error, setError] = useState<string | null>(null);
@@ -132,7 +135,7 @@ export function useDebug(): UseDebug {
   }, [load]);
 
   useEffect(() => {
-    if (testPond !== true) return;
+    if (testPond !== true || ownerOnly) return;
     const controller = new AbortController();
     let retry: ReturnType<typeof setTimeout> | null = null;
 
@@ -177,6 +180,11 @@ export function useDebug(): UseDebug {
         );
       } catch (e) {
         if (controller.signal.aborted) return;
+        if (describeRoleRefusal(e)) {
+          logFailure('debug', 'log stream refused', e);
+          setStream('refused');
+          return;
+        }
         if (e instanceof ApiError && e.status === 503) {
           setStream('busy');
           wait = STREAM_BUSY_RETRY_MS;
@@ -194,7 +202,7 @@ export function useDebug(): UseDebug {
       controller.abort();
       if (retry) clearTimeout(retry);
     };
-  }, [testPond, readChat]);
+  }, [testPond, ownerOnly, readChat]);
 
   const setDebug = useCallback(async (enabled: boolean) => {
     setBusy((b) => ({ ...b, debug: true }));
@@ -227,7 +235,7 @@ export function useDebug(): UseDebug {
   }, [readChat]);
 
   return {
-    data: { testPond, debug, chat, lines, items, timings, deviceNames, skipped, stream },
+    data: { testPond, debug, chat, lines, items, timings, deviceNames, skipped, stream: ownerOnly ? 'refused' : stream },
     loading,
     busy,
     error,

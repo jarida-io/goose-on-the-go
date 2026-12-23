@@ -61,7 +61,8 @@ export interface UseVoiceAgent {
 
 /** Why a save was refused, when the refusal is not a list of fields. */
 export function describeVoiceAgentError(e: unknown): string {
-  if (e instanceof ApiError && e.status === 403) return i18n.t('voiceAgent.error.guest');
+  // The Pond lets anyone it knows change it, so a 403 is a phone linked to nobody.
+  if (e instanceof ApiError && e.status === 403) return i18n.t('caller.notLinked');
   return describeApiError(e) ?? i18n.t('voiceAgent.error.saveFailed');
 }
 

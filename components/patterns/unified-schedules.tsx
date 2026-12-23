@@ -34,6 +34,7 @@ import { deviceTimeZone, privateOwner } from '@/models/schedule';
 import { useServer } from '@/providers/server-provider';
 import { selectionTick } from '@/services/haptics';
 import type { Rule, RuleRequest, Schedule } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 import { useContentState } from '@/view-models/use-content-state';
 import { useReloadOnPull } from '@/view-models/use-pull-to-refresh';
 import { useRules } from '@/view-models/use-rules';
@@ -74,6 +75,7 @@ export function UnifiedSchedulesView({
   const schedulesVm = useSchedules();
   const rulesVm = useRules();
   const makers = useScheduleMakers();
+  const cannotAdd = useRefusal()('member');
   const refreshAll = useCallback(async () => {
     await Promise.all([schedulesVm.actions.refresh(), rulesVm.actions.refresh()]);
   }, [schedulesVm.actions, rulesVm.actions]);
@@ -228,6 +230,8 @@ export function UnifiedSchedulesView({
 
   return (
     <View style={styles.body}>
+      {cannotAdd ? <InkText size="sm" tone="secondary">{cannotAdd}</InkText> : null}
+
       {/* Filter pills matching Conversations */}
       <ScrollView
         horizontal
@@ -329,7 +333,7 @@ export function UnifiedSchedulesView({
                 style={styles.kindSwitch}
               >
                 <Text style={[styles.kindTitle, { color: theme.color.text }]}>
-                  {createKind === 'automation' ? 'New Automation' : 'New Schedule'}
+                  {createKind === 'automation' ? t('schedule.list.newAutomation') : t('schedule.list.newSchedule')}
                 </Text>
                 <View style={{ transform: [{ rotate: '90deg' }] }}>
                   <GIcon name="chevron-right" size={14} color={theme.color.textSecondary} />
@@ -478,6 +482,7 @@ export function UnifiedSchedulesView({
           open
           onClose={() => setEditingRule(null)}
           rule={editingRule}
+          madeBy={makers.madeBy(editingRule.made_by)}
           onSubmit={(req) => rulesVm.actions.update(editingRule, req)}
           onDelete={() => rulesVm.actions.remove(editingRule)}
         />

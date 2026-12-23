@@ -2,9 +2,10 @@
  * HomeManagementScreen — the household's rooms, and the Pond this phone is paired with.
  *
  * A room is a record of its own on the Pond, so one can be made before anything is in it, and
- * renamed without touching its devices. Deleting one moves its devices to Unassigned first, since
- * the Pond keeps a room that still has a device. Unassigned can be neither renamed nor deleted. A
- * Pond from before rooms had ids only names them on its devices: those are shown, not changed.
+ * renamed without touching its devices. Deleting one moves its devices to Unassigned, since the Pond
+ * keeps a room that still has a device. Unassigned can be neither renamed nor deleted. A guest sees
+ * the rooms without changing them. A Pond from before rooms had ids only names them on its devices:
+ * those are shown, not changed.
  */
 
 import React, { useCallback, useState } from 'react';
@@ -27,6 +28,7 @@ import { useServer } from '@/providers/server-provider';
 import { useSnackbar } from '@/providers/snackbar-provider';
 import { hostOf } from '@/services/discovery';
 import { confirm, reject } from '@/services/haptics';
+import { useRefusal } from '@/view-models/use-caller';
 import { usePondSettings } from '@/view-models/use-pond-settings';
 import { UNASSIGNED_ROOM, roomLabel, useDevices, type DeviceRoom } from '@/view-models/use-devices';
 
@@ -42,6 +44,8 @@ export default function HomeManagementScreen() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const snackbar = useSnackbar();
   const { devices, rooms } = data;
+  const why = useRefusal()('member');
+  const editable = data.roomsEditable && !why;
   const state = useContentState({ loading, failed, hasContent: rooms.length > 0 });
   const unavailable = isUnavailable(state);
   const pull = usePullToRefresh(actions.refresh);
@@ -60,10 +64,12 @@ export default function HomeManagementScreen() {
       if (!yes) return;
       // Try again deletes the same room: the household already agreed to it.
       const send = async () => {
-        const refused = await actions.deleteRoom(room);
+        let final = false;
+        const refused = await actions.deleteRoom(room, () => (final = true));
         if (refused) {
           void reject();
-          snackbar.show({ message: refused, tone: 'danger', action: { label: t('common.retry'), onPress: () => void send() } });
+          const action = final ? undefined : { label: t('common.retry'), onPress: () => void send() };
+          snackbar.show({ message: refused, tone: 'danger', action });
         } else {
           void confirm();
         }
@@ -88,16 +94,16 @@ export default function HomeManagementScreen() {
       {state === 'loading' ? <InkSpinner label={t('pond.checking')} /> : null}
       {/* A list that failed to load is unknown, not empty. */}
       {unavailable ? <ContentUnavailable state={state} reason={error} onRetry={actions.refresh} /> : null}
-      {state === 'empty' ? <SettingsMessage>{t('rooms.noDevices')}</SettingsMessage> : null}
+      {state === 'empty' ? <SettingsMessage>{t(why ? 'rooms.none' : 'rooms.noDevices')}</SettingsMessage> : null}
 
       {!unavailable && state !== 'loading' ? (
         <SettingsGroup
           title={t('sections.rooms')}
           inset={TILE_INSET}
-          footer={data.roomsEditable ? t('rooms.footer') : t('rooms.readOnly')}
+          footer={data.roomsEditable ? (why ?? t('rooms.footer')) : t('rooms.readOnly')}
         >
           {rooms.map((room) =>
-            room.id === UNASSIGNED_ROOM || !data.roomsEditable ? (
+            room.id === UNASSIGNED_ROOM || !editable ? (
               <SettingsRow
                 key={room.id}
                 icon={room.id === UNASSIGNED_ROOM ? 'device' : 'home'}
@@ -126,7 +132,7 @@ export default function HomeManagementScreen() {
               />
             ),
           )}
-          {data.roomsEditable ? (
+          {editable ? (
             <SettingsRow key="add" icon="plus" tile="purple" label={t('rooms.add')} action onPress={() => setSheet({ room: null })} />
           ) : null}
         </SettingsGroup>

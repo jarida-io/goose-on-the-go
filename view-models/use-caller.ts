@@ -33,32 +33,39 @@ export function setCaller(next: Caller | undefined): void {
   listeners.forEach((l) => l());
 }
 
+/** Which read may be believed: one begun later, or another pairing, puts the earlier ones out. */
+let reading = 0;
+
 /**
- * Read who this phone is while the app is in front, and on every return to it. A failed read keeps
- * the last answer; another pairing starts with none.
+ * Read who this phone is now: something just linked it, or may have. A failed read keeps the last
+ * answer. Never rejects.
+ */
+export async function refreshCaller(): Promise<void> {
+  const mine = ++reading;
+  try {
+    const self = await api.deviceSelf();
+    if (mine === reading) setCaller(callerOf(self));
+  } catch (e) {
+    logFailure('caller', 'could not read who this phone is', e);
+  }
+}
+
+/**
+ * Read who this phone is while the app is in front, and on every return to it. Another pairing
+ * starts with no answer.
  */
 export function useCallerReader(): void {
   const { hydrated, paired, profileId } = useServer();
   useEffect(() => {
     if (!hydrated || !paired) return;
-    let current = true;
-    const loop = liveLoop(
-      () =>
-        api
-          .deviceSelf()
-          .then((self) => {
-            if (current) setCaller(callerOf(self));
-          })
-          .catch((e: unknown) => logFailure('caller', 'could not read who this phone is', e)),
-      () => CALLER_MS,
-    );
+    const loop = liveLoop(refreshCaller, () => CALLER_MS);
     if (AppState.currentState !== 'background') loop.start();
     const listening = AppState.addEventListener('change', (state) => {
       if (state === 'active') loop.start();
       else if (state === 'background') loop.stop();
     });
     return () => {
-      current = false;
+      reading += 1;
       listening.remove();
       loop.stop();
       setCaller(undefined);

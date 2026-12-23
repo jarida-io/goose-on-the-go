@@ -17,10 +17,10 @@ import { AppState } from 'react-native';
 import { useServer } from '@/providers/server-provider';
 import { ApiError, api } from '@/services/api-client';
 import i18n from '@/services/i18n';
-import { showSnackbar } from '@/services/snackbar';
+import { showSnackbar, type SnackbarAction } from '@/services/snackbar';
 import type { CreateScheduleRequest, Schedule } from '@/services/types';
 import { SAMPLE_SCHEDULES, isRule, pondAsksIfMissed, pondKeepsMakers, timedSchedules } from '@/models/schedule';
-import { describeApiError } from './describe-error';
+import { describeApiError, describeRoleRefusal } from './describe-error';
 import { usePondCapability } from './use-pond-capability';
 import { MIN_POLL_MS, useLive } from './use-live';
 
@@ -70,6 +70,16 @@ export interface UseSchedules {
   };
 }
 
+function isPrivateReminder(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 403 && (e.body as { code?: unknown } | null)?.code === 'private_reminder';
+}
+
+/** Try again for a refused change, or nothing where the Pond would refuse the same person again. */
+export function retryAction(e: unknown, again: () => void): SnackbarAction | undefined {
+  if (isPrivateReminder(e) || describeRoleRefusal(e) !== null) return undefined;
+  return { label: i18n.t('common.retry'), onPress: again };
+}
+
 /**
  * What a schedule or rule failure means here. A 400 from the scheduler names
  * the field it disliked, so that sentence is shown as it came; a 503 is the
@@ -78,9 +88,7 @@ export interface UseSchedules {
 export function describeScheduleError(e: unknown): string | null {
   if (e instanceof ApiError) {
     if (e.status === 400 && e.detail) return e.detail;
-    if (e.status === 403 && (e.body as { code?: unknown } | null)?.code === 'private_reminder') {
-      return i18n.t('schedule.errors.privateNotYours');
-    }
+    if (isPrivateReminder(e)) return i18n.t('schedule.errors.privateNotYours');
     if (e.status === 404) return i18n.t('schedule.errors.gone');
     if (e.status === 503) return i18n.t('schedule.errors.noScheduler');
   }
@@ -271,7 +279,7 @@ export function useSchedules(): UseSchedules {
         showSnackbar({
           message: describeScheduleError(e) ?? i18n.t('schedule.errors.saveFailed'),
           tone: 'danger',
-          action: { label: i18n.t('common.retry'), onPress: () => void retry.current.setPaused(schedule, paused) },
+          action: retryAction(e, () => void retry.current.setPaused(schedule, paused)),
         });
       }
     },
@@ -304,7 +312,7 @@ export function useSchedules(): UseSchedules {
         showSnackbar({
           message: describeScheduleError(e) ?? i18n.t('schedule.errors.saveFailed'),
           tone: 'danger',
-          action: { label: i18n.t('common.retry'), onPress: () => void retry.current.runNow(schedule) },
+          action: retryAction(e, () => void retry.current.runNow(schedule)),
         });
       } finally {
         starting.current.delete(schedule.id);

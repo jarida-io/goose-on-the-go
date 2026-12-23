@@ -45,6 +45,7 @@ import {
 
 import { ChromePill } from '@/components/patterns/chrome-pill';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
+import { NotLinked } from '@/components/patterns/not-linked';
 import { ChromePuck, PUCK_SIZE } from '@/components/patterns/chrome-puck';
 import { ConversationList } from '@/components/patterns/conversation-list';
 import { ConversationWall, WALL_GUTTER } from '@/components/patterns/conversation-wall';
@@ -62,10 +63,10 @@ import type { TranslationKey } from '@/services/i18n';
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { isUnavailable } from '@/models/content-state';
+import { useCaller } from '@/view-models/use-caller';
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import {
-  HISTORY_TABS,
   useChatHistory,
   type HistoryFilter,
   type HistoryTab,
@@ -112,11 +113,12 @@ export default function ConversationsScreen() {
   const router = useRouter();
   const reduced = useReduceMotion();
   const history = useChatHistory();
+  const role = useCaller()?.role;
   const chrome = useChromeScroll();
   const restoreChrome = useChromeRestore();
   const barInset = useBottomBarInset();
 
-  const { cards, sections, total, query, filter, tab, view } = history.data;
+  const { cards, sections, total, query, filter, tab, tabs, view } = history.data;
   const { refresh, setQuery, setFilter, setTab, setView, remove, removeMany } = history.actions;
 
   const [searching, setSearching] = useState(false);
@@ -195,15 +197,15 @@ export default function ConversationsScreen() {
           Math.abs(g.dx) > 18 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
         onPanResponderRelease: (_e, g) => {
           if (Math.abs(g.dx) < 40) return;
-          const idx = HISTORY_TABS.indexOf(tabRef.current);
+          const idx = tabs.indexOf(tabRef.current);
           if (idx === -1) return;
           const nextIdx = g.dx > 0 ? idx - 1 : idx + 1;
-          if (nextIdx >= 0 && nextIdx < HISTORY_TABS.length) {
-            pickTabRef.current(HISTORY_TABS[nextIdx]);
+          if (nextIdx >= 0 && nextIdx < tabs.length) {
+            pickTabRef.current(tabs[nextIdx]);
           }
         },
       }),
-    [],
+    [tabs],
   );
 
   const compose = useCallback(() => {
@@ -367,7 +369,7 @@ export default function ConversationsScreen() {
         style={styles.tabs}
         contentContainerStyle={styles.tabsRow}
       >
-        {HISTORY_TABS.map((id) => (
+        {tabs.map((id) => (
           <View
             key={id}
             style={{ opacity: tab === id ? 1 : 0.45 }}
@@ -407,9 +409,15 @@ export default function ConversationsScreen() {
     >
       {t('chat.history.noneBody')}
     </InkEmptyState>
+  ) : role === null ? (
+    <NotLinked />
   ) : (
     <InkEmptyState icon="chat" title={t(TAB_EMPTY[tab].title)}>
-      {t(TAB_EMPTY[tab].body)}
+      {role === 'guest' && tab === 'room'
+        ? t('chat.history.noRoomGuestBody')
+        : role === 'guest' && tab === 'other'
+          ? t('chat.history.noOtherGuestBody')
+          : t(TAB_EMPTY[tab].body)}
     </InkEmptyState>
   );
 

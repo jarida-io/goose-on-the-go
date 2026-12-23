@@ -270,6 +270,23 @@ describe('switching and deleting', () => {
     await m.unmount();
   });
 
+  it('offers no second try for a switch or a delete that is not this person’s to make', async () => {
+    const old = note('language');
+    const notTheirs = new ApiError('POST → 403', 403, null, 'a guest may not', { who_can_grant: 'owner', owners: ['Jerry'] });
+    pond.listPromptExtras.mockResolvedValue([old]);
+    pond.savePromptExtra.mockRejectedValue(notTheirs);
+    pond.deletePromptExtra.mockRejectedValue(notTheirs);
+    const m = await mount();
+    for (const change of [() => m.vm.actions.setActive(old, false), () => m.vm.actions.remove(old)]) {
+      resetSnackbar();
+      await act(change);
+      expect(m.vm.data.extras).toEqual([old]);
+      expect(currentSnackbar()?.message).toContain('Jerry');
+      expect(currentSnackbar()?.action).toBeUndefined();
+    }
+    await m.unmount();
+  });
+
   it('deletes by key once', async () => {
     const old = note('language');
     pond.listPromptExtras.mockResolvedValue([old, note('tone', { sort_order: 1 })]);

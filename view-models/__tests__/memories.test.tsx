@@ -315,6 +315,13 @@ describe('useConsolidation', () => {
     await act(async () => currentSnackbar()?.action?.onPress());
     await flush();
     expect(pond.stopConsolidation).toHaveBeenCalledTimes(3);
+
+    const body = { who_can_grant: 'owner', owners: ['Jerry'] };
+    pond.stopConsolidation.mockRejectedValue(new ApiError('POST → 403', 403, null, 'not for guests', body));
+    await act(async () => m.vm.actions.stop());
+    await flush();
+    expect(currentSnackbar()?.message).toBe(i18n.t('errors.ownerOnlyNamed', { owner: 'Jerry' }));
+    expect(currentSnackbar()?.action).toBeUndefined();
     warn.mockRestore();
     await m.unmount();
   });

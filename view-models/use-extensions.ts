@@ -15,7 +15,7 @@ import { ApiError, api } from '@/services/api-client';
 import i18n from '@/services/i18n';
 import { showSnackbar } from '@/services/snackbar';
 import type { Extension, MarketplaceExtension, SecretRequirement } from '@/services/types';
-import { describeApiError } from './describe-error';
+import { describeApiError, describeRoleRefusal } from './describe-error';
 import { signInExtension } from './extension-sign-in';
 import { useLive } from './use-live';
 
@@ -140,7 +140,9 @@ export function useExtensions(): UseExtensions {
         showSnackbar({
           message: describeApiError(e) ?? i18n.t('errors.generic'),
           tone: 'danger',
-          action: { label: i18n.t('common.retry'), onPress: () => void retry.current.setEnabled(name, enabled) },
+          action: describeRoleRefusal(e)
+            ? undefined
+            : { label: i18n.t('common.retry'), onPress: () => void retry.current.setEnabled(name, enabled) },
         });
       }
     },
@@ -197,7 +199,7 @@ export function useExtensions(): UseExtensions {
       showSnackbar({
         message: describeApiError(e) ?? i18n.t('errors.generic'),
         tone: 'danger',
-        action: { label: i18n.t('common.retry'), onPress: () => void retry.current.remove(name) },
+        action: describeRoleRefusal(e) ? undefined : { label: i18n.t('common.retry'), onPress: () => void retry.current.remove(name) },
       });
     }
   }, []);

@@ -21,10 +21,11 @@ import { SettingsGroup, SettingsRow } from '@/components/settings/settings-list'
 import { SettingsSlider } from '@/components/settings/settings-slider';
 import { useSettingsMetrics, useSettingsStyles, type SettingsColors, type SettingsType } from '@/components/settings/settings-theme';
 import { Spacing } from '@/constants/spacing';
-import { STRICTNESS_STEP, describeSamples, strictnessRange, toPercent } from '@/models/faces';
+import { STRICTNESS_STEP, describeSamples, sampleCount, strictnessRange, toPercent } from '@/models/faces';
 import { useConfirm } from '@/providers/confirm-provider';
 import { confirm as confirmed, reject, selectionTick } from '@/services/haptics';
 import type { FacePerson } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 import { useFaceEnrolment } from '@/view-models/use-faces';
 import { useVisionStatus } from '@/view-models/use-vision-status';
 
@@ -48,11 +49,31 @@ export interface FaceSheetProps {
 }
 
 export function FaceSheet(props: FaceSheetProps) {
-  const { person, onClose } = props;
+  const { person, onClose, defaultThreshold } = props;
+  const refusal = useRefusal();
+  const why = person ? refusal({ member: person.profile_id }) : null;
   return (
     <InkSheet open={person !== null} onClose={onClose} title={person?.name ?? ''}>
-      {person ? <FaceBody {...props} person={person} /> : null}
+      {person && why ? <FaceFacts person={person} defaultThreshold={defaultThreshold} why={why} /> : null}
+      {person && !why ? <FaceBody {...props} person={person} /> : null}
     </InkSheet>
+  );
+}
+
+/** What the pond holds of somebody whose face this phone may not change. */
+function FaceFacts({ person, defaultThreshold, why }: { person: FacePerson; defaultThreshold: number; why: string }) {
+  const { t } = useTranslation();
+  return (
+    <SettingsGroup footer={why}>
+      <SettingsRow
+        label={person.enrollments > 0 ? t('faces.person.known') : t('faces.person.notKnown')}
+        value={sampleCount(person.enrollments)}
+      />
+      <SettingsRow
+        label={t('faces.strictness.title')}
+        description={t('faces.strictness.readout', { percent: toPercent(person.threshold ?? defaultThreshold) })}
+      />
+    </SettingsGroup>
   );
 }
 

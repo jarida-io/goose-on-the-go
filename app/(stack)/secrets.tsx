@@ -5,7 +5,8 @@
  * services define one, and adds, replaces and deletes them. It can never show a value, because the
  * Pond never sends one back: the value field is masked and write-only, and empties on submit.
  *
- * Reached from Settings, Tools, beside Extensions and Web search, whose credentials these are.
+ * Reached from Settings, Tools, beside Extensions and Web search, whose credentials these are. The
+ * Pond will not even name them to a guest or a phone linked to nobody, who is told so instead.
  */
 
 import React, { useCallback } from 'react';
@@ -25,9 +26,24 @@ import { useThemedStyles } from '@/hooks/use-themed-styles';
 import { SECRET_KEY_MAX } from '@/models/secrets';
 import { useConfirm } from '@/providers/confirm-provider';
 import { confirm, reject } from '@/services/haptics';
+import { NotLinked } from '@/components/patterns/not-linked';
+import { useCaller, useRefusal } from '@/view-models/use-caller';
 import { secretName, useSecrets, type SecretRow } from '@/view-models/use-secrets';
 
 export default function SecretsScreen() {
+  const styles = useThemedStyles(makeStyles);
+  const { t } = useTranslation();
+  const refused = useRefusal()('member');
+  const unlinked = useCaller()?.role === null;
+  if (!refused) return <SecretsPage />;
+  return (
+    <View style={[styles.container, styles.scroll]}>
+      {unlinked ? <NotLinked /> : <InkNotice tone="info">{t('secrets.membersOnly')}</InkNotice>}
+    </View>
+  );
+}
+
+function SecretsPage() {
   const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   // Not `confirm`: that name is the success haptic here.

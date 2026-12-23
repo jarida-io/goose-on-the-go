@@ -13,7 +13,7 @@ import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { isUnavailable } from '@/models/content-state';
 import { useContentState } from '@/view-models/use-content-state';
 import { PullSectionsProvider, usePullSections, usePullToRefresh } from '@/view-models/use-pull-to-refresh';
-import { SETTINGS_PAGES } from '@/constants/settings-pages';
+import { ROUTE_NEEDS, SETTINGS_PAGES } from '@/constants/settings-pages';
 import type { TranslationKey } from '@/services/i18n';
 import {
   type SettingItem,
@@ -26,6 +26,7 @@ import { hapticsEnabled, saveHapticsPreference, selectionTick } from '@/services
 import { saveStayConnectedPreference, stayConnectedEnabled } from '@/services/background-connection';
 import { replyNoticesEnabled, saveReplyNoticePreference } from '@/services/reply-notices';
 import type { PondSettings } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 import { summarize, useSummaryExtras, type Extras } from '@/view-models/use-settings-extras';
 import { usePondSettings, type UsePondSettings } from '@/view-models/use-pond-settings';
 import {
@@ -80,6 +81,7 @@ interface Context {
   settings: PondSettings;
   vm: UsePondSettings;
   extras: Extras;
+  refusal: ReturnType<typeof useRefusal>;
   t: TFunction;
   restartNoted: boolean;
   go: (route: string) => void;
@@ -98,6 +100,8 @@ function rowsFor(item: SettingItem, i: number, ctx: Context): ReactElement[] {
   const update = vm.actions.update;
   if (item.kind === 'special') return specialRows(item.id, ctx);
   if (item.kind === 'link') {
+    const need = ROUTE_NEEDS[item.route];
+    if (need && ctx.refusal(need)) return [];
     return [
       <SettingsRow
         key={`link:${item.route}`}
@@ -214,7 +218,7 @@ function specialRows(id: SpecialId, ctx: Context): ReactElement[] {
     case 'location':
       return [<LocationRows key={id} {...props} />, <PhonePlaceRow key={`${id}-phone`} />];
     case 'retitle':
-      return [<RetitleRow key={id} />];
+      return ctx.refusal('member') ? [] : [<RetitleRow key={id} />];
     case 'retentionOverrides':
       return [<RetentionOverridesRow key={id} {...props} />];
     case 'speechCategories':
@@ -333,6 +337,7 @@ export function SettingsPageScreen({ page: id }: { page: SettingsPageId }) {
   const router = useRouter();
   const theme = useTheme();
   const vm = usePondSettings();
+  const refusal = useRefusal();
   const summaryIds = useMemo(() => linkSummaries(id), [id]);
   const extras = useSummaryExtras(summaryIds, vm.settings?.vision_camera_id ?? null);
   const [hapticsOn, setHapticsOn] = useState(hapticsEnabled);
@@ -364,6 +369,7 @@ export function SettingsPageScreen({ page: id }: { page: SettingsPageId }) {
       settings: settings ?? ({} as PondSettings),
       vm,
       extras,
+      refusal,
       t,
       go,
       theme,

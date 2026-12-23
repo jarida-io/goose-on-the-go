@@ -19,6 +19,7 @@ import { SettingsGroup, SettingsRow } from '@/components/settings/settings-list'
 import { describeEvent, describeFacts, requestFromEvent, whenOf } from '@/models/vision';
 import type { CameraEvent, RuleRequest } from '@/services/types';
 import { Spacing } from '@/constants/spacing';
+import { useCaller, useRefusal } from '@/view-models/use-caller';
 
 export interface VisionEventSheetProps {
   /** The event to show; the sheet is open while there is one. */
@@ -36,6 +37,8 @@ export function VisionEventSheet({ event, nameOf, acknowledging, onClose, onAckn
   const { t } = useTranslation();
   const theme = useInkTheme();
   const [making, setMaking] = useState(false);
+  const cannotMake = useRefusal()('member');
+  const unlinked = useCaller()?.role === null;
   const [added, setAdded] = useState(false);
 
   // What the sheet holds belongs to one opening: another event, or none, starts it clean.
@@ -117,9 +120,15 @@ export function VisionEventSheet({ event, nameOf, acknowledging, onClose, onAckn
               {t('visionEvents.acknowledge')}
             </InkButton>
           )}
-          <InkButton variant="quiet" block icon="bolt" onPress={() => setMaking(true)}>
-            {t('visionEvents.sheet.makeAutomation')}
-          </InkButton>
+          {cannotMake ? (
+            <InkText size="sm" tone="secondary">
+              {t(unlinked ? 'caller.notLinkedAutomation' : 'visionEvents.sheet.cannotMakeAutomation')}
+            </InkText>
+          ) : (
+            <InkButton variant="quiet" block icon="bolt" onPress={() => setMaking(true)}>
+              {t('visionEvents.sheet.makeAutomation')}
+            </InkButton>
+          )}
         </>
       ) : null}
     </InkSheet>

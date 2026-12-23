@@ -16,13 +16,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServer } from '@/providers/server-provider';
 import { ApiError, api, type PondApiClient } from '@/services/api-client';
 import type { Device, DeviceEvent, DeviceStatePatch, MatterStatus, Room, UpdateDeviceRequest } from '@/services/types';
+import { refusalFor } from '@/models/caller';
 import { ago } from '@/models/elapsed';
+import { isPlaceable } from '@/models/setup-rooms';
 import { COMMAND_MAX_WAIT_MS, commandKey, enqueue, sortWaiting, type WaitingCommand } from './command-queue';
-import { describeApiError, logFailure } from './describe-error';
+import { describeApiError, describeRoleRefusal, logFailure } from './describe-error';
 import { moveIntoRoom, unassignRoom } from './rooms';
+import { useCaller } from './use-caller';
 import { useLive } from './use-live';
 import { useScreenActive } from './use-screen-active';
 import i18n from '@/services/i18n';
+import { getInstallId } from '@/services/install-id';
 import { showSnackbar } from '@/services/snackbar';
 
 /**
@@ -122,6 +126,31 @@ export function supports(device: Device, verb: string): boolean {
  */
 export function isAppWindow(device: Device): boolean {
   return device.device_type?.toLowerCase() === 'desktop';
+}
+
+/**
+ * Another phone's, desktop's or terminal's row, which the Pond lets only that one change, whoever
+ * asks. False until this phone's own id is known.
+ */
+export function isAnotherClient(device: Device, ownId: string | null): boolean {
+  return ownId !== null && !isPlaceable(device) && device.id !== ownId;
+}
+
+/** The id of this phone's own row: the one it paired with. Null until it is read. */
+export function useOwnDeviceId(): string | null {
+  const [id, setId] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    getInstallId()
+      .then((own) => {
+        if (current) setId(own);
+      })
+      .catch((e: unknown) => console.warn('[devices] could not read this phone\'s own id', e));
+    return () => {
+      current = false;
+    };
+  }, []);
+  return id;
 }
 
 /**
@@ -286,6 +315,8 @@ export interface UseDevices {
     powerById: Record<string, boolean>;
     /** The power asked for by device id, while the Pond has not yet confirmed it. */
     waitingById: Record<string, boolean>;
+    /** Devices the Pond will not let this phone use. Only ever a guest's, or an unlinked phone's. */
+    noAccess: ReadonlySet<string>;
     /** Commands tapped while the Pond was out of reach, to be sent when it is back. */
     queued: WaitingCommand[];
     matter: MatterStatus | null;
@@ -316,8 +347,11 @@ export interface UseDevices {
     /** A new room, with the chosen devices moved into it. Resolves to the refusal, or null. */
     createRoom: (name: string, deviceIds: ReadonlySet<string>) => Promise<string | null>;
     renameRoom: (room: DeviceRoom, name: string) => Promise<string | null>;
-    /** Moves the room's devices to Unassigned, then deletes it, which the Pond allows only once it is empty. */
-    deleteRoom: (room: DeviceRoom) => Promise<string | null>;
+    /**
+     * Deletes the room, its devices moved to Unassigned when the Pond says it still has some.
+     * `onRoleRefused` runs when the refusal is about who is asking, so asking again cannot work.
+     */
+    deleteRoom: (room: DeviceRoom, onRoleRefused?: () => void) => Promise<string | null>;
     /** The room with this name, made if there is none yet: what a typed room in the device sheet means. */
     roomNamed: (name: string) => Promise<{ id: string } | { error: string }>;
   };
@@ -391,12 +425,18 @@ export function staleFor(updatedAt: number | null, failedAt: number | null): str
   return ago((failedAt - updatedAt) / 1000);
 }
 
+const NO_DEVICES: ReadonlySet<string> = new Set();
+
 export function useDevices(): UseDevices {
   const [devices, setDevices] = useState<Device[]>([]);
   const [roomList, setRoomList] = useState<Room[]>([]);
   const [roomsEditable, setRoomsEditable] = useState(true);
   const [powerById, setPowerById] = useState<Record<string, boolean>>({});
   const [waitingById, setWaitingById] = useState<Record<string, boolean>>({});
+  // Devices whose state the Pond declined to read for this phone, whoever holds it.
+  const [refusedReads, setRefusedReads] = useState(NO_DEVICES);
+  // A guest, or a phone linked to nobody: the callers the Pond holds to the devices they were given.
+  const held = refusalFor(useCaller(), 'member') !== null;
   const [matter, setMatter] = useState<MatterStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -422,9 +462,11 @@ export function useDevices(): UseDevices {
   // Written in an effect, not during render: a ref set while rendering is read back by whatever
   // renders next, which React does not promise, and the rule that forbids it is right here.
   const devicesRef = useRef<Device[]>([]);
+  const heldRef = useRef(held);
   useEffect(() => {
     devicesRef.current = devices;
-  }, [devices]);
+    heldRef.current = held;
+  }, [devices, held]);
 
   // What the snackbar's Try again calls: the current switch and removal, set below once made.
   const retry = useRef<Pick<UseDevices['actions'], 'setState' | 'remove'>>({
@@ -446,15 +488,17 @@ export function useDevices(): UseDevices {
    *
    * One dispatch call per device, in parallel, and a device that fails is simply
    * left unknown rather than failing the grid — a single unreachable bulb should
-   * not blank the screen.
+   * not blank the screen. One the Pond declined to read is noted apart from those.
    */
   const readPower = useCallback(async (list: Device[], startedAt: number) => {
+    const refused = new Set<string>();
     const readings = await Promise.all(
       list
         .filter((d) => supports(d, 'power'))
         .map(async (d) => {
           try {
             const result = await api.getDeviceState(d.id);
+            if (!result.success) refused.add(d.id);
             return [d.id, parsePowerState(result.content)] as const;
           } catch {
             return [d.id, undefined] as const;
@@ -467,6 +511,7 @@ export function useDevices(): UseDevices {
     if (!powerPollStillCurrent(startedAt, powerAppliedAt.current)) return;
     powerAppliedAt.current = startedAt;
     setPowerById((current) => mergePower(current, fresh, powerChangedAt.current, startedAt));
+    setRefusedReads(refused);
   }, []);
 
   // The base URL and bearer token arrive asynchronously; fetching before they
@@ -480,33 +525,49 @@ export function useDevices(): UseDevices {
    *
    * `unreachable` is a failure that says nothing about the command, on a Pond that will know its key
    * when it comes again. A refusal is said in the snackbar, with a Try again, rather than as a
-   * banner: the switch has already gone back, and that alone reads as a missed tap.
+   * banner: the switch has already gone back, and that alone reads as a missed tap. So is a command
+   * the Pond answered but did not carry out (`success: false`), without a Try again when the device
+   * is not this phone's to use.
    */
   const send = useCallback(async (command: WaitingCommand): Promise<'done' | 'unreachable' | 'refused'> => {
+    const listed = () => devicesRef.current.find((d) => d.id === command.deviceId);
+    const tryAgain = {
+      label: i18n.t('common.retry'),
+      onPress: () => {
+        const device = listed();
+        if (device) void retry.current.setState(device, command.patch);
+      },
+    };
     try {
       const answer = await api.setDeviceState(command.deviceId, command.patch, command.key);
       if (answer.idempotency_key === command.key) honoursKeys.current = true;
-      const actual = parsePowerState((await api.getDeviceState(command.deviceId)).content);
+      const reading = api.getDeviceState(command.deviceId);
+      // Already answered: a read-back that fails must not put a declined command in the queue.
+      const read = answer.success ? await reading : await reading.catch(() => null);
+      const actual = read ? parsePowerState(read.content) : undefined;
       if (actual !== undefined) {
         // The read-back is the newest thing known about this device; a poll already in
         // flight began before it and must not overwrite it.
         powerChangedAt.current[command.deviceId] = Date.now();
         setPowerById((current) => ({ ...current, [command.deviceId]: actual }));
       }
-      return 'done';
+      if (answer.success) return 'done';
+      console.warn('[devices] state change not done', command.deviceId, answer.content);
+      const name = listed()?.name ?? command.deviceId;
+      if (read && !read.success && heldRef.current) {
+        setRefusedReads((current) => new Set(current).add(command.deviceId));
+        showSnackbar({ message: i18n.t('devices.noAccessTo', { name }), tone: 'danger' });
+      } else {
+        showSnackbar({ message: i18n.t('devices.notDone', { name }), tone: 'danger', action: tryAgain });
+      }
+      return 'refused';
     } catch (e) {
       if (!(e instanceof ApiError) && honoursKeys.current) return 'unreachable';
       logFailure('devices', 'state change refused', e);
       showSnackbar({
         message: describeDeviceError(e) ?? i18n.t('errors.deviceNotSaved'),
         tone: 'danger',
-        action: {
-          label: i18n.t('common.retry'),
-          onPress: () => {
-            const device = devicesRef.current.find((d) => d.id === command.deviceId);
-            if (device) void retry.current.setState(device, command.patch);
-          },
-        },
+        action: describeRoleRefusal(e) ? undefined : tryAgain,
       });
       return 'refused';
     }
@@ -801,16 +862,22 @@ export function useDevices(): UseDevices {
   );
 
   const deleteRoom = useCallback(
-    async (room: DeviceRoom) => {
-      // Emptied first: the Pond keeps a room that still has a device in it.
-      const refused = await edit(unassignRoom(devices, room.id));
-      if (refused) return refused;
+    async (room: DeviceRoom, onRoleRefused?: () => void) => {
       try {
-        await api.deleteRoom(room.id);
+        try {
+          await api.deleteRoom(room.id);
+        } catch (e) {
+          if (!(e instanceof ApiError && e.status === 409)) throw e;
+          // Allowed, but it still has devices. Asked first, so a refusal leaves them in their room.
+          const refused = await edit(unassignRoom(devices, room.id));
+          if (refused) return refused;
+          await api.deleteRoom(room.id);
+        }
         setRoomList((current) => current.filter((r) => r.id !== room.id));
         return null;
       } catch (e) {
         logFailure('devices', 'room not deleted', e);
+        if (describeRoleRefusal(e)) onRoleRefused?.();
         return describeRoomError(e);
       }
     },
@@ -851,6 +918,7 @@ export function useDevices(): UseDevices {
       onlineCount: devices.filter((d) => d.is_online).length,
       powerById,
       waitingById,
+      noAccess: held ? refusedReads : NO_DEVICES,
       queued,
       matter,
       staleFor: staleFor(updatedAt, failedAt),

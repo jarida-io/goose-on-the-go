@@ -4,15 +4,20 @@
  *
  * Names that cannot be read are left off: the schedule itself is what the screen is for, and the
  * Pond still says who may change it when it refuses.
+ *
+ * `useScheduleRefusal` says why this phone may not change or run one, for the same card and screen.
  */
 
 import { useCallback, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
+import { privateOwner, promptOf } from '@/models/schedule';
 import { useServer } from '@/providers/server-provider';
 import { api } from '@/services/api-client';
 import i18n from '@/services/i18n';
-import type { Profile } from '@/services/types';
+import type { Profile, Schedule } from '@/services/types';
 import { logFailure } from './describe-error';
+import { useRefusal } from './use-caller';
 import { useLive } from './use-live';
 import { PROFILES_MS } from './use-profiles';
 
@@ -56,4 +61,26 @@ export function useScheduleMakers(): UseScheduleMakers {
     [members, me, several],
   );
   return { madeBy, oneOfSeveral: several && me !== null };
+}
+
+/**
+ * Why this phone may not change a schedule, or run it, in words; null when it may. Its maker or the
+ * owner changes one and any member runs it, but a private reminder is its member's alone, the owner
+ * included.
+ */
+export function useScheduleRefusal(): (schedule: Schedule, use: 'change' | 'run') => string | null {
+  const refusal = useRefusal();
+  const { t } = useTranslation();
+  return useCallback(
+    (schedule, use) => {
+      if (privateOwner(schedule) != null) {
+        // A Pond that keeps makers shows a private one's words to its member alone, and takes changes
+        // from nobody else. An older one hides them from everybody.
+        const theirs = promptOf(schedule) == null && schedule.made_by !== undefined;
+        return theirs ? t('schedule.errors.privateNotYours') : null;
+      }
+      return refusal(use === 'run' ? 'member' : { maker: schedule.made_by });
+    },
+    [refusal, t],
+  );
 }

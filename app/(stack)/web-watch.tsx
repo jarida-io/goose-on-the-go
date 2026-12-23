@@ -11,12 +11,14 @@ import { useTranslation } from 'react-i18next';
 import { InkButton, InkCard, InkChip, InkEyebrow, InkNotice, InkSpinner, InkSwitch, InkText } from '@/components/ui/ink';
 import { SendToChat } from '@/components/goose/send-to-chat';
 
+import { NotLinked } from '@/components/patterns/not-linked';
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import { siteOf } from '@/models/web-watches';
 import { useConfirm } from '@/providers/confirm-provider';
 import { confirm as confirmTick, toggle } from '@/services/haptics';
+import { useRefusal } from '@/view-models/use-caller';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { WATCH_INTERVALS, useWebWatch } from '@/view-models/use-web-watches';
 
@@ -27,6 +29,10 @@ function idOf(param: string | string[] | undefined): string {
 }
 
 export default function WebWatchScreen() {
+  return useRefusal()('linked') ? <NotLinked /> : <WebWatch />;
+}
+
+function WebWatch() {
   const { t } = useTranslation();
   const styles = useThemedStyles(makeStyles);
   const ask = useConfirm();

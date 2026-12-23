@@ -39,6 +39,7 @@ import { useThemedStyles } from '@/hooks/use-themed-styles';
 import { BRAVE_DASHBOARD_HOST, townSent, webSearchTone } from '@/models/web-search';
 import { useConfirm } from '@/providers/confirm-provider';
 import { confirm, reject, tap, toggle } from '@/services/haptics';
+import { useRefusal } from '@/view-models/use-caller';
 import { nearbyNote, statusLabel, useWebSearch } from '@/view-models/use-web-search';
 
 export default function WebSearchScreen() {
@@ -49,6 +50,7 @@ export default function WebSearchScreen() {
   const router = useRouter();
   const { data, loading, saving, removing, error, keyError, nearbyError, failed, unsupported, actions } =
     useWebSearch();
+  const refused = useRefusal()('member');
   const pull = usePullToRefresh(actions.refresh);
 
   const busy = saving || removing;
@@ -121,7 +123,9 @@ export default function WebSearchScreen() {
 
       {unsupported ? <InkNotice tone="warning">{t('webSearch.unsupported')}</InkNotice> : null}
 
-      {!unsupported ? (
+      {!unsupported && refused ? <InkNotice tone="info">{refused}</InkNotice> : null}
+
+      {!unsupported && !refused ? (
         <InkCard contentStyle={styles.card}>
           <InkTitle level={3}>{t('webSearch.keyLabel')}</InkTitle>
 

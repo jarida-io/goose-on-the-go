@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 import {
   InkBadge,
@@ -21,6 +22,7 @@ import { Spacing } from '@/constants/spacing';
 import { api } from '@/services/api-client';
 import { selectionTick } from '@/services/haptics';
 import { showSnackbar } from '@/services/snackbar';
+import { useRefusal } from '@/view-models/use-caller';
 
 interface WifiNet {
   ssid: string;
@@ -39,6 +41,7 @@ interface BtDevice {
 }
 
 export default function PondConnectionsScreen() {
+  const { t } = useTranslation();
   const theme = useInkTheme();
   const [loading, setLoading] = useState(true);
   const [scanningWifi, setScanningWifi] = useState(false);
@@ -46,6 +49,10 @@ export default function PondConnectionsScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // The Pond's own answer: the phone that set it up may change these before it is linked to anyone.
+  const [canChange, setCanChange] = useState(true);
+  // The Pond also says no when it could not look up whose phone this is.
+  const notLinked = useRefusal()('linked');
   const [wifiSsid, setWifiSsid] = useState<string | null>(null);
   const [wifiState, setWifiState] = useState<string>('unknown');
   const [networks, setNetworks] = useState<WifiNet[]>([]);
@@ -69,6 +76,7 @@ export default function PondConnectionsScreen() {
           devices: [],
         })),
       ]);
+      setCanChange(conn.can_change.allowed);
       setWifiSsid(conn.wifi.ssid);
       setWifiState(conn.wifi.state);
       setBtState(conn.bluetooth.state);
@@ -196,6 +204,7 @@ export default function PondConnectionsScreen() {
     <>
       <SettingsScroll refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />}>
         <View style={styles.page}>
+          {canChange ? null : <InkNotice tone="neutral">{notLinked ?? t('caller.uncertain')}</InkNotice>}
           {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
 
           <InkCard contentStyle={styles.card}>
@@ -252,39 +261,41 @@ export default function PondConnectionsScreen() {
                       .join(' · ')}
                   </InkText>
                 </View>
-                <View style={styles.actions}>
-                  {!net.active ? (
-                    <InkButton
-                      variant="primary"
-                      size="sm"
-                      loading={busy === `wifi:${net.ssid}`}
-                      onPress={() => {
-                        void selectionTick();
-                        if (net.secured && !net.saved) {
-                          setJoiningNet(net);
-                          setPassphrase('');
-                        } else {
-                          void joinWifi(net.ssid);
-                        }
-                      }}
-                    >
-                      Join
-                    </InkButton>
-                  ) : null}
-                  {net.saved && !net.active ? (
-                    <InkButton
-                      variant="quiet"
-                      size="sm"
-                      loading={busy === `forget-wifi:${net.ssid}`}
-                      onPress={() => {
-                        void selectionTick();
-                        void forgetWifi(net.ssid);
-                      }}
-                    >
-                      Forget
-                    </InkButton>
-                  ) : null}
-                </View>
+                {canChange ? (
+                  <View style={styles.actions}>
+                    {!net.active ? (
+                      <InkButton
+                        variant="primary"
+                        size="sm"
+                        loading={busy === `wifi:${net.ssid}`}
+                        onPress={() => {
+                          void selectionTick();
+                          if (net.secured && !net.saved) {
+                            setJoiningNet(net);
+                            setPassphrase('');
+                          } else {
+                            void joinWifi(net.ssid);
+                          }
+                        }}
+                      >
+                        Join
+                      </InkButton>
+                    ) : null}
+                    {net.saved && !net.active ? (
+                      <InkButton
+                        variant="quiet"
+                        size="sm"
+                        loading={busy === `forget-wifi:${net.ssid}`}
+                        onPress={() => {
+                          void selectionTick();
+                          void forgetWifi(net.ssid);
+                        }}
+                      >
+                        Forget
+                      </InkButton>
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
             ))}
           </InkCard>
@@ -295,18 +306,20 @@ export default function PondConnectionsScreen() {
                 <GIcon name="link" size={16} color={theme.color.accentLine} />
                 <InkEyebrow>BLUETOOTH & ACCESSORIES</InkEyebrow>
               </View>
-              <InkButton
-                variant="primary"
-                size="sm"
-                loading={scanningBt}
-                disabled={!btPowered}
-                onPress={() => {
-                  void selectionTick();
-                  void scanBt();
-                }}
-              >
-                Scan
-              </InkButton>
+              {canChange ? (
+                <InkButton
+                  variant="primary"
+                  size="sm"
+                  loading={scanningBt}
+                  disabled={!btPowered}
+                  onPress={() => {
+                    void selectionTick();
+                    void scanBt();
+                  }}
+                >
+                  Scan
+                </InkButton>
+              ) : null}
             </View>
 
             <View style={styles.row}>
@@ -318,7 +331,7 @@ export default function PondConnectionsScreen() {
               </View>
               <InkSwitch
                 checked={btPowered}
-                disabled={busy === 'bt-power'}
+                disabled={!canChange || busy === 'bt-power'}
                 onChange={(next) => {
                   void selectionTick();
                   void setBluetoothAdapter({ powered: next, pairable: next });
@@ -337,7 +350,7 @@ export default function PondConnectionsScreen() {
                 </View>
                 <InkSwitch
                   checked={btDiscoverable}
-                  disabled={busy === 'bt-power'}
+                  disabled={!canChange || busy === 'bt-power'}
                   onChange={(next) => {
                     void selectionTick();
                     void setBluetoothAdapter({ discoverable: next });
@@ -356,11 +369,13 @@ export default function PondConnectionsScreen() {
             {btDevices.length === 0 && !scanningBt ? (
               <View style={[styles.divided, { borderTopColor: theme.color.chrome }]}>
                 <InkEmptyState icon="link" title="No Bluetooth devices">
-                  <InkText size="sm" tone="secondary">
-                    {btPowered
-                      ? 'Tap Scan to discover nearby speakers, keyboards, and sensors.'
-                      : 'Turn on Bluetooth to scan and pair accessories.'}
-                  </InkText>
+                  {canChange ? (
+                    <InkText size="sm" tone="secondary">
+                      {btPowered
+                        ? 'Tap Scan to discover nearby speakers, keyboards, and sensors.'
+                        : 'Turn on Bluetooth to scan and pair accessories.'}
+                    </InkText>
+                  ) : null}
                 </InkEmptyState>
               </View>
             ) : null}
@@ -383,32 +398,34 @@ export default function PondConnectionsScreen() {
                     {[dev.connected ? 'Connected' : dev.paired ? 'Paired' : 'Available', dev.address].join(' · ')}
                   </InkText>
                 </View>
-                <View style={styles.actions}>
-                  <InkButton
-                    variant={dev.connected ? 'quiet' : 'primary'}
-                    size="sm"
-                    loading={busy === `bt:${dev.address}`}
-                    onPress={() => {
-                      void selectionTick();
-                      void toggleBt(dev);
-                    }}
-                  >
-                    {dev.connected ? 'Disconnect' : dev.paired ? 'Connect' : 'Pair'}
-                  </InkButton>
-                  {dev.paired ? (
+                {canChange ? (
+                  <View style={styles.actions}>
                     <InkButton
-                      variant="quiet"
+                      variant={dev.connected ? 'quiet' : 'primary'}
                       size="sm"
-                      loading={busy === `bt-del:${dev.address}`}
+                      loading={busy === `bt:${dev.address}`}
                       onPress={() => {
                         void selectionTick();
-                        void forgetBt(dev);
+                        void toggleBt(dev);
                       }}
                     >
-                      Forget
+                      {dev.connected ? 'Disconnect' : dev.paired ? 'Connect' : 'Pair'}
                     </InkButton>
-                  ) : null}
-                </View>
+                    {dev.paired ? (
+                      <InkButton
+                        variant="quiet"
+                        size="sm"
+                        loading={busy === `bt-del:${dev.address}`}
+                        onPress={() => {
+                          void selectionTick();
+                          void forgetBt(dev);
+                        }}
+                      >
+                        Forget
+                      </InkButton>
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
             ))}
           </InkCard>

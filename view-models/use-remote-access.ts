@@ -13,6 +13,8 @@ import { ApiError } from '@/services/api-client';
 import i18n from '@/services/i18n';
 import { describeLapse, lapseIn } from '@/models/lapse';
 import { Storage } from '@/services/storage';
+import { describeRoleRefusal } from './describe-error';
+import { useCaller, useRefusal } from './use-caller';
 
 /**
  * Turn a failure into something worth reading.
@@ -57,6 +59,8 @@ export function describeRemoteFailure(cause: unknown): { message: string; unavai
     // Enable as the only button, which could not succeed either. The message
     // says what happened; the button stays.
     if (cause.status === 503) return { message: i18n.t('remote.failed'), unavailable: false };
+    // An older Pond could refuse its own owner's phone for the role; approving nothing would help.
+    if (describeRoleRefusal(cause)) return { message: i18n.t('remote.failed'), unavailable: false };
     if (cause.status === 401 || cause.status === 403) {
       return { message: i18n.t('remote.approval'), unavailable: false };
     }
@@ -72,6 +76,10 @@ export function useRemoteAccess() {
   const [reviewId, setReviewId] = useState<string | null>(null);
   const [reviewKey, setReviewKey] = useState<string | null>(null);
   const [setupUnavailable, setSetupUnavailable] = useState(false);
+  // The Pond enrols its owner's phones alone. Known from the role, or from being refused for it.
+  const refusal = useRefusal();
+  const isOwner = useCaller()?.role === 'owner';
+  const [refused, setRefused] = useState(false);
   const [lapsesAt, setLapsesAt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [backgroundPaused, setBackgroundPaused] = useState(false);
@@ -113,13 +121,14 @@ export function useRemoteAccess() {
       console.warn('[remote] setup failed:',
         cause instanceof ApiError ? `ApiError ${cause.status} ${cause.message}` :
         cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause));
-      if (alive.current) {
+      if (alive.current && !isOwner && describeRoleRefusal(cause)) setRefused(true);
+      else if (alive.current) {
         const { message, unavailable } = describeRemoteFailure(cause);
         setSetupUnavailable(unavailable);
         setError(message);
       }
     } finally { if (alive.current) setBusy(false); }
-  }, [busy, profileId, serverUrl, setRemoteEndpoint, keepLocalOnly, remoteEnabled]);
+  }, [busy, isOwner, profileId, serverUrl, setRemoteEndpoint, keepLocalOnly, remoteEnabled]);
   const localOnly = useCallback(async () => {
     try { await keepLocalOnly(); return true; }
     catch { if (alive.current) setError(i18n.t('remote.failed')); return false; }
@@ -127,5 +136,6 @@ export function useRemoteAccess() {
   // Shown whether or not anything failed: the point is to say it before access
   // lapses, and nothing has gone wrong yet at that stage.
   const lapse = describeLapse(lapseIn(lapsesAt));
-  return { setupUnavailable, reviewId, reviewKey, lapse, backgroundPaused: remoteEnabled && backgroundPaused, recover: (pin?: string) => start(true, pin), progress: remoteEnabled ? 'enabled' as const : progress, error, busy, enable: () => start(false), localOnly };
+  const ownerOnly = !remoteEnabled && ((refused && !isOwner) || refusal('owner') !== null);
+  return { ownerOnly, setupUnavailable, reviewId, reviewKey, lapse, backgroundPaused: remoteEnabled && backgroundPaused, recover: (pin?: string) => start(true, pin), progress: remoteEnabled ? 'enabled' as const : progress, error, busy, enable: () => start(false), localOnly };
 }

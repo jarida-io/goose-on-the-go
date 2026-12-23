@@ -17,6 +17,7 @@ import { AGENT_TOOL_GROUPS, canRebuild, DEFAULT_ACTIVATIONS, DEFAULT_RETENTION_D
 import { useConfirm } from '@/providers/confirm-provider';
 import { confirm, reject, tap } from '@/services/haptics';
 import { describeActivation, describeAfter, describeBefore, prefillDetail, prefillLabel, prefillTimes } from '@/view-models/agent-words';
+import { useRefusal } from '@/view-models/use-caller';
 import { useAgentEditor } from '@/view-models/use-agent-editor';
 
 const ACTIVATION_ICON: Record<Activation['kind'], IconName> = {
@@ -38,6 +39,7 @@ export default function AgentScreen() {
   const [name] = useState(() => (typeof params.name === 'string' && params.name !== '' ? params.name : null));
   const { data, load, saving, deleting, rebuilding, error, notice, actions } = useAgentEditor(name);
   const [leaving, setLeaving] = useState(false);
+  const refusal = useRefusal();
 
   const title = data.agent ? data.form.title.trim() || data.agent.name : t('screens.newAgent');
   const errorText = inkText(theme, { size: 'sm', weight: theme.weight.medium, color: theme.color.dangerFg });
@@ -123,6 +125,9 @@ export default function AgentScreen() {
   const times = data.prefill ? prefillTimes(data.prefill) : null;
   const paused = data.agent?.active === false;
   const busy = saving || deleting;
+  // The Pond lets a guest make an agent, but not change one that is saved.
+  const why = data.agent ? refusal('member') : null;
+  const fixed = busy || why !== null;
 
   return (
     <SettingsScroll typing>
@@ -131,9 +136,15 @@ export default function AgentScreen() {
 
       <View accessibilityLiveRegion="polite">{notice ? <SettingsNotice tone="success">{notice}</SettingsNotice> : null}</View>
 
+      {why ? <SettingsNotice tone="neutral">{why}</SettingsNotice> : null}
+
       {data.unreadable ? (
         <SettingsNotice tone="warning">
-          {data.unreadable.line ? t('agents.editor.unreadableLine', { line: data.unreadable.line }) : t('agents.editor.unreadable')}
+          {why
+            ? t('agents.editor.unreadableReadOnly')
+            : data.unreadable.line
+              ? t('agents.editor.unreadableLine', { line: data.unreadable.line })
+              : t('agents.editor.unreadable')}
         </SettingsNotice>
       ) : (
         <>
@@ -144,7 +155,7 @@ export default function AgentScreen() {
               onChange={(text) => actions.setField('title', text)}
               placeholder={t('agents.editor.namePlaceholder')}
               error={fieldErrors.title}
-              disabled={busy}
+              disabled={fixed}
             />
             {data.nameLocked ? (
               <SettingsRow label={t('agents.editor.savedAs')} value={data.name} description={t('agents.editor.savedAsFixed')} />
@@ -156,7 +167,7 @@ export default function AgentScreen() {
                 onChange={actions.setName}
                 error={data.nameProblem}
                 plain
-                disabled={busy}
+                disabled={fixed}
               />
             )}
             <FieldRow
@@ -165,7 +176,7 @@ export default function AgentScreen() {
               value={form.description}
               onChange={(text) => actions.setField('description', text)}
               error={fieldErrors.description}
-              disabled={busy}
+              disabled={fixed}
             />
             <FieldRow
               label={t('agents.editor.instructions')}
@@ -175,7 +186,7 @@ export default function AgentScreen() {
               placeholder={t('agents.editor.instructionsPlaceholder')}
               error={fieldErrors.instructions}
               multiline
-              disabled={busy}
+              disabled={fixed}
             />
             <FieldRow
               label={t('agents.editor.maxTurns')}
@@ -184,7 +195,7 @@ export default function AgentScreen() {
               onChange={(text) => actions.setField('maxTurns', text)}
               error={fieldErrors.maxTurns}
               numeric
-              disabled={busy}
+              disabled={fixed}
             />
           </SettingsGroup>
 
@@ -195,7 +206,7 @@ export default function AgentScreen() {
                 label={t(group.labelKey)}
                 value={form.toolGroups.includes(group.name)}
                 onChange={() => actions.toggleTool(group.name)}
-                disabled={busy}
+                disabled={fixed}
               />
             ))}
             {kept.map((group) => (
@@ -205,7 +216,7 @@ export default function AgentScreen() {
                 description={t('agents.editor.toolKept')}
                 value
                 onChange={() => actions.toggleTool(group)}
-                disabled={busy}
+                disabled={fixed}
               />
             ))}
           </SettingsGroup>
@@ -219,7 +230,7 @@ export default function AgentScreen() {
                 { value: 'deny', labelKey: 'agents.editor.dataDeny', hintKey: 'agents.editor.dataDenyBody' },
               ],
               onChange: (value) => actions.setField('personalData', value),
-              disabled: busy,
+              disabled: fixed,
               t,
             })}
           </SettingsGroup>
@@ -246,12 +257,15 @@ export default function AgentScreen() {
       )}
 
       {data.agent && data.prefillsReported ? (
-        <SettingsGroup title={t('agents.editor.copyTitle')} footer={canRebuild(data.prefill) ? t('agents.prefill.rebuildHint') : null}>
+        <SettingsGroup title={t('agents.editor.copyTitle')} footer={canRebuild(data.prefill) && !why ? t('agents.prefill.rebuildHint') : null}>
           <SettingsRow
             label={data.prefill ? prefillLabel(data.prefill.status) : paused ? t('agents.paused') : t('agents.prefill.status.unknown')}
             description={
               data.prefill
-                ? prefillDetail(data.prefill.status, data.retentionDays ?? DEFAULT_RETENTION_DAYS)
+                ? // Its words for a failed copy say to rebuild it.
+                  data.prefill.status === 'failed' && why
+                  ? null
+                  : prefillDetail(data.prefill.status, data.retentionDays ?? DEFAULT_RETENTION_DAYS)
                 : paused
                   ? t('agents.prefill.paused')
                   : t('agents.prefill.detail.unknown')
@@ -260,7 +274,7 @@ export default function AgentScreen() {
           />
           {times ? <SettingsRow label={t('agents.prefill.compiled')} value={times.compiled || t('agents.prefill.never')} /> : null}
           {times ? <SettingsRow label={t('agents.prefill.lastUsed')} value={times.used || t('agents.prefill.never')} /> : null}
-          {canRebuild(data.prefill) ? (
+          {canRebuild(data.prefill) && !why ? (
             <SettingsRow
               label={rebuilding ? t('agents.prefill.rebuilding') : t('agents.prefill.rebuild')}
               icon="refresh"
@@ -279,7 +293,7 @@ export default function AgentScreen() {
         </Text>
       ) : null}
 
-      {data.unreadable ? null : (
+      {data.unreadable || why ? null : (
         <View style={styles.footer}>
           <View style={styles.state}>
             <InkText size="sm" tone="secondary">
@@ -292,7 +306,7 @@ export default function AgentScreen() {
         </View>
       )}
 
-      {data.agent ? (
+      {data.agent && !why ? (
         <SettingsGroup>
           <SettingsRow
             label={deleting ? t('agents.editor.deleting') : t('agents.editor.delete')}

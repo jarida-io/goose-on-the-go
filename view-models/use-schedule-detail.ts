@@ -22,7 +22,7 @@ import type { Schedule, UpdateScheduleRequest } from '@/services/types';
 import { SAMPLE_SCHEDULES, isRule } from '@/models/schedule';
 import { useLive } from './use-live';
 import { useScheduleRuns, type UseScheduleRuns } from './use-schedule-runs';
-import { SCHEDULES_ACTIVE_MS, SCHEDULES_IDLE_MS, describeScheduleError } from './use-schedules';
+import { SCHEDULES_ACTIVE_MS, SCHEDULES_IDLE_MS, describeScheduleError, retryAction } from './use-schedules';
 
 export interface UseScheduleDetail {
   /** Null until it has loaded, and when it is not on the Pond. */
@@ -195,7 +195,7 @@ export function useScheduleDetail(id: string): UseScheduleDetail {
         showSnackbar({
           message: describeScheduleError(e) ?? i18n.t('schedule.errors.saveFailed'),
           tone: 'danger',
-          action: { label: i18n.t('common.retry'), onPress: () => void retry.current.setPaused(paused) },
+          action: retryAction(e, () => void retry.current.setPaused(paused)),
         });
       }
     },
@@ -222,7 +222,7 @@ export function useScheduleDetail(id: string): UseScheduleDetail {
       showSnackbar({
         message: describeScheduleError(e) ?? i18n.t('schedule.errors.saveFailed'),
         tone: 'danger',
-        action: { label: i18n.t('common.retry'), onPress: () => void retry.current.runNow() },
+        action: retryAction(e, () => void retry.current.runNow()),
       });
     } finally {
       starting.current = false;

@@ -1,6 +1,7 @@
 /**
  * What a card on the Devices tab says about a device's state: a dashboard window is open or not,
- * and only a phone or a smart-home device that cannot be reached is offline.
+ * and only a phone or a smart-home device that cannot be reached is offline. What a guest is refused
+ * is left out or explained, and another phone's row opens without anything to edit.
  *
  * Lives here rather than beside the screen because a file under `app/` is a route.
  */
@@ -14,22 +15,29 @@ import { Colors } from '@/constants/colors';
 import { ThemeProvider } from '@/providers/theme-provider';
 import i18n from '@/services/i18n';
 import type { Device } from '@/services/types';
+import { InkChoice, InkInput, InkSwitch } from '@/components/ui/ink';
+import { setCaller } from '@/view-models/use-caller';
 import type { UseDevices } from '@/view-models/use-devices';
 
 // lucide ships ES modules Jest does not transform; the glyph is not under test.
 jest.mock('@/components/ui/g-icon', () => ({ GIcon: () => null }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: jest.fn() }),
+  Stack: { Screen: ({ options }: { options: { headerRight: () => unknown } }) => options.headerRight() },
+}));
+jest.mock('@/services/install-id', () => ({ getInstallId: () => Promise.resolve('this-phone') }));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
   return { SafeAreaView: View };
 });
 jest.mock('@/providers/chrome-provider', () => ({ useChromeScroll: () => ({}), useBottomBarInset: () => 0 }));
-jest.mock('@/providers/server-provider', () => ({ useServer: () => ({ hydrated: true }) }));
+jest.mock('@/providers/server-provider', () => ({ useServer: () => ({ hydrated: true, connectionState: 'local' }) }));
 
 // The pairing lock's row reads the Pond on focus, which this test's router has none of.
 jest.mock('@/view-models/use-pairing-lock', () => ({ usePairingLockSummary: () => ({ data: null, actions: { refresh: jest.fn() } }) }));
 
 let mockDevices: Device[] = [];
+let mockNoAccess: ReadonlySet<string> = new Set();
 jest.mock('@/view-models/use-devices', () => {
   const actual = jest.requireActual('@/view-models/use-devices');
   return {
@@ -43,6 +51,7 @@ jest.mock('@/view-models/use-devices', () => {
         onlineCount: mockDevices.filter((d) => d.is_online).length,
         powerById: {},
         waitingById: {},
+        noAccess: mockNoAccess,
         queued: [],
         matter: null,
         staleFor: null,
@@ -59,9 +68,13 @@ beforeAll(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
-/** The words under the card's name, and the colour they are drawn in. */
-async function cardState(device: Device) {
-  mockDevices = [device];
+afterEach(() => {
+  mockNoAccess = new Set();
+  act(() => setCaller(undefined));
+});
+
+async function open(devices: Device[]) {
+  mockDevices = devices;
   let tree!: ReactTestRenderer;
   await act(async () => {
     tree = create(
@@ -70,6 +83,14 @@ async function cardState(device: Device) {
       </ThemeProvider>,
     );
   });
+  return tree;
+}
+
+const texts = (tree: ReactTestRenderer) => tree.root.findAllByType(Text).map((t) => t.props.children);
+
+/** The words under the card's name, and the colour they are drawn in. */
+async function cardState(device: Device) {
+  const tree = await open([device]);
   const said = [i18n.t('devices.app.open'), i18n.t('devices.app.notOpen'), i18n.t('common.offline')];
   const node = tree.root.findAllByType(Text).find((t) => said.includes(t.props.children));
   return { words: node?.props.children, color: StyleSheet.flatten(node?.props.style).color };
@@ -94,4 +115,64 @@ it('still calls an unreachable phone or device offline, muted', async () => {
     expect(gone.words).toBe(i18n.t('common.offline'));
     expect(gone.color).toBe(light.textTertiary);
   }
+});
+
+it('says a device this phone may not use is that, with its switch greyed out', async () => {
+  mockNoAccess = new Set(['lamp']);
+  const tree = await open([{ id: 'lamp', name: 'Lamp', is_online: true, capabilities: ['power'] }]);
+  expect(texts(tree)).toContain(i18n.t('devices.noAccess'));
+  expect(tree.root.findByType(InkSwitch).props.disabled).toBe(true);
+});
+
+it('offers adding a device to a member, and tells a guest who can', async () => {
+  const add = i18n.t('devices.addDevice');
+  act(() => setCaller({ memberId: 'liz', role: 'member' }));
+  expect(texts(await open([]))).toContain(add);
+
+  act(() => setCaller({ memberId: 'visitor', role: 'guest' }));
+  const words = texts(await open([]));
+  expect(words).not.toContain(add);
+  expect(words).toContain(i18n.t('caller.membersOnly'));
+});
+
+it('leaves pairing a smart device out of the pairing menu for a guest', async () => {
+  const menu = async () => {
+    const tree = await open([]);
+    await act(async () => tree.root.findAllByType(InkChoice)[1].props.onSelect());
+    return texts(tree);
+  };
+  expect(await menu()).toContain('Pair smart device');
+  act(() => setCaller({ memberId: 'visitor', role: 'guest' }));
+  expect(await menu()).not.toContain('Pair smart device');
+});
+
+describe('opening a phone’s row', () => {
+  async function fieldsOf(id: string) {
+    const tree = await open([{ id, name: 'A phone', device_type: 'gotg', is_online: true }]);
+    const card = tree.root.findAll((n) => n.props.onEdit && n.props.device?.id === id)[0];
+    await act(async () => card.props.onEdit(card.props.device));
+    return { inputs: tree.root.findAllByType(InkInput).length, words: texts(tree) };
+  }
+
+  it('shows another phone’s without anything to edit, even to the owner', async () => {
+    act(() => setCaller({ memberId: 'amina', role: 'owner' }));
+    const other = await fieldsOf('their-phone');
+    expect(other.inputs).toBe(0);
+    expect(other.words).toContain(i18n.t('deviceEdit.otherClient'));
+    expect(other.words).not.toContain(i18n.t('deviceEdit.save'));
+  });
+
+  it('still edits this phone’s own', async () => {
+    expect((await fieldsOf('this-phone')).inputs).toBe(2);
+  });
+
+  it('gives a guest rooms to pick but none to make', async () => {
+    act(() => setCaller({ memberId: 'visitor', role: 'guest' }));
+    const own = await fieldsOf('this-phone');
+    expect(own.inputs).toBe(1);
+    expect(own.words).toContain(i18n.t('deviceEdit.roomPickHint'));
+
+    act(() => setCaller({ memberId: null, role: null }));
+    expect((await fieldsOf('this-phone')).words).toContain(i18n.t('deviceEdit.roomPickHintUnlinked'));
+  });
 });

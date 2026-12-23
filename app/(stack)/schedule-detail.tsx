@@ -6,6 +6,7 @@
  * zone, whether it is on, its next and last run, and its recent runs with what
  * each said or why it failed. Edit, pause and resume, run now and delete are
  * here; each change is the Pond's answer, not a guess, and a refusal says why.
+ * What the Pond would not take from this person is left out, with one line why.
  *
  * Delete is kept apart from the rest, at the foot of the screen below the
  * runs: it is the one action that cannot be taken back, and sitting in the
@@ -49,7 +50,7 @@ import { useServer } from '@/providers/server-provider';
 import { api } from '@/services/api-client';
 import { toggle } from '@/services/haptics';
 import { useScheduleDetail } from '@/view-models/use-schedule-detail';
-import { useScheduleMakers } from '@/view-models/use-schedule-makers';
+import { useScheduleMakers, useScheduleRefusal } from '@/view-models/use-schedule-makers';
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 
@@ -134,6 +135,7 @@ export default function ScheduleDetailScreen() {
   }, [actions]);
   const pull = usePullToRefresh(reloadAll);
   const { madeBy } = useScheduleMakers();
+  const refusal = useScheduleRefusal();
   const [editing, setEditing] = useState(false);
   const [phoneZone] = useState(deviceTimeZone);
   const ask = useConfirm();
@@ -168,10 +170,10 @@ export default function ScheduleDetailScreen() {
   const devices = routineDevices(schedule);
   const owner = privateOwner(schedule);
   const maker = owner == null ? madeBy(schedule.made_by) : null;
-  // A Pond that keeps makers shows a private one's words to its member alone, and takes changes from
-  // nobody else. An older one hides them from everybody.
-  const notYours = owner != null && prompt == null && schedule.made_by !== undefined;
+  const cannotChange = refusal(schedule, 'change');
+  const cannotRun = refusal(schedule, 'run');
   const oneOff = isOneOff(schedule);
+  const onOrPaused = schedule.paused ? t('schedule.detail.paused') : t('schedule.detail.enabled');
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.scroll} refreshControl={<RefreshControl {...pull} />}>
@@ -186,7 +188,7 @@ export default function ScheduleDetailScreen() {
       {notice === 'missedSkipped' ? <InkNotice tone="success">{t('schedule.detail.missedSkipped')}</InkNotice> : null}
       {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
 
-      {schedule.missed_run ? (
+      {schedule.missed_run && !cannotRun ? (
         <InkCard>
           <View style={styles.gap}>
             <InkText weight="semibold">
@@ -236,16 +238,18 @@ export default function ScheduleDetailScreen() {
         </View>
       </InkCard>
 
-      {notYours ? (
-        <InkText size="sm" tone="secondary">{t('schedule.errors.privateNotYours')}</InkText>
+      {cannotChange && owner != null ? (
+        <InkText size="sm" tone="secondary">{cannotChange}</InkText>
       ) : (
         <InkCard>
           <View style={styles.gap}>
             {oneOff ? (
-              <InkText size="sm" tone="tertiary">{t('schedule.detail.oneOffNoPause')}</InkText>
+              cannotChange ? null : <InkText size="sm" tone="tertiary">{t('schedule.detail.oneOffNoPause')}</InkText>
+            ) : cannotChange ? (
+              <InkText>{onOrPaused}</InkText>
             ) : (
               <LabelledSwitch
-                label={schedule.paused ? t('schedule.detail.paused') : t('schedule.detail.enabled')}
+                label={onOrPaused}
                 checked={!schedule.paused}
                 onChange={(on) => {
                   void toggle();
@@ -254,10 +258,12 @@ export default function ScheduleDetailScreen() {
               />
             )}
             <View style={styles.buttons}>
-              <InkButton variant="quiet" icon="edit" block style={styles.button} onPress={() => setEditing(true)}>
-                {t('schedule.detail.edit')}
-              </InkButton>
-              {real ? (
+              {cannotChange ? null : (
+                <InkButton variant="quiet" icon="edit" block style={styles.button} onPress={() => setEditing(true)}>
+                  {t('schedule.detail.edit')}
+                </InkButton>
+              )}
+              {real && !cannotRun ? (
                 <InkButton
                   variant="quiet"
                   icon="play"
@@ -270,6 +276,7 @@ export default function ScheduleDetailScreen() {
                 </InkButton>
               ) : null}
             </View>
+            {cannotChange ? <InkText size="sm" tone="secondary">{cannotChange}</InkText> : null}
           </View>
         </InkCard>
       )}
@@ -288,7 +295,7 @@ export default function ScheduleDetailScreen() {
         ))}
       </View>
 
-      {notYours ? null : (
+      {cannotChange ? null : (
         <View style={styles.dangerZone}>
           <InkButton variant="danger" icon="trash" block onPress={() => void confirmDelete()}>
             {t('schedule.detail.delete')}

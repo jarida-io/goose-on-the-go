@@ -18,9 +18,11 @@ import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { ConsolidationCard } from '@/components/patterns/consolidation-card';
 import { MemoryCard } from '@/components/patterns/memory-card';
 import { MemorySheet } from '@/components/patterns/memory-sheet';
+import { NotLinked } from '@/components/patterns/not-linked';
 import { segmentLabel, segmentsIn } from '@/models/memory';
 import { useConfirm } from '@/providers/confirm-provider';
 import type { MemoryFragment, MemorySegment } from '@/services/types';
+import { useCaller, useRefusal } from '@/view-models/use-caller';
 import { useConsolidation } from '@/view-models/use-consolidation';
 import { useMemories } from '@/view-models/use-memories';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
@@ -43,6 +45,10 @@ export default function MemoriesScreen() {
   const [editing, setEditing] = useState<MemoryFragment | null>(null);
   // A new key per opening gives the sheet a fresh form each time.
   const [sheetKey, setSheetKey] = useState(0);
+
+  const refusal = useRefusal();
+  // In a home of several, a phone linked to nobody is shown no memories and may add none.
+  const unlinked = useCaller()?.role === null;
 
   const segments = segmentsIn(data.memories);
   // A filter whose last memory went is dropped rather than left showing nothing.
@@ -77,18 +83,22 @@ export default function MemoriesScreen() {
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl {...pull} />}
     >
-      <ConsolidationCard
-        progress={consolidation.progress}
-        available={consolidation.available}
-        onStart={consolidation.actions.start}
-        onStop={consolidation.actions.stop}
-      />
+      {refusal('member') === null ? (
+        <ConsolidationCard
+          progress={consolidation.progress}
+          available={consolidation.available}
+          onStart={consolidation.actions.start}
+          onStop={consolidation.actions.stop}
+        />
+      ) : null}
 
-      <View style={styles.header}>
-        <InkButton variant="primary" icon="plus" onPress={() => openSheet(null)}>
-          {t('memories.list.add')}
-        </InkButton>
-      </View>
+      {unlinked ? null : (
+        <View style={styles.header}>
+          <InkButton variant="primary" icon="plus" onPress={() => openSheet(null)}>
+            {t('memories.list.add')}
+          </InkButton>
+        </View>
+      )}
 
       {segments.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -111,10 +121,15 @@ export default function MemoriesScreen() {
         <InkNotice tone="danger">{error}</InkNotice>
       ) : null}
 
-      {state === 'empty' ? (
+      {state === 'empty' && unlinked ? <NotLinked /> : null}
+      {state === 'empty' && !unlinked ? (
         <InkEmptyState icon="sparkle" title={t('memories.list.emptyTitle')}>
           <InkText>{t('memories.list.emptyBody')}</InkText>
         </InkEmptyState>
+      ) : null}
+
+      {refusal('owner') !== null && shown.some((m) => m.profile_id === null) ? (
+        <InkText size="sm" tone="secondary">{t('memories.list.sharedOwnerOnly')}</InkText>
       ) : null}
 
       {shown.map((memory) => (

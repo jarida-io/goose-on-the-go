@@ -52,6 +52,13 @@ describe('a refusal for the member\'s role', () => {
     expect(describeApiError(refusal({ who_can_grant: 'owner', owners: ['Jerry'] }))).toBe(said);
   });
 
+  // A phone linked to nobody is refused in the same words, and has no account to speak of.
+  // The Pond names the owner for every refusal, a guest's too, so this never says nobody else may.
+  it('says whom to ask, and claims nothing about who else may', () => {
+    expect(describeRoleRefusal(refusal({ who_can_grant: 'owner', owners: ['Jerry'] }))).toBe("This phone can't do that. Ask Jerry.");
+    expect(describeRoleRefusal(refusal({ who_can_grant: 'owner' }))).toBe("This phone can't do that. Your Pond's owner can.");
+  });
+
   it('still says so when the Pond names nobody', () => {
     for (const owners of [[], undefined, 'Jerry', [' ', 7]]) {
       expect(describeRoleRefusal(refusal({ who_can_grant: 'owner', owners }))).toBe(i18n.t('errors.ownerOnly'));

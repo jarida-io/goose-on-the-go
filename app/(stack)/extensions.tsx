@@ -29,6 +29,7 @@ import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { isUnavailable } from '@/models/content-state';
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
+import { useRefusal } from '@/view-models/use-caller';
 import { credentialFields, signInFields, useExtensions } from '@/view-models/use-extensions';
 
 /** Which of the theme's colours each status wears; the tone flips with the scheme, the fixed values did not. */
@@ -60,7 +61,8 @@ export const InstalledCard = React.memo(function InstalledCard({
   onSignIn,
 }: {
   extension: Extension;
-  onToggle: (name: string, enabled: boolean) => void;
+  /** Left out for somebody the Pond would refuse: the switch then only shows how it is set. */
+  onToggle?: (name: string, enabled: boolean) => void;
   /** Present when the marketplace entry it came from has credentials to set. */
   onCredentials?: (name: string) => void;
   /** The accounts it signs in to, such as Spotify, from its marketplace entry. */
@@ -87,7 +89,7 @@ export const InstalledCard = React.memo(function InstalledCard({
           <Text style={styles.cardName}>{extension.name}</Text>
           <Text style={styles.cardDesc} numberOfLines={2}>{extension.description}</Text>
         </View>
-        <InkSwitch checked={extension.enabled} onChange={(next) => onToggle(extension.name, next)} />
+        <InkSwitch checked={extension.enabled} onChange={(next) => onToggle?.(extension.name, next)} disabled={!onToggle} />
       </View>
 
       {tone && statusText ? (
@@ -235,8 +237,9 @@ export const MarketplaceCard = React.memo(function MarketplaceCard({
 }: {
   item: MarketplaceExtension;
   installing: boolean;
-  onInstall: (item: MarketplaceExtension) => void;
-  onOpenWebSearch: () => void;
+  /** Both left out for somebody the Pond would refuse. */
+  onInstall?: (item: MarketplaceExtension) => void;
+  onOpenWebSearch?: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
@@ -260,14 +263,16 @@ export const MarketplaceCard = React.memo(function MarketplaceCard({
           <View style={styles.categoryBadge}>
             <Text style={styles.categoryText}>{item.category}</Text>
           </View>
-          <InkButton
-            variant="quiet"
-            icon="plus"
-            onPress={() => onInstall(item)}
-            disabled={installing}
-          >
-            {installing ? t('extensions.installing') : t('extensions.install')}
-          </InkButton>
+          {onInstall ? (
+            <InkButton
+              variant="quiet"
+              icon="plus"
+              onPress={() => onInstall(item)}
+              disabled={installing}
+            >
+              {installing ? t('extensions.installing') : t('extensions.install')}
+            </InkButton>
+          ) : null}
         </View>
       )}
     </View>
@@ -283,7 +288,7 @@ function BuiltInNote({
   onOpenWebSearch,
 }: {
   state: MarketplaceExtension['built_in_state'];
-  onOpenWebSearch: () => void;
+  onOpenWebSearch?: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
@@ -301,7 +306,7 @@ function BuiltInNote({
         <Text style={styles.categoryText}>{t('extensions.builtIn.label')}</Text>
       </View>
       {line ? <Text style={styles.cardDesc}>{line}</Text> : null}
-      {state === 'needs_key' ? (
+      {state === 'needs_key' && onOpenWebSearch ? (
         <InkButton variant="quiet" icon="search" onPress={onOpenWebSearch}>
           {t('extensions.builtIn.openWebSearch')}
         </InkButton>
@@ -316,6 +321,7 @@ export default function ExtensionsScreen() {
   const confirm = useConfirm();
   const router = useRouter();
   const { data, loading, error, failed, actions } = useExtensions();
+  const refused = useRefusal()('member');
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [form, setForm] = useState<{ item: MarketplaceExtension; mode: FormMode } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -439,6 +445,12 @@ export default function ExtensionsScreen() {
         </InkEmptyState>
       ) : null}
 
+      {state === 'ready' && refused ? (
+        <View style={styles.notice}>
+          <InkNotice tone="info">{refused}</InkNotice>
+        </View>
+      ) : null}
+
       {data.installed.length > 0 ? (
         <View style={styles.section}>
           <InkTitle level={3}>{t('extensions.installedTitle')}</InkTitle>
@@ -450,9 +462,9 @@ export default function ExtensionsScreen() {
               <React.Fragment key={ext.name}>
                 <InstalledCard
                   extension={ext}
-                  onToggle={handleToggle}
-                  onCredentials={item && credentialFields(item).length > 0 ? handleCredentials : undefined}
-                  onRemove={item ? confirmRemove : undefined}
+                  onToggle={refused ? undefined : handleToggle}
+                  onCredentials={!refused && item && credentialFields(item).length > 0 ? handleCredentials : undefined}
+                  onRemove={!refused && item ? confirmRemove : undefined}
                   signIns={item ? signInFields(item) : undefined}
                   signingIn={signingIn}
                   onSignIn={handleSignIn}
@@ -480,8 +492,8 @@ export default function ExtensionsScreen() {
               <MarketplaceCard
                 item={item}
                 installing={installingId === item.id}
-                onInstall={handleInstall}
-                onOpenWebSearch={() => router.push('/(stack)/web-search')}
+                onInstall={refused ? undefined : handleInstall}
+                onOpenWebSearch={refused ? undefined : () => router.push('/(stack)/web-search')}
               />
               {form?.mode === 'install' && form.item.id === item.id ? (
                 <CredentialsForm

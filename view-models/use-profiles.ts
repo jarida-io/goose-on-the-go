@@ -2,9 +2,8 @@
  * Household profiles — who the Pond recognises.
  *
  * A profile identifies a person so the assistant can attribute memory and voice
- * to them. It is not an account: `GET /api/v1/profiles` returns
- * `{id, display_name, avatar_emoji}` and nothing else. There is no email, no
- * role, no permission tier and no invite.
+ * to them. It is not an account: there is no email and no invite. The Pond sends
+ * each one's role too, but what this phone may do is `use-caller`'s to say.
  */
 
 import { useCallback, useRef, useState } from 'react';
@@ -12,7 +11,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useServer } from '@/providers/server-provider';
 import { ApiError, api } from '@/services/api-client';
 import type { Profile } from '@/services/types';
-import { describeApiError } from './describe-error';
+import { describeApiError, logFailure } from './describe-error';
 import { useLive } from './use-live';
 import i18n from '@/services/i18n';
 
@@ -90,8 +89,10 @@ export function useProfiles(): UseProfiles {
       try {
         await api.deleteProfile(id);
       } catch (e) {
+        logFailure('profiles', 'remove refused', e);
         setProfiles(previous);
-        setError(describe(e));
+        // The one 409 here is the owner, who cannot be removed while the home has no other.
+        setError(e instanceof ApiError && e.status === 409 ? i18n.t('people.makeOwnerFirst') : describeApiError(e));
       }
     },
     [profiles],

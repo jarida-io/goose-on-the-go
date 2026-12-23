@@ -6,7 +6,8 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import { api } from '@/services/api-client';
+import { ApiError, api } from '@/services/api-client';
+import { currentSnackbar, resetSnackbar } from '@/services/snackbar';
 import { Storage } from '@/services/storage';
 import type { ModelEntry } from '@/services/types';
 import { resetModelLibrary, useModelLibrary, type UseModelLibrary } from '@/view-models/use-model-library';
@@ -66,6 +67,7 @@ async function mount() {
 beforeEach(() => {
   jest.clearAllMocks();
   resetModelLibrary();
+  resetSnackbar();
   pond.listModels.mockResolvedValue([gguf('old', true), gguf('new', false)]);
 });
 
@@ -102,6 +104,19 @@ it('remembers nothing when the Pond refuses the switch', async () => {
   });
   expect(m.vm.lastWorking.chat).toBeUndefined();
   expect(storage.setJSON).not.toHaveBeenCalled();
+  m.unmount();
+});
+
+it('names the owner when the switch is theirs, and offers no second try', async () => {
+  pond.activateModel.mockRejectedValueOnce(
+    new ApiError('POST → 403', 403, null, 'only the owner may change the model', { who_can_grant: 'owner', owners: ['Jerry'] }),
+  );
+  const m = await mount();
+  await act(async () => {
+    await m.vm.actions.activate(gguf('new', false));
+  });
+  expect(currentSnackbar()?.message).toContain('Jerry');
+  expect(currentSnackbar()?.action).toBeUndefined();
   m.unmount();
 });
 

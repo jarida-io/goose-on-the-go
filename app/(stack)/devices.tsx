@@ -41,7 +41,17 @@ import { useBottomBarInset, useChromeScroll } from '@/providers/chrome-provider'
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import { selectionTick, toggle } from '@/services/haptics';
 import { deviceStyle } from '@/constants/device-style';
-import { ALL_ROOMS, UNASSIGNED_ROOM, isAppWindow, roomLabel, supports, useDevices } from '@/view-models/use-devices';
+import {
+  ALL_ROOMS,
+  UNASSIGNED_ROOM,
+  isAnotherClient,
+  isAppWindow,
+  roomLabel,
+  supports,
+  useDevices,
+  useOwnDeviceId,
+} from '@/view-models/use-devices';
+import { useRefusal } from '@/view-models/use-caller';
 import { lockSummaryWords, usePairingLockSummary } from '@/view-models/use-pairing-lock';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { DeviceEditSheet } from '@/components/patterns/device-edit-sheet';
@@ -56,12 +66,14 @@ import { Radii } from '@/constants/radii';
 
 /**
  * Device card. The switch appears only for devices that accept one; a tap opens its name and room.
- * A switch that was just tapped sits where it was put, greyed out, until the Pond confirms it.
+ * A switch that was just tapped sits where it was put, greyed out, until the Pond confirms it, and
+ * one on a device this phone may not use stays greyed out.
  */
 const DeviceCard = React.memo(function DeviceCard({
   device,
   power,
   waiting,
+  noAccess,
   onToggle,
   onEdit,
 }: {
@@ -69,6 +81,7 @@ const DeviceCard = React.memo(function DeviceCard({
   power: boolean | undefined;
   /** The power asked for and not yet confirmed. */
   waiting: boolean | undefined;
+  noAccess: boolean;
   onToggle: (device: Device, on: boolean) => void;
   onEdit: (device: Device) => void;
 }) {
@@ -98,11 +111,13 @@ const DeviceCard = React.memo(function DeviceCard({
     ? t(device.is_online ? 'devices.app.open' : 'devices.app.notOpen')
     : offline
       ? t('common.offline')
-      : waiting !== undefined
-        ? t('devices.waitingForPond')
-        : power === undefined
-          ? t('common.online')
-          : t(power ? 'common.on' : 'common.off');
+      : noAccess
+        ? t('devices.noAccess')
+        : waiting !== undefined
+          ? t('devices.waitingForPond')
+          : power === undefined
+            ? t('common.online')
+            : t(power ? 'common.on' : 'common.off');
 
   return (
     <InkCard style={styles.card} pressable onPress={() => onEdit(device)}>
@@ -114,14 +129,14 @@ const DeviceCard = React.memo(function DeviceCard({
           <InkSwitch
             checked={waiting ?? on}
             onChange={handleToggle}
-            disabled={!device.is_online || waiting !== undefined}
+            disabled={!device.is_online || noAccess || waiting !== undefined}
           />
         ) : null}
       </View>
       <Text style={styles.name} numberOfLines={1}>
         {device.name}
       </Text>
-      <Text style={[styles.detail, (offline || waiting !== undefined) && styles.detailMuted]}>
+      <Text style={[styles.detail, (offline || noAccess || waiting !== undefined) && styles.detailMuted]}>
         {detail}
       </Text>
     </InkCard>
@@ -190,6 +205,8 @@ export default function DevicesTab() {
   const [subMenu, setSubMenu] = useState<DeviceSubMenu>('smart');
   const [activeRoom, setActiveRoom] = useState(ALL_ROOMS);
   const [editing, setEditing] = useState<Device | null>(null);
+  const ownId = useOwnDeviceId();
+  const addRefused = useRefusal()('member');
   const chrome = useChromeScroll();
   const bottomInset = useBottomBarInset();
 
@@ -253,7 +270,7 @@ export default function DevicesTab() {
                 onPress={handleRefresh}
                 busy={loading}
               />
-              {total > 0 ? (
+              {total > 0 && !addRefused ? (
                 <GRoundButton
                   icon="plus"
                   tone="primary"
@@ -334,13 +351,15 @@ export default function DevicesTab() {
               description={pairing.data?.locked ? 'Locked — new phones require approval' : 'Unlocked — pairing codes work directly'}
               onPress={() => router.push('/(stack)/pairing-lock')}
             />
-            <SubMenuRow
-              icon="plus"
-              title="Pair smart device"
-              description="Add a Matter or smart home device to your Pond"
-              divided
-              onPress={() => router.push('/(stack)/commission-device')}
-            />
+            {addRefused ? null : (
+              <SubMenuRow
+                icon="plus"
+                title="Pair smart device"
+                description="Add a Matter or smart home device to your Pond"
+                divided
+                onPress={() => router.push('/(stack)/commission-device')}
+              />
+            )}
             <SubMenuRow
               icon="link"
               title="Pond Wi-Fi & Bluetooth"
@@ -507,15 +526,18 @@ export default function DevicesTab() {
             icon="device"
             title={t('devices.noneTitle')}
             action={
-              <InkButton
-                variant="primary"
-                onPress={() => router.push('/(stack)/commission-device')}
-              >
-                {t('devices.addDevice')}
-              </InkButton>
+              addRefused ? null : (
+                <InkButton
+                  variant="primary"
+                  onPress={() => router.push('/(stack)/commission-device')}
+                >
+                  {t('devices.addDevice')}
+                </InkButton>
+              )
             }
           >
             <InkText>{t('devices.noneBody')}</InkText>
+            {addRefused ? <InkText>{addRefused}</InkText> : null}
           </InkEmptyState>
         ) : null}
 
@@ -530,6 +552,7 @@ export default function DevicesTab() {
                   device={d}
                   power={data.powerById[d.id]}
                   waiting={data.waitingById[d.id]}
+                  noAccess={data.noAccess.has(d.id)}
                   onToggle={handleToggle}
                   onEdit={handleEdit}
                 />
@@ -547,6 +570,7 @@ export default function DevicesTab() {
           device={editing}
           rooms={namedRooms}
           roomsEditable={data.roomsEditable}
+          readOnly={isAnotherClient(editing, ownId)}
           onClose={() => setEditing(null)}
           onSave={actions.edit}
           roomNamed={actions.roomNamed}

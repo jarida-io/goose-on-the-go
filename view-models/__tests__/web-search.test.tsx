@@ -446,6 +446,18 @@ describe('removing the key', () => {
     await m.unmount();
   });
 
+  it('offers no second try when the key is not this person’s to remove', async () => {
+    web.webSearchState.mockResolvedValue(stored('ok'));
+    web.removeWebSearchKey.mockRejectedValue(new ApiError('DELETE → 403', 403, null, 'a guest may not', { who_can_grant: 'owner', owners: ['Jerry'] }));
+    const m = await mount();
+    await act(async () => {
+      await m.vm.actions.remove();
+    });
+    expect(currentSnackbar()?.message).toContain('Jerry');
+    expect(currentSnackbar()?.action).toBeUndefined();
+    await m.unmount();
+  });
+
   it('does not remove while a save is out', async () => {
     const out = deferred<{ configured: boolean; status: WebSearchStatus }>();
     web.setWebSearchKey.mockReturnValue(out.promise);

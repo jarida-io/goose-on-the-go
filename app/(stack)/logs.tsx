@@ -25,6 +25,8 @@
  * away, behind a confirmation: it deletes the Pond's activity history for
  * everyone in the household. With nothing listed there is nothing to clear,
  * so it is disabled rather than offering a deletion that does nothing.
+ *
+ * Problems is the owner's and Clear is for whoever lives here, so others are not offered them.
  */
 
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
@@ -59,6 +61,8 @@ import {
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { isUnavailable } from '@/models/content-state';
 import { describeActivityError, useActivity } from '@/view-models/use-activity';
+import { useRefusal } from '@/view-models/use-caller';
+import { describeRoleRefusal } from '@/view-models/describe-error';
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { useActivitySummary } from '@/view-models/use-activity-summary';
@@ -154,7 +158,11 @@ const renderProblem = ({ item }: { item: LogEntry }) => <ProblemRow item={item} 
 export default function ActivityScreen() {
   const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState<ActivityFilter>('all');
+  const refusal = useRefusal();
+  const seesProblems = !refusal('owner');
+  const [chosenTab, setActiveTab] = useState<ActivityFilter>('all');
+  // Problems can be open already when the Pond says who this phone is.
+  const activeTab = chosenTab === 'error' && !seesProblems ? 'all' : chosenTab;
   const showingProblems = activeTab === 'error';
   // Problems spans no activity category, so on that filter this asks the Pond nothing.
   const activity = useActivity(activeTab);
@@ -188,7 +196,7 @@ export default function ActivityScreen() {
       snackbar.show({
         message: describeActivityError(e) ?? t('activity.clear.failed'),
         tone: 'danger',
-        action: { label: t('common.retry'), onPress: () => void retryClear.current() },
+        action: describeRoleRefusal(e) ? undefined : { label: t('common.retry'), onPress: () => void retryClear.current() },
       });
     } finally {
       setClearing(false);
@@ -259,7 +267,7 @@ export default function ActivityScreen() {
         style={styles.tabsScroll}
         contentContainerStyle={styles.tabsRow}
       >
-        {ACTIVITY_FILTERS.map((tab) => (
+        {ACTIVITY_FILTERS.filter((tab) => tab !== 'error' || seesProblems).map((tab) => (
           <InkChoice
             key={tab}
             role="radio"
@@ -275,7 +283,13 @@ export default function ActivityScreen() {
         ))}
       </ScrollView>
 
-      {showingProblems ? null : (
+      {seesProblems ? null : (
+        <InkText size="sm" tone="tertiary" style={styles.note}>
+          {t('activity.problemsOwnerOnly')}
+        </InkText>
+      )}
+
+      {showingProblems || refusal('member') ? null : (
         <View style={styles.clearBar}>
           <InkButton
             variant="quiet"
@@ -436,6 +450,7 @@ const makeStyles = (c: ThemeColors) =>
     color: c.textSecondary,
   },
   notice: { gap: Spacing.sm, marginBottom: Spacing.md },
+  note: { paddingHorizontal: Spacing.lg },
   clearBar: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.md,

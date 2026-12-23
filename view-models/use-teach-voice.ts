@@ -20,7 +20,7 @@ import { enrolPhoneTake, forgetPhoneVoice } from '@/services/phone-wake-voices';
 import type { VoicePrints, VoiceTakeResult, WakeDetectorVerdict } from '@/services/types';
 import { VOICE_PRINT_TAKES, teachSentences } from '@/models/voice-room';
 import { isMissingRoute } from './agents-source';
-import { describeApiError, logFailure } from './describe-error';
+import { describeApiError, describeRoleRefusal, logFailure } from './describe-error';
 import { usePondSettings } from './use-pond-settings';
 import { finishChecklistItem } from './use-setup-checklist';
 import { useTakeRecorder } from './use-take-recorder';
@@ -123,7 +123,7 @@ export function describeTeachError(e: unknown): string {
     if (e.status === 409 || refusalCode(e) === 'model_not_ready') return i18n.t('teachVoice.error.modelNotReady');
     if (refusalCode(e) === 'retake_not_found') return i18n.t('teachVoice.error.retakeTooLate');
     if (e.status === 404) return i18n.t('teachVoice.error.missing');
-    if (e.status === 403) return i18n.t('teachVoice.error.notAllowed');
+    if (e.status === 403) return describeRoleRefusal(e) ?? i18n.t('teachVoice.error.notAllowed');
   }
   return describeApiError(e) ?? i18n.t('teachVoice.error.failed');
 }

@@ -28,6 +28,7 @@ import { consistencyWords, wakeReasonWords } from '@/models/voice-room';
 import { useConfirm } from '@/providers/confirm-provider';
 import { selectionTick, tap } from '@/services/haptics';
 import { phoneWakeSupported } from '@/services/phone-wake';
+import { useRefusal } from '@/view-models/use-caller';
 import { useMember } from '@/view-models/use-household';
 import { usePondSettings } from '@/view-models/use-pond-settings';
 import { useTeachVoice, type TeachMember, type UseTeachVoice } from '@/view-models/use-teach-voice';
@@ -129,6 +130,7 @@ function Intro({
   const { on, available, model } = vm.voiceMatch;
   const name = member?.name ?? '';
   const modelWaits = on && model !== null && model.state !== 'ready';
+  const why = useRefusal()('member');
 
   return (
     <>
@@ -169,12 +171,13 @@ function Intro({
             <SettingsRow
               label={model.state === 'downloading' ? t('voiceMatch.model.downloading') : model.state === 'failed' ? t('voiceMatch.model.failed') : t('voiceMatch.model.missing')}
               description={model.credit || null}
+              note={model.state === 'downloading' ? null : why}
               value={model.state === 'downloading' && model.progress !== null ? `${Math.round(model.progress * 100)}%` : null}
             >
               {model.state === 'downloading' ? <ProgressBar fraction={model.progress} /> : null}
             </SettingsRow>
           ) : null}
-          {modelWaits && model && model.state !== 'downloading' ? (
+          {modelWaits && model && model.state !== 'downloading' && !why ? (
             <SettingsRow label={t('voiceMatch.model.retry')} icon="download" tile="pink" action onPress={() => void vm.actions.retryModel()} />
           ) : null}
         </SettingsGroup>

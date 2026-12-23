@@ -264,7 +264,9 @@
       "noScheduledBody": "What your schedules report shows up here, and in the Goose conversation.",
       "noOther": "Nothing from other screens",
       "noOtherBody": "Conversations started on the desktop, in a terminal or on the Pond itself show up here.",
-      "sentPicture": "A picture sent in this conversation"
+      "sentPicture": "A picture sent in this conversation",
+      "noRoomGuestBody": "What you say to your Pond out loud shows up here when it knows your voice.",
+      "noOtherGuestBody": "Conversations you start on another screen show up here."
     },
     "busy": "Your Pond is answering too much at once. Try again in a moment.",
     "lostConnection": "The connection dropped mid-answer. This is what your Pond saved.",
@@ -764,7 +766,10 @@
     "stateOffline": "Offline",
     "stateOnline": "Online",
     "stateOn": "On",
-    "stateOff": "Off"
+    "stateOff": "Off",
+    "noAccess": "No access",
+    "noAccessTo": "You don't have access to {{name}}. Ask your Pond's owner.",
+    "notDone": "{{name}} didn't do that."
   },
   "onboarding": {
     "welcomeTitle": "Goose On The Go",
@@ -1936,7 +1941,9 @@
     "gooseLedger": "Budget",
     "gooseWork": "What Goose is working on",
     "gooseCaptures": "Pictures you send Goose",
-    "gooseCards": "Ideas for you"
+    "gooseCards": "Ideas for you",
+    "weather": "Weather",
+    "nowPlaying": "Now Playing"
   },
   "nav": {
     "goose": "Goose",
@@ -2224,7 +2231,8 @@
       "done_one": "Cleared {{count}} event.",
       "done_other": "Cleared {{count}} events.",
       "failed": "Couldn't clear activity. Check that your Pond is reachable."
-    }
+    },
+    "problemsOwnerOnly": "Only your Pond's owner can see your Pond's problems."
   },
   "pairing": {
     "stepFind": "Find",
@@ -2465,7 +2473,11 @@
     "emojiHint": "Shown beside their name",
     "empty": "No one here yet",
     "emptyBody": "Add a person so Goose can tell your household apart.",
-    "loading": "Reading who lives here"
+    "loading": "Reading who lives here",
+    "removeTitle": "Remove {{name}}?",
+    "removeBody": "Your Pond deletes what it keeps about {{name}}, including their memories, notes, private reminders, face and voice. Their conversations stay, and so do the schedules they made for the home. This cannot be undone.",
+    "removeOwnerOnly": "Only your Pond's owner can remove someone.",
+    "makeOwnerFirst": "This person is your Pond's owner. Make someone else the owner first."
   },
   "biometrics": {
     "enrolled": "Enrolled",
@@ -2591,7 +2603,8 @@
       "appleTeamId": "Apple Music Team ID",
       "appleKeyId": "Apple Music Key ID",
       "applePrivateKey": "Apple Music private key"
-    }
+    },
+    "membersOnly": "Only people who live here can see what is saved here."
   },
   "photo": {
     "choose": "Choose a photo",
@@ -2675,7 +2688,8 @@
       "nameTaken": "There’s already a room called {{room}}.",
       "notEmpty": "This room still has devices in it. Move them out, then try again.",
       "gone": "That room is no longer on your Pond."
-    }
+    },
+    "none": "No rooms yet."
   },
   "setupRooms": {
     "title": "Your rooms",
@@ -2971,7 +2985,9 @@
     "identityStale": "Your Pond would not take this phone back for remote access, even with new keys. Your local pairing is preserved. Unpair and pair again at home if it keeps failing.",
     "busy": "Remote access setup is already running.",
     "backgroundPaused": "Android is not letting Goose hold remote access open in the background right now. It works while the app is open, and resumes in the background once Android allows it again.",
-    "unsupported": "Remote access requires the latest native Goose app."
+    "unsupported": "Remote access requires the latest native Goose app.",
+    "ownerOnly": "Only your Pond's owner can turn on remote access.",
+    "recoverHint": "If this phone had remote access before, you can ask your Pond to give it back."
   },
   "connection": {
     "changePond": "Scan a local QR code to change the paired Pond.",
@@ -3081,7 +3097,8 @@
       "showRaw": "Tap a line to view more details.",
       "repeats": "×{{count}}",
       "skipped_one": "{{count}} line was skipped while this phone caught up.",
-      "skipped_other": "{{count}} lines were skipped while this phone caught up."
+      "skipped_other": "{{count}} lines were skipped while this phone caught up.",
+      "ownerOnly": "Only your Pond's owner can read its log."
     },
     "group": {
       "command": "Chat message",
@@ -3130,7 +3147,8 @@
       "connecting": "Connecting…",
       "live": "Live",
       "busy": "Too many viewers; retrying",
-      "offline": "Reconnecting…"
+      "offline": "Reconnecting…",
+      "refused": "Owner only"
     },
     "error": {
       "notTestPond": "This Pond isn’t a test Pond, so debug mode stays off.",
@@ -3162,13 +3180,18 @@
     "membersOnly": "Only people who live here can change this, not guests.",
     "notLinked": "This phone isn't linked to anyone in this home, so it can't change this.",
     "memberOrOwnerOnly": "Only this person or your Pond's owner can change this.",
-    "makerOrOwnerOnly": "Only the person who made this or your Pond's owner can change it."
+    "makerOrOwnerOnly": "Only the person who made this or your Pond's owner can change it.",
+    "unlinkedTitle": "This phone isn't linked to anyone here",
+    "unlinkedBody": "Your Pond can't tell whose things to show on it. On your Pond's dashboard, make a pairing code for yourself, then pair this phone again.",
+    "linkPhone": "Pair this phone again",
+    "notLinkedAutomation": "This phone isn't linked to anyone in this home, so it can't turn this into an automation.",
+    "uncertain": "Your Pond couldn't check who this phone belongs to. Pull down to try again."
   },
   "errors": {
     "busy": "Your Pond is busy right now.",
     "generic": "Your Pond could not finish that.",
-    "ownerOnly": "Ask this Pond's owner: your account can't do that.",
-    "ownerOnlyNamed": "Ask {{owner}}: your account on this Pond can't do that.",
+    "ownerOnly": "This phone can't do that. Your Pond's owner can.",
+    "ownerOnlyNamed": "This phone can't do that. Ask {{owner}}.",
     "deviceGone": "That device is no longer registered with your Pond.",
     "bridgedEndpoint": "Your Pond will not remove a bridged endpoint on its own.",
     "noModelCatalogue": "This Pond does not expose a model catalogue.",
@@ -3242,12 +3265,14 @@
       "all": "All",
       "loading": "Loading memories…",
       "emptyTitle": "No memories yet",
-      "emptyBody": "Goose learns from your conversations, or you can add something it should know."
+      "emptyBody": "Goose learns from your conversations, or you can add something it should know.",
+      "sharedOwnerOnly": "Only your Pond's owner can forget a memory the whole home shares."
     },
     "card": {
       "kept": "Kept",
       "edit": "Edit",
-      "forget": "Forget"
+      "forget": "Forget",
+      "shared": "Shared by the home"
     },
     "forgetTitle": "Forget this memory?",
     "forgetBody": "Goose will no longer know it. This cannot be undone.",
@@ -3622,7 +3647,10 @@
     "roomPlaceholder": "No room",
     "roomHint": "Pick a room, or type a new one.",
     "roomReadOnly": "Update your Pond to change a device’s room.",
-    "save": "Save"
+    "save": "Save",
+    "otherClient": "Only that phone or computer, or your Pond's own screen, can change its name and room.",
+    "roomPickHint": "Pick a room. Only people who live here can add a new one.",
+    "roomPickHintUnlinked": "Pick a room. This phone isn't linked to anyone in this home, so it can't add a new one."
   },
   "reminders": {
     "intro": "Dates and plans the Pond picked out of your conversations, in the words that were used.",
@@ -3966,7 +3994,8 @@
       "makeAutomation": "Make an automation from this",
       "percent": "{{percent}}%",
       "automationAdded": "Automation added. It is listed under Vision automations.",
-      "back": "Back to the event"
+      "back": "Back to the event",
+      "cannotMakeAutomation": "Only people who live here can turn this into an automation."
     },
     "errors": {
       "acknowledgeFailed": "Could not acknowledge that event."
@@ -4224,7 +4253,8 @@
       "deleteFailed": "Could not delete the agent. Try again in a moment.",
       "leaveTitle": "Leave without saving?",
       "leaveBody": "Your changes to this agent will be lost.",
-      "leave": "Leave"
+      "leave": "Leave",
+      "unreadableReadOnly": "This agent is written in a way the phone cannot show."
     },
     "name": {
       "empty": "Give the agent a name.",
@@ -4762,7 +4792,6 @@
     },
     "revert": "Undo changes",
     "error": {
-      "guest": "Only a household member can change the Voice agent. This phone is paired as a guest.",
       "saveFailed": "Your Pond didn’t save the Voice agent. Try again.",
       "loadFailed": "Couldn’t read the Voice agent."
     },
@@ -5146,7 +5175,8 @@
       "runNow": "Write it again now",
       "asked": "Writing it now. It will be here when it’s done.",
       "earlier": "Earlier",
-      "asksFor": "Asks for: {{prompt}}"
+      "asksFor": "Asks for: {{prompt}}",
+      "guestBody": "Someone who lives here can start the morning news."
     },
     "cart": {
       "intro": "Listings your Goose kept for you, grouped as you filed them, cheapest first.",

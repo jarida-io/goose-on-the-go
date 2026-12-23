@@ -1,5 +1,5 @@
 // The Voice agent's form: edits stay on the phone until saved, a save sends only what changed, and a
-// refusal lands under the field it names, or says a guest cannot change it.
+// refusal lands under the field it names, or says the phone is linked to nobody.
 
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
@@ -136,14 +136,14 @@ it('puts each refusal under the field its path names', async () => {
   expect(m.vm.draft?.examples[0]).toEqual({ brief: 'Weather?', answer: '' });
 });
 
-it('tells a guest it cannot change the agent', async () => {
+it('tells a phone linked to nobody why it cannot change the agent', async () => {
   pond.updateVoiceAgent.mockRejectedValueOnce(new ApiError('x → 403', 403, null));
   const m = await mount();
   act(() => m.vm.actions.setMaxTurns(2));
   await act(async () => {
     await m.vm.actions.save();
   });
-  expect(m.vm.error).toMatch(/guest/);
+  expect(m.vm.error).toMatch(/isn't linked to anyone/);
 });
 
 it('goes back to the shipped agent', async () => {

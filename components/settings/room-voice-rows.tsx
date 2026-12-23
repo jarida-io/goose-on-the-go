@@ -12,6 +12,7 @@ import { detectorWords, interruptWords, unavailableWords, wakeReasonWords } from
 import { reject } from '@/services/haptics';
 import type { PondSettings } from '@/services/types';
 import type { UsePondSettings } from '@/view-models/use-pond-settings';
+import { useRefusal } from '@/view-models/use-caller';
 import { useVoiceRoom } from '@/view-models/use-voice-room';
 
 interface Props {
@@ -24,6 +25,7 @@ export function RoomVoiceRows({ settings, vm }: Props) {
   const { t } = useTranslation();
   const voice = useVoiceRoom();
   const [error, setError] = useState<string | null>(null);
+  const why = useRefusal()('member');
   const room = voice.room;
 
   if (voice.missing) return <SettingsRow label={t('voiceAgent.hears.room')} description={t('voiceRoom.missing')} />;
@@ -31,24 +33,33 @@ export function RoomVoiceRows({ settings, vm }: Props) {
 
   return (
     <>
-      <SwitchRow
-        label={t('voiceAgent.hears.room')}
-        description={room.available ? t('voiceAgent.hears.roomHint') : unavailableWords(room.unavailable_reason)}
-        value={room.enabled}
-        disabled={!room.available || voice.switching}
-        error={error}
-        onChange={(on) => {
-          setError(null);
-          void voice.actions.setEnabled(on).then((refused) => {
-            if (refused) {
-              void reject();
-              setError(refused);
-            } else {
-              void vm.actions.refresh();
-            }
-          });
-        }}
-      />
+      {why ? (
+        <SettingsRow
+          label={t('voiceAgent.hears.room')}
+          description={room.available ? t('voiceAgent.hears.roomHint') : unavailableWords(room.unavailable_reason)}
+          value={room.enabled ? t('common.on') : t('common.off')}
+          note={why}
+        />
+      ) : (
+        <SwitchRow
+          label={t('voiceAgent.hears.room')}
+          description={room.available ? t('voiceAgent.hears.roomHint') : unavailableWords(room.unavailable_reason)}
+          value={room.enabled}
+          disabled={!room.available || voice.switching}
+          error={error}
+          onChange={(on) => {
+            setError(null);
+            void voice.actions.setEnabled(on).then((refused) => {
+              if (refused) {
+                void reject();
+                setError(refused);
+              } else {
+                void vm.actions.refresh();
+              }
+            });
+          }}
+        />
+      )}
       <RowSeparator />
       <SettingsRow
         label={t('voiceAgent.hears.detector')}

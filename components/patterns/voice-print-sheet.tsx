@@ -18,6 +18,7 @@ import { consistencyWords, memberStatus } from '@/models/voice-room';
 import { useConfirm } from '@/providers/confirm-provider';
 import { confirm as confirmed, reject } from '@/services/haptics';
 import type { VoicePrintMember } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 
 export interface VoicePrintSheetProps {
   /** The person to show; the sheet is open while there is one. */
@@ -42,6 +43,7 @@ function VoicePrintBody({ member, onTeach, onForget }: Omit<VoicePrintSheetProps
   const ask = useConfirm();
   const [forgetNote, setForgetNote] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
   const steadiness = consistencyWords(member.consistency);
+  const why = useRefusal()({ member: member.profile_id });
 
   const forget = useCallback(async () => {
     const yes = await ask({
@@ -76,26 +78,34 @@ function VoicePrintBody({ member, onTeach, onForget }: Omit<VoicePrintSheetProps
         ) : null}
       </View>
 
-      <View style={styles.section}>
-        <InkText>{t('voiceMatch.teachBody', { name: member.name })}</InkText>
-        <View style={styles.buttons}>
-          <InkButton variant="primary" icon="mic" onPress={() => onTeach(member)}>
-            {member.takes > 0 ? t('voiceMatch.teachAgain') : t('voiceMatch.teach')}
-          </InkButton>
-        </View>
-      </View>
+      {why ? (
+        <InkText size="sm" tone="secondary">
+          {why}
+        </InkText>
+      ) : (
+        <>
+          <View style={styles.section}>
+            <InkText>{t('voiceMatch.teachBody', { name: member.name })}</InkText>
+            <View style={styles.buttons}>
+              <InkButton variant="primary" icon="mic" onPress={() => onTeach(member)}>
+                {member.takes > 0 ? t('voiceMatch.teachAgain') : t('voiceMatch.teach')}
+              </InkButton>
+            </View>
+          </View>
 
-      <SettingsGroup>
-        <SettingsRow
-          label={t('voiceMatch.forget.row')}
-          description={member.takes === 0 ? t('voiceMatch.forget.nothing') : null}
-          icon="trash"
-          tile="red"
-          destructive
-          disabled={member.takes === 0}
-          onPress={() => void forget()}
-        />
-      </SettingsGroup>
+          <SettingsGroup>
+            <SettingsRow
+              label={t('voiceMatch.forget.row')}
+              description={member.takes === 0 ? t('voiceMatch.forget.nothing') : null}
+              icon="trash"
+              tile="red"
+              destructive
+              disabled={member.takes === 0}
+              onPress={() => void forget()}
+            />
+          </SettingsGroup>
+        </>
+      )}
       {forgetNote ? (
         <View accessibilityLiveRegion="polite">
           <InkNotice tone={forgetNote.tone}>{forgetNote.text}</InkNotice>

@@ -11,11 +11,13 @@ import { InkButton, InkCard, InkChoice, InkEmptyState, InkInput, InkNotice, InkS
 
 import { GIcon } from '@/components/ui/g-icon';
 import { GPressable } from '@/components/ui/g-pressable';
+import { NotLinked } from '@/components/patterns/not-linked';
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import type { WebWatch } from '@/models/web-watches';
 import { selectionTick } from '@/services/haptics';
+import { useRefusal } from '@/view-models/use-caller';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { useWebWatches } from '@/view-models/use-web-watches';
 
@@ -27,6 +29,10 @@ const CADENCE_OPTIONS = [
 ] as const;
 
 export default function WebWatchesScreen() {
+  return useRefusal()('linked') ? <NotLinked /> : <WebWatches />;
+}
+
+function WebWatches() {
   const { t } = useTranslation();
   const styles = useThemedStyles(makeStyles);
   const { data, loading, error, actions } = useWebWatches();

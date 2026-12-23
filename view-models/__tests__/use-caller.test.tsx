@@ -6,7 +6,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import '@/services/i18n';
 import { api } from '@/services/api-client';
-import { CALLER_MS, useCallerReader, useRefusal } from '../use-caller';
+import { CALLER_MS, refreshCaller, useCallerReader, useRefusal } from '../use-caller';
 
 const mockServer = { hydrated: true, paired: true, profileId: 'home' };
 jest.mock('@/providers/server-provider', () => ({ useServer: () => mockServer }));
@@ -76,5 +76,23 @@ it('forgets the answer when another Pond is paired', async () => {
   expect(why).not.toBeNull();
   mockServer.profileId = 'cabin';
   await act(async () => tree.update(<App />));
+  expect(why).toBeNull();
+});
+
+it('reads again at once when something has just linked the phone', async () => {
+  self.mockResolvedValueOnce(LIZ).mockResolvedValue({ ...LIZ, role: 'owner' });
+  await open();
+  expect(why).not.toBeNull();
+  await act(async () => refreshCaller());
+  expect(why).toBeNull();
+});
+
+it('ignores an answer that arrives after another Pond is paired', async () => {
+  let answer!: (self: typeof LIZ) => void;
+  self.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockReturnValue(new Promise(() => {}));
+  await open();
+  mockServer.profileId = 'cabin';
+  await act(async () => tree.update(<App />));
+  await act(async () => answer(LIZ));
   expect(why).toBeNull();
 });

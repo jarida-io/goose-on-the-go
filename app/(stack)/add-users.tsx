@@ -2,13 +2,9 @@
  * AddUsersScreen — the household profiles this Pond recognises.
  *
  * A profile is how the assistant tells people apart, so it can attribute memory
- * and voice to the right person. It is deliberately not an account: the server
- * stores a display name and an emoji, and nothing else.
- *
- * This screen used to show email addresses, four permission tiers and an invite
- * flow. None of it existed — there is no email field, no role and no invite
- * endpoint — so it has been replaced with what the API actually offers: list,
- * add, remove.
+ * and voice to the right person. It is deliberately not an account: there is no
+ * email address and no invite. Anyone may add a person; removing one deletes what
+ * the Pond keeps about them, so it is the owner's alone and asks first.
  */
 
 import React, { useCallback, useState } from 'react';
@@ -23,6 +19,7 @@ import {
   InkListItem,
   InkNotice,
   InkSpinner,
+  InkText,
   InkTitle,
   inkText,
   useInkTheme,
@@ -33,7 +30,9 @@ import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
+import { useConfirm } from '@/providers/confirm-provider';
 import type { Profile } from '@/services/types';
+import { useCaller, useRefusal } from '@/view-models/use-caller';
 import { useProfiles } from '@/view-models/use-profiles';
 
 /** Fallback when a profile has no emoji, so the avatar is never blank. */
@@ -43,17 +42,16 @@ function initial(displayName: string): string {
 
 const AVATAR = 40;
 
-/** One person: their emoji or initial, their name, and the way to forget them. */
+/** One person: their emoji or initial, their name, and the way to forget them for whoever may. */
 const ProfileRow = React.memo(function ProfileRow({
   profile,
   onRemove,
 }: {
   profile: Profile;
-  onRemove: (id: string) => void;
+  onRemove?: (profile: Profile) => void;
 }) {
   const theme = useInkTheme();
   const { t } = useTranslation();
-  const handleRemove = useCallback(() => onRemove(profile.id), [profile.id, onRemove]);
   const mark = inkText(theme, { size: 'lg', weight: theme.weight.bold, color: theme.color.textOnAccent }).style;
 
   return (
@@ -77,9 +75,11 @@ const ProfileRow = React.memo(function ProfileRow({
       }
       title={profile.display_name}
       trail={
-        <InkButton size="sm" icon="trash" onPress={handleRemove}>
-          {t('common.remove')}
-        </InkButton>
+        onRemove ? (
+          <InkButton size="sm" icon="trash" onPress={() => onRemove(profile)}>
+            {t('common.remove')}
+          </InkButton>
+        ) : null
       }
     />
   );
@@ -89,6 +89,9 @@ export default function AddUsersScreen() {
   const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const { data, loading, error, actions } = useProfiles();
+  const ask = useConfirm();
+  const caller = useCaller();
+  const refusal = useRefusal();
   const pull = usePullToRefresh(actions.refresh);
   const [showAdd, setShowAdd] = useState(false);
   const [name, setName] = useState('');
@@ -106,6 +109,24 @@ export default function AddUsersScreen() {
       setEmoji('');
     }
   }, [actions, name, emoji]);
+
+  const { remove } = actions;
+  const confirmRemove = useCallback(
+    async (profile: Profile) => {
+      const yes = await ask({
+        title: t('people.removeTitle', { name: profile.display_name }),
+        message: t('people.removeBody', { name: profile.display_name }),
+        confirmLabel: t('common.remove'),
+        destructive: true,
+      });
+      if (yes) await remove(profile.id);
+    },
+    [ask, remove, t],
+  );
+
+  const mayRemove = refusal('owner') === null;
+  // An owner on a phone linked to nobody lives alone, so the one person listed is the owner.
+  const isOwner = (id: string) => caller?.role === 'owner' && (caller.memberId ?? id) === id;
 
   return (
     <GKeyboardScrollView
@@ -126,9 +147,12 @@ export default function AddUsersScreen() {
       {data.profiles.length > 0 ? (
         <InkCard raised={false} contentStyle={styles.list}>
           {data.profiles.map((p) => (
-            <ProfileRow key={p.id} profile={p} onRemove={actions.remove} />
+            <ProfileRow key={p.id} profile={p} onRemove={mayRemove && !isOwner(p.id) ? confirmRemove : undefined} />
           ))}
         </InkCard>
+      ) : null}
+      {data.profiles.length > 0 && !mayRemove ? (
+        <InkText size="sm" tone="secondary">{t('people.removeOwnerOnly')}</InkText>
       ) : null}
 
       {showAdd ? (

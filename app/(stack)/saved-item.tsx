@@ -12,12 +12,14 @@ import { useTranslation } from 'react-i18next';
 import { InkButton, InkCard, InkEyebrow, InkNotice, InkSpinner, InkSwitch, InkText } from '@/components/ui/ink';
 
 import { Markdown } from '@/components/patterns/markdown';
+import { NotLinked } from '@/components/patterns/not-linked';
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import { siteOf } from '@/models/web-watches';
 import { useConfirm } from '@/providers/confirm-provider';
 import { confirm as confirmTick, toggle } from '@/services/haptics';
+import { useRefusal } from '@/view-models/use-caller';
 import { savedKindKey, savedSummary } from '@/view-models/saved-words';
 import { useSavedItem } from '@/view-models/use-saved-items';
 
@@ -27,6 +29,10 @@ function idOf(param: string | string[] | undefined): string {
 }
 
 export default function SavedItemScreen() {
+  return useRefusal()('linked') ? <NotLinked /> : <SavedItem />;
+}
+
+function SavedItem() {
   const { t } = useTranslation();
   const styles = useThemedStyles(makeStyles);
   const ask = useConfirm();

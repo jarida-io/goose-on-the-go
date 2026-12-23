@@ -17,6 +17,7 @@ import { ApiError, CONSOLIDATION_NOT_BUILT, api } from '@/services/api-client';
 import i18n from '@/services/i18n';
 import { showSnackbar } from '@/services/snackbar';
 import { consolidationStep, type ConsolidationProgress } from '@/models/memory';
+import { describeRoleRefusal } from './describe-error';
 import { describeMemoryError } from './use-memories';
 
 export interface UseConsolidation {
@@ -55,7 +56,8 @@ function askToStop(): void {
     showSnackbar({
       message: describeConsolidationError(e) ?? i18n.t('memories.consolidate.stopFailed'),
       tone: 'danger',
-      action: { label: i18n.t('common.retry'), onPress: askToStop },
+      // Asking again changes nothing while this phone may not stop it.
+      action: describeRoleRefusal(e) ? undefined : { label: i18n.t('common.retry'), onPress: askToStop },
     });
   });
 }

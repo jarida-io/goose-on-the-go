@@ -29,7 +29,7 @@ import type {
   WebSearchState,
   WebSearchStatus,
 } from '@/services/types';
-import { describeApiError } from './describe-error';
+import { describeApiError, describeRoleRefusal } from './describe-error';
 import { useLive } from './use-live';
 
 /**
@@ -323,7 +323,7 @@ export function useWebSearch(): UseWebSearch {
       showSnackbar({
         message: describeApiError(e) ?? i18n.t('errors.generic'),
         tone: 'danger',
-        action: { label: i18n.t('common.retry'), onPress: () => void retryRemove.current() },
+        action: describeRoleRefusal(e) ? undefined : { label: i18n.t('common.retry'), onPress: () => void retryRemove.current() },
       });
       return false;
     } finally {

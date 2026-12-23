@@ -96,13 +96,16 @@ function DeveloperScreenContent() {
         </View>
       </View>
 
-      <GPressable style={[styles.card, styles.debugLink]} onPress={() => router.push('/(stack)/debug')}>
-        <View style={styles.screenRowLeft}>
-          <Text style={styles.screenLabel}>{t('developer.openDebug')}</Text>
-          <Text style={styles.screenModeText}>{t('developer.openDebugHint')}</Text>
-        </View>
-        <GIcon name="chevron-right" size={16} color={JaridaPurple[500]} />
-      </GPressable>
+      {/* A release build's Debug screen only goes back to Home. */}
+      {__DEV__ ? (
+        <GPressable style={[styles.card, styles.debugLink]} onPress={() => router.push('/(stack)/debug')}>
+          <View style={styles.screenRowLeft}>
+            <Text style={styles.screenLabel}>{t('developer.openDebug')}</Text>
+            <Text style={styles.screenModeText}>{t('developer.openDebugHint')}</Text>
+          </View>
+          <GIcon name="chevron-right" size={16} color={JaridaPurple[500]} />
+        </GPressable>
+      ) : null}
 
       <Text style={styles.sectionTitle}>Advanced & Diagnostics</Text>
       <View style={styles.card}>

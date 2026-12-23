@@ -86,7 +86,8 @@ export function DownloadRow({
 }: {
   download: ModelDownload;
   title: string;
-  onControl: (action: DownloadAction) => void;
+  /** Left out for somebody the Pond would refuse, who sees the progress alone. */
+  onControl?: (action: DownloadAction) => void;
 }) {
   const { t } = useTranslation();
   const styles = useSettingsStyles(makeStyles);
@@ -102,14 +103,16 @@ export function DownloadRow({
       <ProgressBar fraction={fractionDone(download)} />
       <View style={styles.downloadFoot}>
         <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text>
-        <View style={styles.controls}>
-          {download.status === 'downloading' ? <ControlButton label={t('models.library.pause')} onPress={() => onControl('pause')} /> : null}
-          {download.status === 'paused' ? <ControlButton label={t('models.library.resume')} onPress={() => onControl('resume')} /> : null}
-          {download.status === 'error' && download.resumable ? <ControlButton label={t('models.library.retry')} onPress={() => onControl('resume')} /> : null}
-          {download.status !== 'done' && download.status !== 'cancelled' ? (
-            <ControlButton label={t('models.library.cancel')} onPress={() => onControl('cancel')} danger />
-          ) : null}
-        </View>
+        {onControl ? (
+          <View style={styles.controls}>
+            {download.status === 'downloading' ? <ControlButton label={t('models.library.pause')} onPress={() => onControl('pause')} /> : null}
+            {download.status === 'paused' ? <ControlButton label={t('models.library.resume')} onPress={() => onControl('resume')} /> : null}
+            {download.status === 'error' && download.resumable ? <ControlButton label={t('models.library.retry')} onPress={() => onControl('resume')} /> : null}
+            {download.status !== 'done' && download.status !== 'cancelled' ? (
+              <ControlButton label={t('models.library.cancel')} onPress={() => onControl('cancel')} danger />
+            ) : null}
+          </View>
+        ) : null}
       </View>
     </View>
   );

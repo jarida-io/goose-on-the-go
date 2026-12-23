@@ -123,8 +123,8 @@ export default function StackLayout() {
       <Stack.Screen name="goose-connectors" options={{ title: t('screens.gooseConnectors') }} />
       <Stack.Screen name="goose-connector" options={{ title: t('screens.gooseConnector') }} />
       <Stack.Screen name="devices" options={{ title: t('tabs.devices') }} />
-      <Stack.Screen name="weather" options={{ title: 'Weather', animation: modalRise }} />
-      <Stack.Screen name="music" options={{ title: 'Now Playing', animation: modalRise }} />
+      <Stack.Screen name="weather" options={{ title: t('screens.weather'), animation: modalRise }} />
+      <Stack.Screen name="music" options={{ title: t('screens.nowPlaying'), animation: modalRise }} />
       <Stack.Screen name="goose-interests" options={{ title: t('screens.gooseInterests') }} />
       <Stack.Screen name="goose-interview" options={{ title: t('screens.gooseInterview') }} />
       <Stack.Screen name="goose-member-interview" options={{ title: t('screens.gooseMemberInterview') }} />
