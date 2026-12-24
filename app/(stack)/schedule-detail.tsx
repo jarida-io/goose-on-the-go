@@ -7,6 +7,9 @@
  * each said or why it failed. Edit, pause and resume, run now and delete are
  * here; each change is the Pond's answer, not a guess, and a refusal says why.
  *
+ * A notification about a run names it (`run`): that run is shown first, opened,
+ * even when its schedule is no longer listed, as a one-off's is not once it ran.
+ *
  * Delete is kept apart from the rest, at the foot of the screen below the
  * runs: it is the one action that cannot be taken back, and sitting in the
  * same wrapped row as Edit it read as a stray.
@@ -27,6 +30,7 @@ import {
 
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { isUnavailable } from '@/models/content-state';
+import { routeId } from '@/models/me-read';
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { LabelledSwitch } from '@/components/patterns/labelled-switch';
@@ -49,6 +53,7 @@ import { useServer } from '@/providers/server-provider';
 import { api } from '@/services/api-client';
 import { toggle } from '@/services/haptics';
 import { useScheduleDetail } from '@/view-models/use-schedule-detail';
+import { RUNS_LIMIT } from '@/view-models/use-schedule-runs';
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 
@@ -117,9 +122,10 @@ export default function ScheduleDetailScreen() {
   const router = useRouter();
   const { isScreenReal } = useServer();
   const real = isScreenReal('schedule');
-  const params = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams<{ id?: string; run?: string }>();
   const id = linkedScheduleId(params.id) ?? '';
-  const { schedule, loading, missing, error, failed, notice, runs, actions } = useScheduleDetail(id);
+  const runId = routeId(params.run);
+  const { schedule, loading, missing, error, failed, notice, runs, actions } = useScheduleDetail(id, runId);
   const state = useContentState({ loading, failed: failed || error !== null, hasContent: schedule !== null });
   const runsState = useContentState({
     loading: runs.loading,
@@ -147,14 +153,25 @@ export default function ScheduleDetailScreen() {
     if (yes && (await actions.remove())) router.back();
   };
 
+  const named = runId ? (runs.data.runs.find((run) => run.id === runId) ?? null) : null;
+  const recent = runs.data.runs.filter((run) => run !== named).slice(0, RUNS_LIMIT);
+  // The run a notification brought somebody here for, before anything else about the schedule.
+  const namedRun = named ? (
+    <View style={styles.gap}>
+      <InkText weight="semibold">{t('schedule.runs.named')}</InkText>
+      <RunRow run={named} startOpen />
+    </View>
+  ) : null;
+
   if (!schedule) {
     return (
       <ScrollView style={styles.container} contentContainerStyle={styles.scroll} refreshControl={<RefreshControl {...pull} />}>
-        {loading ? <InkSpinner label={t('schedule.detail.loading')} /> : null}
+        {loading || runs.loading ? <InkSpinner label={t('schedule.detail.loading')} /> : null}
+        {namedRun}
         {isUnavailable(state) ? (
           <ContentUnavailable state={state} reason={error} onRetry={actions.refresh} />
         ) : null}
-        {state === 'empty' && (missing || !id) ? (
+        {state === 'empty' && (missing || !id) && !named && !runs.loading ? (
           <InkNotice tone="warning">{t('schedule.errors.gone')}</InkNotice>
         ) : null}
       </ScrollView>
@@ -202,6 +219,8 @@ export default function ScheduleDetailScreen() {
           </View>
         </InkCard>
       ) : null}
+
+      {namedRun}
 
       <InkCard>
         <View style={styles.gap}>
@@ -273,7 +292,7 @@ export default function ScheduleDetailScreen() {
         {runsState === 'empty' ? (
           <InkText tone="secondary">{t('schedule.runs.none')}</InkText>
         ) : null}
-        {runs.data.runs.map((run) => (
+        {recent.map((run) => (
           <RunRow key={run.id} run={run} />
         ))}
       </View>

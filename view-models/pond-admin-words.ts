@@ -7,7 +7,7 @@ import type { TileColor } from '@/constants/colors';
 import type { IconName } from '@/constants/icons';
 import { checkReading, healthSummary, isTaskFinished, percentOf, type AreaGroupId } from '@/models/pond-admin';
 import i18n from '@/services/i18n';
-import type { AdminCacheId, AdminCheckId, AdminCheckStatus, AdminHealth, AdminKeepReason, AdminReliability, AdminTask, LongTaskState } from '@/services/types';
+import type { AdminCacheId, AdminCheckId, AdminCheckStatus, AdminHealth, AdminKeepReason, AdminOutage, AdminReliability, AdminTask, LongTaskState } from '@/services/types';
 import { taskStateLabel } from './long-task-words';
 import { calendarDaysBetween } from './use-chat-history';
 
@@ -296,13 +296,15 @@ export function powerModeWords(name: string): string | null {
 export interface ReliabilityRow {
   key: string;
   label: string;
+  /** A line under the label, such as when a cut ended. */
+  description?: string;
   value: string;
   /** Something that keeps notices from arriving or messages from being answered. */
   warn?: boolean;
 }
 
 export interface ReliabilitySection {
-  key: 'notices' | 'messages' | 'phones' | 'pond';
+  key: 'outages' | 'notices' | 'messages' | 'phones' | 'pond';
   title: string;
   rows: ReliabilityRow[];
 }
@@ -313,13 +315,30 @@ export function shareWords(part: number, whole: number): string {
   return percent === null ? String(part) : i18n.t('myPond.reliability.share', { part, whole, percent });
 }
 
-/** The report in plain words, in the order the Pond's own `reliability` command prints it. */
-export function reliabilitySections(r: AdminReliability): ReliabilitySection[] {
+/** Each cut with when it ended and how long it lasted, or one line saying there were none. */
+function outageRows(outages: readonly AdminOutage[], days: number, now: Date): ReliabilityRow[] {
+  if (outages.length === 0) return [{ key: 'noOutages', label: i18n.t('myPond.reliability.noOutages', { count: days }), value: '' }];
+  return outages.map((cut, i) => ({
+    key: `outage-${i}`,
+    label: cut.kind === 'power' ? i18n.t('myPond.reliability.powerCut') : i18n.t('myPond.reliability.internetCut'),
+    description: i18n.t('myPond.reliability.backAt', { when: dayAndTime(cut.ended_at, now) }),
+    value: durationWords(cut.lasted_secs) ?? i18n.t('myPond.reliability.lengthUnknown'),
+  }));
+}
+
+/**
+ * The report in plain words: the cuts first, since their notices open it, then the order the Pond's
+ * own `reliability` command prints. A Pond that does not report cuts gets no section for them.
+ */
+export function reliabilitySections(r: AdminReliability, now: Date): ReliabilitySection[] {
   const n = r.notices;
   const neverFetched = Math.max(0, n.queued - n.fetched);
   const unanswered = Math.max(0, r.turns.asked - r.turns.answered);
   const key = (present: boolean) => (present ? i18n.t('myPond.reliability.present') : i18n.t('myPond.reliability.missing'));
   return [
+    ...(r.outages
+      ? [{ key: 'outages' as const, title: i18n.t('myPond.reliability.outages'), rows: outageRows(r.outages, r.days, now) }]
+      : []),
     {
       key: 'notices',
       title: i18n.t('myPond.reliability.notices'),

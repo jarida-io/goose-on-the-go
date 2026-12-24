@@ -58,10 +58,15 @@ describe('noticesByDay', () => {
 
 describe('noticeIcon', () => {
   it('shows what the notice is about, then where it opens, then its category', () => {
-    expect(noticeIcon({ category: 'alert', data: { kind: 'disk_low', open: 'models' } })).toBe('disk');
-    expect(noticeIcon({ category: 'alert', data: { open: 'my_pond' } })).toBe('unlock');
-    expect(noticeIcon({ category: 'alert', data: null })).toBe('alert');
-    expect(noticeIcon({ category: 'info', data: { open: 'somewhere-new' } })).toBe('bell');
+    expect(noticeIcon({ id: 'n', category: 'alert', data: { kind: 'disk_low', open: 'models' } })).toBe('disk');
+    expect(noticeIcon({ id: 'n', category: 'alert', data: { open: 'my_pond' } })).toBe('unlock');
+    expect(noticeIcon({ id: 'n', category: 'alert', data: null })).toBe('alert');
+    expect(noticeIcon({ id: 'n', category: 'info', data: { open: 'somewhere-new' } })).toBe('bell');
+  });
+
+  it('shows a quiet-hours summary as one, whatever held notice it copied, unless one leads it', () => {
+    expect(noticeIcon({ id: 'quiet-202612240700', category: 'info', data: { open: 'news', digest_id: 'd1', quiet_pass: true } })).toBe('moon');
+    expect(noticeIcon({ id: 'quiet-202612240700', category: 'info', data: { kind: 'pond_lost_power', leads_morning: true } })).toBe('power');
   });
 });
 

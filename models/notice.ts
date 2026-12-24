@@ -4,6 +4,7 @@
 
 import type { IconName } from '@/constants/icons';
 import { markdownToPlain } from '@/services/markdown';
+import { noticeData } from '@/services/notification-link';
 import { list, oneOf, record, text, time } from './me-read';
 
 const CATEGORIES = ['info', 'alert', 'action_required'] as const;
@@ -112,6 +113,8 @@ const ICON_FOR_OPEN: Partial<Record<string, IconName>> = {
   models: 'models',
   extensions: 'plug',
   remote_access: 'globe',
+  reliability: 'activity',
+  vision_events: 'camera',
   todos: 'checklist',
   news: 'news',
   cart: 'cart',
@@ -124,7 +127,7 @@ const ICON_FOR_CATEGORY: Record<NoticeCategory, IconName> = {
   action_required: 'bell-ring',
 };
 
-export function noticeIcon(notice: Pick<Notice, 'category' | 'data'>): IconName {
-  const data = record(notice.data);
+export function noticeIcon(notice: Pick<Notice, 'id' | 'category' | 'data'>): IconName {
+  const data = record(noticeData(notice));
   return ICON_FOR_KIND[text(data?.kind)] ?? ICON_FOR_OPEN[text(data?.open)] ?? ICON_FOR_CATEGORY[notice.category];
 }

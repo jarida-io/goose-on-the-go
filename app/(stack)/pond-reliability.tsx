@@ -1,7 +1,10 @@
-// Whether the Pond's notices reached a phone and its messages were answered, over 7 or 30 days.
+// When the Pond lost power or the internet, and whether its notices reached a phone and its messages
+// were answered, over 7 or 30 days. A notice about a cut opens it over 30 (`days`), as far back as
+// the notices go, so the cut it is about is on the page.
 
 import React from 'react';
 import { RefreshControl, Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { InkBadge, InkButton, InkSegmented, InkSpinner, type InkSegmentedOption } from '@/components/ui/ink';
 
@@ -17,7 +20,7 @@ import { usePondReliability, type ReliabilityDays } from '@/view-models/use-pond
 export default function PondReliabilityScreen() {
   const { t } = useTranslation();
   const styles = useSettingsStyles(makeStyles);
-  const { gate, days, report, loading, error, actions } = usePondReliability();
+  const { gate, days, report, loading, error, actions } = usePondReliability(useLocalSearchParams<{ days?: string }>().days === '30' ? 30 : 7);
 
   if (gate.phase !== 'unlocked' && gate.phase !== 'checking') {
     return (
@@ -57,7 +60,7 @@ export default function PondReliabilityScreen() {
       ) : null}
 
       {report
-        ? reliabilitySections(report).map((section) => (
+        ? reliabilitySections(report, new Date()).map((section) => (
             <SettingsGroup key={section.key} title={section.title}>
               {section.rows.map((row) =>
                 row.warn ? (
@@ -68,7 +71,7 @@ export default function PondReliabilityScreen() {
                     trailingLabel={row.value}
                   />
                 ) : (
-                  <SettingsRow key={row.key} label={row.label} value={row.value} />
+                  <SettingsRow key={row.key} label={row.label} description={row.description} value={row.value} />
                 ),
               )}
             </SettingsGroup>

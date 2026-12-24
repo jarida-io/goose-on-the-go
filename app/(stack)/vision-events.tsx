@@ -3,14 +3,15 @@
  * how sure the pond was, filtered to the kind of thing wanted, and arriving as it happens.
  *
  * Reached from Settings > Cameras and vision. The list is for the camera those settings name
- * (`vision_camera_id`), because the Pond lists one camera per read. A row opens the event in a
- * sheet, where it can be acknowledged or made into an automation. There is no "acknowledge all"
- * and no delete: the Pond offers neither.
+ * (`vision_camera_id`), or the one a notification names (`camera`), because the Pond lists one
+ * camera per read. A name that cannot be read shows no camera, rather than another one's events. A
+ * row opens the event in a sheet, where it can be acknowledged or made into an
+ * automation. There is no "acknowledge all" and no delete: the Pond offers neither.
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { InkButton, InkChip, InkEmptyState, InkNotice, InkSpinner, InkText, useInkTheme } from '@/components/ui/ink';
 
@@ -18,6 +19,7 @@ import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { VisionEventRow } from '@/components/patterns/vision-event-row';
 import { VisionEventSheet } from '@/components/patterns/vision-event-sheet';
 import { isUnavailable } from '@/models/content-state';
+import { cameraIdOf } from '@/models/me-read';
 import { EVENT_FILTERS, filterLabel } from '@/models/vision';
 import { selectionTick } from '@/services/haptics';
 import type { CameraEvent } from '@/services/types';
@@ -43,7 +45,9 @@ export default function VisionEventsScreen() {
   const router = useRouter();
   const styles = useThemedStyles(makeStyles);
   const settings = usePondSettings();
-  const cameraId = settings.settings ? settings.settings.vision_camera_id : null;
+  const { camera } = useLocalSearchParams<{ camera?: string }>();
+  const unreadable = camera !== undefined && cameraIdOf(camera) === null;
+  const cameraId = camera === undefined ? (settings.settings?.vision_camera_id ?? null) : cameraIdOf(camera);
   const { data, live, streamBlocked, loading, error, failed, acknowledging, actions } = useVisionEvents(cameraId);
   const { nameOf } = useFaces();
   const createRule = useCreateRule();
@@ -59,6 +63,16 @@ export default function VisionEventsScreen() {
 
   // Before there is a camera the page is the settings that name it, so a pull reads those.
   const pull = usePullToRefresh(cameraId === null ? settings.actions.refresh : actions.refresh);
+
+  if (unreadable) {
+    return (
+      <View style={[styles.container, styles.scroll]}>
+        <InkEmptyState icon="camera" title={t('visionEvents.unreadableTitle')}>
+          <InkText>{t('visionEvents.unreadableBody')}</InkText>
+        </InkEmptyState>
+      </View>
+    );
+  }
 
   if (cameraId === null) {
     return (

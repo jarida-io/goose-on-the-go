@@ -6,6 +6,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { InkProvider } from '@jarida/ink/native';
 
 import NotificationsScreen from '@/app/(stack)/notifications';
+import { GPressable } from '@/components/ui/g-pressable';
 import { readNotices } from '@/models/notice';
 import { openNotice } from '@/services/local-notifications';
 
@@ -39,7 +40,7 @@ jest.mock('@/components/ui/g-icon', () => ({ GIcon: () => null }));
 jest.mock('@/services/haptics', () => ({ selectionTick: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/services/local-notifications', () => ({
   openNotice: jest.fn(),
-  noticeOpens: (data: { open?: string } | null) => data?.open === 'chat',
+  noticeOpens: ({ data }: { data: { open?: string } | null }) => data?.open === 'chat',
 }));
 
 let tree!: ReactTestRenderer;
@@ -70,27 +71,53 @@ it('opens what a notice names, and marks every notice its row stands for', async
 
   await press(/^Unread, Late night gate alert, Camera c920 saw someone\., 2 times, 5h ago$/);
   expect(mockMarkRead).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'a' }), expect.objectContaining({ id: 'b' })]);
-  expect(openNotice).toHaveBeenCalledWith({ open: 'chat' });
+  // The whole notice: a quiet-hours summary is known by its id, not by its data.
+  expect(openNotice).toHaveBeenCalledWith(expect.objectContaining({ id: 'a', data: { open: 'chat' } }));
 
   await press(/Low disk, Alert/);
   expect(mockMarkRead).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'c' })]);
   expect(openNotice).toHaveBeenCalledTimes(1);
 });
 
-it('opens a conversation once however often its row is tapped, and shows the whole of a notice that opens nothing', async () => {
+it('opens a conversation once however often its row is tapped', async () => {
   let opened = () => {};
   jest.mocked(openNotice).mockImplementation(() => new Promise<void>((resolve) => (opened = resolve)));
-  mockData = readNotices({ notifications: [{ id: 'a', title: 'Task done', body: 'Yes', data: { open: 'chat' } }, { id: 'b', title: 'Long one', body: 'A long text' }] });
+  mockData = readNotices({ notifications: [{ id: 'a', title: 'Task done', body: 'Yes', data: { open: 'chat' } }] });
   await render();
   await press(/Task done/);
   await press(/Task done/);
   expect(openNotice).toHaveBeenCalledTimes(1);
   await act(async () => opened());
+});
 
-  const lines = () => tree.root.findAll((n) => n.props.children === 'A long text' && 'numberOfLines' in n.props)[0].props.numberOfLines;
-  expect(lines()).toBe(12);
-  await press(/Long one/);
-  expect(lines()).toBeUndefined();
+it('offers nothing to open on a notice with no screen: no arrow, not a button, its text whole, and a press marks it read', async () => {
+  mockData = readNotices({
+    notifications: [
+      { id: 'a', title: 'Opens', body: 'Short', data: { open: 'chat' } },
+      { id: 'b', title: 'A package', body: 'The camera saw a package.' },
+      { id: 'c', title: 'Seen already', body: 'Read before.', read: true },
+    ],
+  });
+  await render();
+  const row = (label: RegExp) => tree.root.findAll((n) => n.type === GPressable && label.test(String(n.props.accessibilityLabel)))[0];
+  const arrows = (label: RegExp) => row(label).findAll((n) => n.props.name === 'chevron-right').length;
+  const lines = (body: string) => tree.root.findAll((n) => n.props.children === body && 'numberOfLines' in n.props)[0].props.numberOfLines;
+
+  expect(row(/Opens/).props.accessibilityRole).toBe('button');
+  expect(arrows(/Opens/)).toBeGreaterThan(0);
+  expect(lines('Short')).toBe(12);
+
+  expect(row(/A package/).props.accessibilityRole).toBe('text');
+  expect(row(/A package/).props.accessibilityHint).toBe('Marks it as read');
+  expect(arrows(/A package/)).toBe(0);
+  expect(lines('The camera saw a package.')).toBeUndefined();
+  await press(/A package/);
+  expect(mockMarkRead).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'b' })]);
+  expect(openNotice).not.toHaveBeenCalled();
+
+  // Read and leading nowhere, there is nothing a press could do.
+  expect(row(/Seen already/).props.onPress).toBeUndefined();
+  expect(row(/Seen already/).props.accessibilityHint).toBeUndefined();
 });
 
 it('says there is nothing yet', async () => {

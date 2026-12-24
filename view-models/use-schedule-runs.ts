@@ -14,6 +14,8 @@ import type { ScheduleRun } from '@/services/types';
 import { describeScheduleError } from './use-schedules';
 
 export const RUNS_LIMIT = 10;
+/** Read instead when one run is wanted by name: a notice can be weeks older than the newest ten. */
+export const NAMED_RUN_LIMIT = 100;
 
 export interface UseScheduleRuns {
   data: { runs: ScheduleRun[] };
@@ -27,7 +29,7 @@ export interface UseScheduleRuns {
 }
 
 /** `scheduleId` null means there is no schedule to read, and nothing is read. */
-export function useScheduleRuns(scheduleId: string | null, version = 0): UseScheduleRuns {
+export function useScheduleRuns(scheduleId: string | null, version = 0, limit = RUNS_LIMIT): UseScheduleRuns {
   const { hydrated, isScreenReal } = useServer();
   // The samples have never run, and an empty history is the honest mock.
   const reading = scheduleId && hydrated && isScreenReal('schedule') ? scheduleId : null;
@@ -51,7 +53,7 @@ export function useScheduleRuns(scheduleId: string | null, version = 0): UseSche
     if (!reading) return;
     let current = true;
     api
-      .listScheduleRuns(reading, RUNS_LIMIT)
+      .listScheduleRuns(reading, limit)
       .then((list) => {
         if (!current) return;
         setRuns(list);
@@ -68,7 +70,7 @@ export function useScheduleRuns(scheduleId: string | null, version = 0): UseSche
     return () => {
       current = false;
     };
-  }, [reading, version]);
+  }, [reading, version, limit]);
 
   return { data: { runs }, loading, error, failed };
 }

@@ -68,12 +68,54 @@ place: `giap-alerts` was named "Security alerts" and also carried `action_requir
 
 `services/notification-link.ts` reads the Pond's `open` hint against an allow-list, and
 `openTapped` in `services/local-notifications.ts` acts on it. The contract is "Route hints" in the
-Pond's `docs/architecture/notifications.md`. A `chat` hint with a `session_id` (a long task done,
-an agent's run, a suggestion from a reminder) becomes the `conversation` route the phone's own
-reply notice uses. Before opening it, the tap asks the Pond for that conversation
-(`GET /sessions/{id}/messages?limit=1`): a 404 (deleted, or another member's) opens the chat tab
-instead, and any other failure opens the conversation, which says itself why it cannot load. A
-missing or malformed id opens the chat tab, as every `chat` hint did before 2026-11-04.
+Pond's `docs/architecture/notifications.md`. The shade and the notifications screen share this
+routing. A notice opens the screen that is about it, at the thing it names, or it opens nothing: an
+unknown hint, and a hint with nothing to show for it, lead nowhere.
+
+A `chat` hint with a `proposal_id` is a suggestion waiting for a yes or no. It opens
+`/(stack)/suggestions` with that suggestion first, whether or not it also names a conversation,
+because the conversation does not show the question. One already answered or expired is said to be so.
+
+Any other `chat` hint with a `session_id` (a long task started in a chat, a reminder heard in one)
+becomes the `conversation` route the phone's own reply notice uses. Before opening it, the tap asks
+the Pond for that conversation (`GET /sessions/{id}/messages?limit=1`). A 404 (deleted, or another
+member's) opens the task's report when the notice names one, else the chat tab;
+any other failure opens the conversation, which says itself why it cannot load. Without a usable
+`session_id` (2026-12-24):
+
+- `long_task_id` (an agent's run, a task started elsewhere) opens that task's own report,
+  `/(stack)/task-report`.
+- With neither, it opens nothing. The list of chats, which it opened before, says nothing about the notice.
+
+Other hints land on the thing itself:
+
+| Hint | Opens |
+| --- | --- |
+| `schedule` (`schedule_id`, `run_id`) | the schedule, with that run first and its result open; the run alone when the schedule is gone, as a one-off's can be |
+| `news` (`story_id`, or `digest_id`) | the story, or the digest |
+| `idea_cards` (`card_id`) | the idea cards, that card first and open |
+| `ideas` (`idea_id`) | the idea |
+| `todos` (`todo_id`) | the reminder; a check-in or an offer opens the list, where it is answered |
+| `reliability` | My Pond's reliability report over 30 days, as long as a notice is kept, with the power and internet cuts first. While My Pond is locked the page draws My Pond's own lock, then the report |
+| `vision_events` (`camera_id`) | what that camera saw; without an id, the main camera |
+
+The report's `outages` (`GET /admin/reliability`) lists each cut with when the Pond was back and how
+long it lasted. The page says so when there were none, and an older Pond, which sends no such list,
+gets no section for them. The page reads My Pond's status when it is opened, before the report, so
+its lock offers the phone's biometrics and shows a wait as it does from My Pond.
+
+A `camera_id` is the "Camera name" typed in settings, not an id the Pond mints, so "Back yard" is
+one. `cameraIdOf` in `models/me-read.ts` takes any trimmed name of up to 128 characters without
+control characters. A notice with a name it refuses opens nothing, rather than another camera.
+
+A notice with no `open` is read by its `kind` in three cases: `pond_lost_power` and
+`pond_lost_internet` (sent without a hint before 2026-12-24) open `reliability`, and
+`sign_in_expired` opens Extensions, where accounts are signed in to.
+
+A quiet-hours summary is known by its id, `quiet-...`. A Pond before 2026-12-24 put a copy of one
+held notice's data in it, so it opened whatever that notice was about. `noticeData` reads such a
+summary as `open: "notifications"`: the shade opens the list, and the row in the list opens nothing.
+A summary led by one notice (`leads_morning: true`, such as a power cut) is about that notice.
 
 The idea engine's notices name three more screens: `deliverable` (`deliverable_id`, a piece of
 work that is ready or changed) opens `/(stack)/goose-deliverable`; `anchor` (`anchor_id`, the
@@ -96,14 +138,14 @@ first under Today, Yesterday and Earlier, from `GET /api/v1/notifications/histor
 the Pond keeps 30 days). Notices that say the same one after another are one row with a count.
 
 - **Getting there:** the bell on Home, with the unread count, and a tap on the quiet-hours summary
-  (`open: "notifications"`, from a Pond of 2026-12-24 or later; an older one opens the newest
-  notice's screen).
+  (`open: "notifications"`; an older Pond's is recognised by its id).
 - **Read state** is the Pond's and is this phone's alone: a tap on a row marks what it stands for,
   and Mark all read marks what is listed (`POST /notifications/history/read`). A refusal puts the
   dot back and says why. Reading a notice in the shade does not mark it here.
 - **A tap** opens what the same notice opens from the shade, through the same allow-list
-  (`openNotice` in `services/local-notifications.ts`); a row that leads nowhere has no chevron, and
-  a tap shows the whole of its text. Bodies are shown without their Markdown.
+  (`openNotice` in `services/local-notifications.ts`). A row that leads nowhere has no chevron, is
+  not announced as a button, and shows the whole of its text; a tap only marks it read. Bodies are
+  shown without their Markdown.
 - **An older Pond** without the route: no bell, and the screen says the Pond needs an update.
 
 `view-models/use-notices.ts` reads it for both, every two minutes while in front and a second after

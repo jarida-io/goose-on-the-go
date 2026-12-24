@@ -21,7 +21,7 @@ import { showSnackbar } from '@/services/snackbar';
 import type { Schedule, UpdateScheduleRequest } from '@/services/types';
 import { SAMPLE_SCHEDULES, isRule } from '@/models/schedule';
 import { useLive } from './use-live';
-import { useScheduleRuns, type UseScheduleRuns } from './use-schedule-runs';
+import { NAMED_RUN_LIMIT, useScheduleRuns, type UseScheduleRuns } from './use-schedule-runs';
 import { SCHEDULES_ACTIVE_MS, SCHEDULES_IDLE_MS, describeScheduleError } from './use-schedules';
 
 export interface UseScheduleDetail {
@@ -71,7 +71,8 @@ function applyLocally(schedule: Schedule, req: UpdateScheduleRequest): Schedule 
   return next;
 }
 
-export function useScheduleDetail(id: string): UseScheduleDetail {
+/** `runId` is the run a notification names, whose result is read even once its schedule is gone. */
+export function useScheduleDetail(id: string, runId = ''): UseScheduleDetail {
   const { hydrated, isScreenReal } = useServer();
   const real = isScreenReal('schedule');
   const sample = () => SAMPLE_SCHEDULES.find((s) => s.id === id) ?? null;
@@ -143,7 +144,8 @@ export function useScheduleDetail(id: string): UseScheduleDetail {
   );
   useLive(() => load(false), delay, hydrated && real);
 
-  const runs = useScheduleRuns(schedule ? id : null, runsVersion);
+  // A one-off is removed as it runs, and a rule is not a timed schedule: both still have the run.
+  const runs = useScheduleRuns(schedule || (missing && runId) ? id : null, runsVersion, runId ? NAMED_RUN_LIMIT : undefined);
 
   const update = useCallback(
     async (req: UpdateScheduleRequest) => {

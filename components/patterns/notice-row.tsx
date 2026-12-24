@@ -1,6 +1,6 @@
 /** One notice in the list: what it is about, what it says, when, and a dot while it is unread. */
 
-import React, { useState } from 'react';
+import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { InkText, useInkTheme } from '@/components/ui/ink';
@@ -11,7 +11,7 @@ import { GPressable } from '@/components/ui/g-pressable';
 import { Spacing } from '@/constants/spacing';
 import { noticeIcon, type NoticeRow as Row } from '@/models/notice';
 
-/** Past this a notice is an essay; one that opens nothing shows the rest of it on a tap. */
+/** Past this a notice is an essay, read whole where it opens. One that opens nothing is shown whole here. */
 const BODY_LINES = 12;
 
 export function NoticeRow({ row, first, opens, onPress }: { row: Row; first: boolean; opens: boolean; onPress: () => void }) {
@@ -20,7 +20,8 @@ export function NoticeRow({ row, first, opens, onPress }: { row: Row; first: boo
   const ago = useAgo();
   const { notice, members } = row;
   const unread = members.some((n) => !n.read);
-  const [whole, setWhole] = useState(false);
+  // Nothing to open and nothing left to mark: the row is only read, so a press does not answer.
+  const presses = opens || unread;
   const alert = notice.category === 'alert';
   const meta = [
     alert ? t('notifications.list.alert') : null,
@@ -31,11 +32,12 @@ export function NoticeRow({ row, first, opens, onPress }: { row: Row; first: boo
 
   return (
     <GPressable
-      onPress={() => {
-        if (!opens) setWhole((shown) => !shown);
-        onPress();
-      }}
-      accessibilityRole="button" accessibilityLabel={label}
+      onPress={presses ? onPress : undefined}
+      feedback={presses ? 'tint' : 'none'}
+      // A button only where it opens something; elsewhere a press marks the row read, and says so.
+      accessibilityRole={opens ? 'button' : 'text'}
+      accessibilityLabel={label}
+      accessibilityHint={!opens && unread ? t('notifications.list.marksRead') : undefined}
     >
       <View style={styles.row}>
         <GIcon name={noticeIcon(notice)} size={20} color={alert ? theme.color.dangerFg : theme.color.accentLine} />
@@ -48,7 +50,7 @@ export function NoticeRow({ row, first, opens, onPress }: { row: Row; first: boo
               </InkText>
             </View>
             {notice.body ? (
-              <InkText size="sm" tone="secondary" numberOfLines={whole ? undefined : BODY_LINES}>
+              <InkText size="sm" tone="secondary" numberOfLines={opens ? BODY_LINES : undefined}>
                 {notice.body}
               </InkText>
             ) : null}

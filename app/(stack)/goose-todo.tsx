@@ -49,7 +49,7 @@ export default function GooseTodoScreen() {
   const ask = useConfirm();
   const navigation = useNavigation();
   const todos = useTodos();
-  const existing = useTodo(id ?? null);
+  const { todo: existing, missing } = useTodo(id ?? null);
   const words = useHookWords();
   // The member's edits; until the first, the to-do as the Pond has it (or a blank one).
   const [edited, setEdited] = useState<TodoDraft | null>(null);
@@ -93,6 +93,15 @@ export default function GooseTodoScreen() {
     const yes = await ask({ title: t('goose.todo.deleteTitle'), message: t('goose.todo.deleteBody', { text: existing.text }), confirmLabel: t('goose.todo.delete'), destructive: true });
     if (yes && (await todos.actions.remove(existing))) router.back();
   };
+
+  // A notification can outlive its to-do: a blank form would read as the to-do having lost its words.
+  if (missing) {
+    return (
+      <ScreenScroll>
+        <InkNotice tone="neutral">{t('goose.todo.gone')}</InkNotice>
+      </ScreenScroll>
+    );
+  }
 
   return (
     <>

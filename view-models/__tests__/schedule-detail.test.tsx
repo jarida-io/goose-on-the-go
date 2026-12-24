@@ -80,10 +80,10 @@ interface Mounted {
   readonly vm: UseScheduleDetail;
 }
 
-async function mount(id = 'daily-brief'): Promise<Mounted> {
+async function mount(id = 'daily-brief', runId?: string): Promise<Mounted> {
   let latest!: UseScheduleDetail;
   const Probe = () => {
-    latest = useScheduleDetail(id);
+    latest = useScheduleDetail(id, runId);
     return null;
   };
   let tree!: ReactTestRenderer;
@@ -133,6 +133,16 @@ describe('reading one schedule', () => {
     expect(m.vm.schedule).toBeNull();
     expect(m.vm.missing).toBe(true);
     expect(pond.listScheduleRuns).not.toHaveBeenCalled();
+  });
+
+  /** A one-off is removed as it runs, and its result is what the notice was about. */
+  it('still reads the runs of a schedule that is gone when a notice named one', async () => {
+    pond.listSchedules.mockResolvedValue([]);
+    const m = await mount('daily-brief', RUN.id);
+    expect(m.vm.missing).toBe(true);
+    // More than the screen lists: the named run may be older than the newest ten.
+    expect(pond.listScheduleRuns).toHaveBeenCalledWith('daily-brief', 100);
+    expect(m.vm.runs.data.runs).toEqual([RUN]);
   });
 
   /** `GET /schedules` returns rules too; a rule's id must not open as a schedule. */

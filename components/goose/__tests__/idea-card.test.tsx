@@ -8,7 +8,8 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import { InkProvider } from '@jarida/ink/native';
 
 import { readIdeaCard, type IdeaCard } from '@/models/idea-cards';
-import { IdeaCardView } from '../idea-cards';
+import type { UseIdeaCards } from '@/view-models/use-idea-cards';
+import { IdeaCardSetView, IdeaCardView } from '../idea-cards';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
@@ -175,4 +176,24 @@ describe('an ask card', () => {
     expect(onAnswer).not.toHaveBeenCalled();
     act(() => tree.unmount());
   });
+});
+
+it('draws the card a notification is about first and open, and the others closed', () => {
+  const other: IdeaCard = { ...card, id: 'c2', title: 'Another idea' };
+  const vm = {
+    cards: [other, card], making: false, refreshing: false, loading: false, busy: null,
+    data: { set: { madeAt: null } }, actions: {},
+  } as unknown as UseIdeaCards;
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(
+      <InkProvider scheme="light">
+        <IdeaCardSetView vm={vm} named={card} />
+      </InkProvider>,
+    );
+  });
+  const drawn = tree.root.findAllByType(IdeaCardView);
+  expect(drawn.map((d) => d.props.card.id)).toEqual(['c1', 'c2']);
+  expect(words(drawn[0])).toContain('Entry is KSh 600.');
+  expect(words(drawn[1])).not.toContain('Entry is KSh 600.');
 });

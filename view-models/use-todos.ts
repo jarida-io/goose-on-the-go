@@ -230,21 +230,30 @@ export function useTodos(enabled = true) {
 
 export type UseTodos = ReturnType<typeof useTodos>;
 
-/** One to-do, for its editor; null while it loads, or for a new one. */
-export function useTodo(id: string | null) {
+/**
+ * One to-do, for its editor; null while it loads, or for a new one. `missing` once the Pond has
+ * answered and has no such to-do, which a failed read never says.
+ */
+export function useTodo(id: string | null): { todo: Todo | null; missing: boolean } {
   const source = useHubSource();
   const [todo, setTodo] = useState<Todo | null>(null);
+  const [missing, setMissing] = useState(false);
   const { hydrated } = useServer();
   useEffect(() => {
     if (!id || !hydrated) return;
     let live = true;
     void source
       .todos('all')
-      .then((all) => live && setTodo(all.find((t) => t.id === id) ?? null))
+      .then((all) => {
+        if (!live) return;
+        const found = all.find((t) => t.id === id) ?? null;
+        setTodo(found);
+        setMissing(found === null);
+      })
       .catch(() => undefined);
     return () => {
       live = false;
     };
   }, [hydrated, id, source]);
-  return todo;
+  return { todo, missing };
 }

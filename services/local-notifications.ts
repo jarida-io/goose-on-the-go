@@ -28,7 +28,7 @@ import { api, ApiError } from './api-client';
 import i18n from './i18n';
 import { markdownToPlain } from './markdown';
 
-import { linkFromData, openRouteFromData, rideOfferFromData, screenPath, type OpenRoute } from './notification-link';
+import { leadsMorning, linkFromData, noticeData, openRouteFromData, rideOfferFromData, screenPath, type OpenRoute } from './notification-link';
 import { answerFrom, categoryFor, handleTodoResponse, promptData, promptFromData, registerTodoCategories, type Prompt } from './todo-prompts';
 import type { ServerNotification } from './notification-stream';
 import { noteWakeTap, watchWakeTaps } from './wake-alert';
@@ -201,7 +201,8 @@ export async function presentLocally(notification: ServerNotification): Promise<
     const Notifications = notifications;
     if (!Notifications) return false; // Expo Go: see notifications-module.ts
     // A question Goose asks about a to-do carries its own buttons, answered without opening the app.
-    const buttons = categoryFor(notification.data);
+    const about = noticeData(notification);
+    const buttons = categoryFor(about);
     await Notifications.scheduleNotificationAsync({
       // The server's own id, so the same notification arriving over both the
       // stream and a remote push replaces itself instead of duplicating.
@@ -214,8 +215,8 @@ export async function presentLocally(notification: ServerNotification): Promise<
         data: {
           id: notification.id,
           category: notification.category,
-          ...linkData(notification.data),
-          ...promptData(notification.data),
+          ...linkData(about),
+          ...promptData(about),
         },
         ...(buttons ? { categoryIdentifier: buttons } : {}),
       },
@@ -237,10 +238,11 @@ export async function presentLocally(notification: ServerNotification): Promise<
 
 /**
  * The fields to store on a shade notification for its tap: a link or a ride
- * offer, and a screen to open. Empty when it carries none of them.
+ * offer, and a screen to open. Empty when it carries none of them. A notice that
+ * leads a quiet-hours summary keeps saying so, or its tap would read as the list's.
  */
 function linkData(data: unknown): Record<string, unknown> {
-  return { ...actionData(data), ...openData(data) };
+  return { ...actionData(data), ...openData(data), ...(leadsMorning(data) ? { leads_morning: true } : {}) };
 }
 
 function actionData(data: unknown): Record<string, unknown> {
@@ -252,8 +254,18 @@ function actionData(data: unknown): Record<string, unknown> {
 
 function openData(data: unknown): Record<string, unknown> {
   const route = openRouteFromData(data);
-  if (!route) return {};
-  if (route.open === 'conversation') return { open: route.open, session_id: route.sessionId };
+  return route ? openFields(route) : {};
+}
+
+/** A route written back as the hint it was read from. */
+function openFields(route: OpenRoute): Record<string, unknown> {
+  if (route.open === 'conversation') return { ...(route.otherwise ? openFields(route.otherwise) : {}), open: route.open, session_id: route.sessionId };
+  // Kept as the Pond's own `chat` hint, which is read again on the tap.
+  if (route.open === 'task') return { open: 'chat', long_task_id: route.taskId };
+  if (route.open === 'suggestion') return { open: 'chat', proposal_id: route.proposalId };
+  if (route.open === 'vision_events') return { open: route.open, ...(route.cameraId ? { camera_id: route.cameraId } : {}) };
+  if (route.open === 'idea_cards') return { open: route.open, ...(route.cardId ? { card_id: route.cardId } : {}) };
+  if (route.open === 'ideas') return { open: route.open, ...(route.ideaId ? { idea_id: route.ideaId } : {}) };
   if (route.open === 'watch') return { open: route.open, ...(route.watchId ? { watch_id: route.watchId } : {}) };
   if (route.open === 'todos') return { open: route.open, ...(route.todoId ? { todo_id: route.todoId } : {}) };
   if (route.open === 'pairing') return { open: 'devices', action: 'pairing_request', ...(route.requestId ? { request_id: route.requestId } : {}) };
@@ -297,11 +309,15 @@ function goTo(route: OpenRoute): void {
   else router.push(href);
 }
 
+/** A notice as the list, the shade or a fetch has it: what a tap opens is read from both. */
+type Tapped = { id?: unknown; data?: unknown };
+
 /**
- * Open what a notice's `data` asks for: a ride, a link, or a screen. Nothing when it asks for none.
+ * Open what a notice asks for: a ride, a link, or a screen. Nothing when it asks for none.
  * Resolves once it is open: a conversation is asked after first.
  */
-export async function openNotice(data: unknown): Promise<void> {
+export async function openNotice(notice: Tapped): Promise<void> {
+  const data = noticeData(notice);
   const offer = rideOfferFromData(data);
   if (offer) {
     const { name, latitude, longitude } = offer.dropoff;
@@ -319,17 +335,25 @@ export async function openNotice(data: unknown): Promise<void> {
     });
     return;
   }
-  // A question tapped rather than answered opens where it is answered in full: an offer of a
-  // reminder from a conversation on Reminders, where the offers are listed, a check-in on the to-dos.
-  const route = openRouteFromData(data) ?? promptRoute(promptFromData(data));
+  const route = routeOf(data);
   if (!route) return;
   goTo(route.open === 'conversation' ? await conversationOrWall(route) : route);
 }
 
+/**
+ * The screen a notice's data names. A question tapped rather than answered opens where it is
+ * answered in full: an offer of a reminder from a conversation on Reminders, where the offers are
+ * listed, a check-in on the to-dos.
+ */
+function routeOf(data: unknown): OpenRoute | null {
+  return openRouteFromData(data) ?? promptRoute(promptFromData(data));
+}
+
 /** Whether a row of the notifications list leads anywhere: a hint this app knows, other than the list itself. */
-export function noticeOpens(data: unknown): boolean {
+export function noticeOpens(notice: Tapped): boolean {
+  const data = noticeData(notice);
   if (rideOfferFromData(data) || linkFromData(data)) return true;
-  const route = openRouteFromData(data) ?? promptRoute(promptFromData(data));
+  const route = routeOf(data);
   return route !== null && route.open !== 'notifications';
 }
 
@@ -363,7 +387,7 @@ function openTapped(Notifications: NotificationsModule, response: NotificationRe
   const data = response.notification.request.content.data;
   // The phone's own notice that a reply finished is not one the Pond keeps a record of.
   if (data?.category !== 'reply') void reportOpened(data?.id);
-  void openNotice(data);
+  void openNotice({ id: data?.id, data });
 }
 
 /** Where a tapped question opens: the to-dos, the offers from chats, or the specialists; null for a notice that asks none. */
@@ -374,10 +398,11 @@ function promptRoute(prompt: Prompt | null): OpenRoute | null {
 }
 
 /**
- * The conversation a tap names, or the chat wall when the Pond says there is no such
- * conversation for this phone: deleted since, or another member's, which the Pond answers as
- * missing too. Any other failure (the Pond out of reach, the app still connecting) opens the
- * conversation, which says itself why it cannot load and keeps what it had, as before this check.
+ * The conversation a tap names. When the Pond says there is no such conversation for this phone
+ * (deleted since, or another member's, which the Pond answers as missing too), the task's report
+ * the notice is about, or the chat wall when it is about none. Any other failure
+ * (the Pond out of reach, the app still connecting) opens the conversation, which says itself why
+ * it cannot load and keeps what it had, as before this check.
  */
 async function conversationOrWall(route: Extract<OpenRoute, { open: 'conversation' }>): Promise<OpenRoute> {
   try {
@@ -385,10 +410,12 @@ async function conversationOrWall(route: Extract<OpenRoute, { open: 'conversatio
     return route;
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) {
-      console.info('[notifications] the conversation a notice named is not there; opening chat', {
+      const instead = route.otherwise ?? { open: 'chat' as const };
+      console.info('[notifications] the conversation a notice named is not there', {
         kind: 'notification_open_fallback',
+        opening: instead.open,
       });
-      return { open: 'chat' };
+      return instead;
     }
     return route;
   }
@@ -396,9 +423,8 @@ async function conversationOrWall(route: Extract<OpenRoute, { open: 'conversatio
 
 /**
  * Open ride and directions links, the ride screen for a ride offer, and the
- * screen the Pond names (schedules, devices, chat, models, extensions or remote
- * access), or the conversation a Pond notice or a reply notice names, when
- * their notification is tapped, including the tap that launched the app.
+ * screen the Pond names (`openRouteFromData`), or the conversation a Pond notice
+ * or a reply notice names, when their notification is tapped, including the tap that launched the app.
  * A tap on an iPhone's wake line calls `onWakeTap`, for the caller to fetch what
  * the Pond holds, and then opens the one notice that fetch found, if it found one.
  * Returns the unsubscribe.
@@ -410,7 +436,7 @@ export function watchLinkTaps(onWakeTap?: () => void): () => void {
   Notifications.getLastNotificationResponseAsync()
     .then((response) => openTapped(Notifications, response, onWakeTap))
     .catch(() => {});
-  const stopLeads = watchWakeTaps((notice) => openNotice(notice.data));
+  const stopLeads = watchWakeTaps((notice) => openNotice(notice));
   return () => {
     sub.remove();
     stopLeads();

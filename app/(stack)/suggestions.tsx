@@ -1,6 +1,7 @@
 /**
  * SuggestionsScreen — what the Pond noticed and offers to do, each with its
- * reason, and Accept or Decline.
+ * reason, and Accept or Decline. Opened from a notification, the suggestion it
+ * is about (`id`) comes first, or a line says it was answered or has lapsed.
  *
  * Accepting records a yes and runs nothing; the screen says so, because the
  * word "accept" invites the other reading.
@@ -8,11 +9,13 @@
 
 import React from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { InkButton, InkCard, InkEmptyState, InkNotice, InkSpinner, InkText } from '@/components/ui/ink';
 
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { isUnavailable } from '@/models/content-state';
+import { routeId } from '@/models/me-read';
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { useProposals } from '@/view-models/use-proposals';
@@ -29,6 +32,10 @@ export default function SuggestionsScreen() {
   const state = useContentState({ loading, failed: failed || error !== null, hasContent: data.rows.length > 0 });
   const pull = usePullToRefresh(actions.refresh);
   const unavailable = isUnavailable(state);
+  const id = routeId(useLocalSearchParams<{ id?: string }>().id);
+  const named = data.rows.filter((row) => row.id === id);
+  const rows = named.length > 0 ? [...named, ...data.rows.filter((row) => row.id !== id)] : data.rows;
+  const gone = id !== '' && named.length === 0 && !loading && !unavailable && !error;
 
   return (
     <ScrollView
@@ -47,13 +54,15 @@ export default function SuggestionsScreen() {
         <InkNotice tone="danger">{error}</InkNotice>
       ) : null}
 
+      {gone ? <InkNotice tone="neutral">{t('proposals.list.namedGone')}</InkNotice> : null}
+
       {state === 'empty' ? (
         <InkEmptyState icon="light" title={t('proposals.list.emptyTitle')}>
           <InkText>{t('proposals.list.emptyBody')}</InkText>
         </InkEmptyState>
       ) : null}
 
-      {data.rows.map((row) => (
+      {rows.map((row) => (
         <InkCard key={row.id}>
           <View style={styles.body}>
             <InkText weight="semibold">{row.summary}</InkText>

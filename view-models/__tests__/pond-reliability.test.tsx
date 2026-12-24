@@ -118,6 +118,30 @@ it('keeps a slow answer for 7 days from landing over the 30 asked after it', asy
   page.unmount();
 });
 
+it('reads My Pond\'s status before the report, since a notice opens the page without My Pond before it', async () => {
+  let answerStatus!: (s: AdminStatus) => void;
+  pond.adminStatus.mockImplementationOnce(() => new Promise((resolve) => { answerStatus = resolve; }));
+  const page = await mount();
+  expect(pond.adminStatus).toHaveBeenCalledTimes(1);
+  expect(pond.adminReliability).not.toHaveBeenCalled();
+  await act(async () => answerStatus(OPEN));
+  await flush();
+  expect(page.vm.gate.status?.keys).toBe(true);
+  expect(pond.adminReliability).toHaveBeenCalledTimes(1);
+  page.unmount();
+});
+
+it('asks the Pond again on a retry after it could not be reached', async () => {
+  pond.adminStatus.mockRejectedValueOnce(new TypeError('Network request failed'));
+  pond.adminReliability.mockRejectedValueOnce(new TypeError('Network request failed'));
+  const page = await mount();
+  expect(page.vm.gate.phase).toBe('unreachable');
+  await act(async () => page.vm.actions.refresh());
+  expect(page.vm.gate.phase).toBe('unlocked');
+  expect(page.vm.report?.days).toBe(7);
+  page.unmount();
+});
+
 it('goes back to the lock when the Pond says My Pond has locked', async () => {
   pond.adminReliability.mockRejectedValue(new ApiError('admin → 403', 403, null, 'admin_locked', { error: 'admin_locked' }));
   const page = await mount();

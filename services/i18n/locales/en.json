@@ -2786,6 +2786,7 @@
       "showAll": "Shows everything this run produced",
       "showLess": "Shows only the start of what this run produced",
       "statusSkipped": "Skipped",
+      "named": "From the notification",
       "caughtUp": "Ran late (due {{when}})"
     },
     "form": {
@@ -3632,6 +3633,7 @@
     "declined": "Declined. It is off your list.",
     "list": {
       "loading": "Loading suggestions",
+      "namedGone": "The suggestion you opened has been answered or has expired.",
       "emptyTitle": "No suggestions",
       "emptyBody": "When the Pond notices something it could help with, it asks here first."
     },
@@ -3888,6 +3890,8 @@
     "unacknowledged_one": "{{count}} not acknowledged yet",
     "unacknowledged_other": "{{count}} not acknowledged yet",
     "loading": "Loading what the camera saw…",
+    "unreadableTitle": "Camera not found",
+    "unreadableBody": "What you opened names a camera in a way this app cannot read, so no camera is shown in its place.",
     "emptyTitle": "Nothing seen yet",
     "emptyBody": "When the camera notices something, it shows up here.",
     "noMatchTitle": "Nothing matches",
@@ -4590,7 +4594,7 @@
       "dateTime": "{{date}} {{time}}"
     },
     "reliability": {
-      "lead": "Whether what your Pond sent reached a phone, and whether what people asked got a reply.",
+      "lead": "How your Pond kept running, whether what it sent reached a phone, and whether what people asked got a reply.",
       "loading": "Reading the report",
       "readFailed": "The report could not be read.",
       "period": "Over",
@@ -4599,6 +4603,13 @@
       "share": "{{part}} of {{whole}} ({{percent}}%)",
       "present": "Present",
       "missing": "Missing",
+      "outages": "Power and internet cuts",
+      "powerCut": "Power cut",
+      "internetCut": "Internet cut",
+      "backAt": "Back {{when}}",
+      "lengthUnknown": "Length unknown",
+      "noOutages_one": "No power or internet cuts in the last {{count}} day",
+      "noOutages_other": "No power or internet cuts in the last {{count}} days",
       "notices": "Notices",
       "queued": "Queued for phones",
       "woken": "Push wakes sent",
@@ -4643,7 +4654,8 @@
       "alert": "Alert",
       "repeats_one": "{{count}} time",
       "repeats_other": "{{count}} times",
-      "unreadLabel": "Unread"
+      "unreadLabel": "Unread",
+      "marksRead": "Marks it as read"
     },
     "wake": {
       "alertTitle": "Alert from your Pond",
@@ -5779,6 +5791,7 @@
       "gooseCan": "Goose can help",
       "plan": "Part of",
       "leavePlan": "Take it off this plan",
+      "gone": "This is no longer in your to-dos or reminders.",
       "priority": {
         "low": "Low",
         "normal": "Normal",
@@ -6399,7 +6412,8 @@
       "more_other": "{{count}} more ideas",
       "rowNew": "New",
       "rowSaved": "Saved",
-      "seeAll": "All ideas"
+      "seeAll": "All ideas",
+      "gone": "The idea you opened is no longer here. It was done, put aside or has faded."
     }
   },
   "pairingLock": {

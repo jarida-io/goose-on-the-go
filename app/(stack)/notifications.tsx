@@ -1,7 +1,7 @@
 /**
  * Everything the Pond told this phone, quiet-hours notices included: the shade forgets a notice
  * once it is swiped away, and this list does not. Tapping a row marks it read and opens what the
- * same notice opens from the shade.
+ * same notice opens from the shade; one with no screen of its own is only marked read.
  */
 
 import React, { useRef } from 'react';
@@ -44,9 +44,9 @@ export default function NotificationsScreen() {
   const opening = useRef(false);
   const open = async (row: Row) => {
     void markRead(row.members);
-    if (opening.current || !noticeOpens(row.notice.data)) return;
+    if (opening.current || !noticeOpens(row.notice)) return;
     opening.current = true;
-    await openNotice(row.notice.data);
+    await openNotice(row.notice);
     opening.current = false;
   };
 
@@ -75,7 +75,7 @@ export default function NotificationsScreen() {
         <ListSection key={day} title={dayTitle(day)}>
           <InsetGroup>
             {rows.map((row, i) => (
-              <NoticeRow key={row.notice.id} row={row} first={i === 0} opens={noticeOpens(row.notice.data)} onPress={() => void open(row)} />
+              <NoticeRow key={row.notice.id} row={row} first={i === 0} opens={noticeOpens(row.notice)} onPress={() => void open(row)} />
             ))}
           </InsetGroup>
         </ListSection>

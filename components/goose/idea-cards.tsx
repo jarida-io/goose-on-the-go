@@ -39,13 +39,15 @@ export interface IdeaCardViewProps {
   onSave: () => void;
   onNotThis: () => void;
   onOpen: () => void;
+  /** Drawn open from the start: the card somebody came for. */
+  startExpanded?: boolean;
 }
 
-export function IdeaCardView({ card, busy, onDo, onAnswer, onAskOther, onDeeper, onSave, onNotThis, onOpen }: IdeaCardViewProps) {
+export function IdeaCardView({ card, busy, onDo, onAnswer, onAskOther, onDeeper, onSave, onNotThis, onOpen, startExpanded = false }: IdeaCardViewProps) {
   const theme = useInkTheme();
   const styles = makeStyles(theme);
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(startExpanded);
   const [asking, setAsking] = useState(false);
   const action = card.action;
   const question = action?.question ?? null;
@@ -354,9 +356,10 @@ export function DismissCardSheet({ card, onClose, onDismiss }: { card: IdeaCard 
 
 /**
  * The set with its header: how fresh it is or that Goose is making one, and refresh. `cards` picks
- * which of the set to draw; `limit` keeps a glance short and offers the rest.
+ * which of the set to draw; `limit` keeps a glance short and offers the rest; `named` is the card a
+ * notification is about, drawn first and open.
  */
-export function IdeaCardSetView({ vm, cards, limit, onSeeAll }: { vm: UseIdeaCards; cards?: IdeaCard[]; limit?: number; onSeeAll?: () => void }) {
+export function IdeaCardSetView({ vm, cards, named, limit, onSeeAll }: { vm: UseIdeaCards; cards?: IdeaCard[]; named?: IdeaCard; limit?: number; onSeeAll?: () => void }) {
   const theme = useInkTheme();
   const styles = makeStyles(theme);
   const { t } = useTranslation();
@@ -365,7 +368,8 @@ export function IdeaCardSetView({ vm, cards, limit, onSeeAll }: { vm: UseIdeaCar
   const [dismissing, setDismissing] = useState<IdeaCard | null>(null);
   const [adding, setAdding] = useState(false);
   const [widgetCollapsed, setWidgetCollapsed] = useState(Boolean(limit));
-  const all = cards ?? vm.cards;
+  const given = cards ?? vm.cards;
+  const all = named ? [named, ...given.filter((c) => c.id !== named.id)] : given;
   const shown = widgetCollapsed ? all.slice(0, 1) : limit ? all.slice(0, limit) : all;
   const hidden = all.length - shown.length;
   const meta = vm.making ? t('goose.ideaCards.making') : ago(vm.data.set.madeAt);
@@ -413,6 +417,7 @@ export function IdeaCardSetView({ vm, cards, limit, onSeeAll }: { vm: UseIdeaCar
         <IdeaCardView
           key={card.id}
           card={card}
+          startExpanded={card.id === named?.id}
           busy={vm.busy?.id === card.id ? vm.busy.what : null}
           onDo={() => void vm.actions.doIt(card)}
           onAnswer={(labels) => void vm.actions.answerAsk(card, labels)}

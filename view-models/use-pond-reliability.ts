@@ -1,8 +1,10 @@
-// Whether the Pond's notices arrived and its messages were answered, over 7 or 30 days. Read on
-// arrival, on a change of days and on a pull, never polled: every read renews My Pond's unlock.
+// The Pond's cuts, and whether its notices arrived and its messages were answered, over 7 or 30 days.
+// Read on arrival, on a change of days and on a pull, never polled: every read renews My Pond's unlock.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 
+import { useServer } from '@/providers/server-provider';
 import i18n from '@/services/i18n';
 import type { AdminReliability } from '@/services/types';
 import { describeApiError } from './describe-error';
@@ -20,9 +22,10 @@ export interface UsePondReliability {
   actions: { refresh: () => Promise<void>; setDays: (days: ReliabilityDays) => void };
 }
 
-export function usePondReliability(): UsePondReliability {
-  const { gate, source, noteFailure, touch } = useAdminGate();
-  const [days, setDaysState] = useState<ReliabilityDays>(7);
+export function usePondReliability(from: ReliabilityDays = 7): UsePondReliability {
+  const { hydrated } = useServer();
+  const { gate, source, readStatus, noteFailure, touch } = useAdminGate();
+  const [days, setDaysState] = useState<ReliabilityDays>(from);
   const [report, setReport] = useState<AdminReliability | null>(null);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +51,25 @@ export function usePondReliability(): UsePondReliability {
     }
   }, [noteFailure, source, touch]);
 
-  useAdminLoad(read, gate);
+  // A notice opens this page without My Pond before it, so it reads the status itself, as My Pond does:
+  // the lock needs it to offer the phone's biometrics and to show a wait. The report follows it, or its
+  // refusal would draw the lock before either is known.
+  const status = useRef<Promise<boolean> | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (hydrated) status.current = readStatus();
+    }, [hydrated, readStatus]),
+  );
+  const arrive = useCallback(async () => {
+    await status.current;
+    await read();
+  }, [read]);
+  useAdminLoad(arrive, gate);
+
+  const refresh = useCallback(async () => {
+    await readStatus();
+    await read();
+  }, [read, readStatus]);
 
   const setDays = useCallback((next: ReliabilityDays) => {
     if (daysRef.current === next) return;
@@ -65,5 +86,5 @@ export function usePondReliability(): UsePondReliability {
   }, [days, read]);
 
   const current = report && report.days === days ? report : null;
-  return { gate, days, report: current ?? report, loading: reading && current === null, error, actions: { refresh: read, setDays } };
+  return { gate, days, report: current ?? report, loading: reading && current === null, error, actions: { refresh, setDays } };
 }
