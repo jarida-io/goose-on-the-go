@@ -113,6 +113,8 @@ export function readRoomVoiceEvent(raw: unknown): RoomVoiceEvent | null {
       return { event: 'error', message: text(r.message) };
     case 'wake':
       return { event: 'wake', who: speaker(r.who) };
+    case 'heard':
+      return { event: 'heard', text: text(r.text) };
     case 'interrupt':
       return { event: 'interrupt', why: r.why === 'voice' || r.why === 'wake_word' ? r.why : 'button' };
     default:
@@ -200,6 +202,8 @@ export interface RoomLive {
   state: RoomVoiceState;
   /** What the room last heard someone say. */
   heard: string | null;
+  /** The room heard speech whose words are not written down, so there is nothing to quote yet. */
+  wordless: boolean;
   /** The reply so far, while one is being spoken. */
   reply: string;
   /** Who woke it last; null for someone Voice Match does not know. Undefined until a wake. */
@@ -209,7 +213,10 @@ export interface RoomLive {
   error: string | null;
 }
 
-export const QUIET_ROOM: RoomLive = { state: 'off', heard: null, reply: '', woke: undefined, interrupted: null, error: null };
+export const QUIET_ROOM: RoomLive = { state: 'off', heard: null, wordless: false, reply: '', woke: undefined, interrupted: null, error: null };
+
+/** What the Pond stores as the text of speech nobody wrote down. */
+const WORDLESS_MARKS = ['[Voice note]', '[spoken]'];
 
 export function foldRoomEvent(live: RoomLive, event: RoomVoiceEvent): RoomLive {
   switch (event.event) {
@@ -219,9 +226,15 @@ export function foldRoomEvent(live: RoomLive, event: RoomVoiceEvent): RoomLive {
         ? { ...live, state: event.state, reply: '', interrupted: null, error: null }
         : { ...live, state: event.state };
     case 'wake':
-      return { ...live, woke: event.who, heard: null, reply: '', interrupted: null, error: null };
-    case 'transcript':
-      return event.text.trim() ? { ...live, heard: event.text.trim() } : live;
+      return { ...live, woke: event.who, heard: null, wordless: false, reply: '', interrupted: null, error: null };
+    case 'transcript': {
+      const said = event.text.trim();
+      if (!said) return live;
+      // `heard` is shown as a quotation, and the mark is not what was said; the words may come after the turn.
+      return WORDLESS_MARKS.includes(said) ? { ...live, heard: null, wordless: true } : { ...live, heard: said, wordless: false };
+    }
+    case 'heard':
+      return event.text.trim() ? { ...live, heard: event.text.trim(), wordless: false } : live;
     case 'token':
       return { ...live, reply: live.reply + event.content };
     case 'interrupt':

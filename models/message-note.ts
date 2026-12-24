@@ -37,6 +37,8 @@ export interface MessageNote {
   from?: NoteFrom;
   receipts?: Receipt[];
   offer?: Offer;
+  /** On a voice note: the words Goose made out in it. */
+  heard?: string;
 }
 
 function readFrom(raw: unknown): NoteFrom | null {
@@ -74,8 +76,9 @@ export function readNote(raw: unknown): MessageNote | null {
   const from = readFrom(r.from);
   const receipts = list(r.receipts).flatMap((item) => readReceipt(item) ?? []);
   const offer = readOffer(r.suggestion);
-  if (!from && receipts.length === 0 && !offer) return null;
-  return { ...(from ? { from } : {}), ...(receipts.length ? { receipts } : {}), ...(offer ? { offer } : {}) };
+  const heard = text(record(r.heard)?.text);
+  if (!from && receipts.length === 0 && !offer && !heard) return null;
+  return { ...(from ? { from } : {}), ...(receipts.length ? { receipts } : {}), ...(offer ? { offer } : {}), ...(heard ? { heard } : {}) };
 }
 
 /** A note with one more receipt, as a live turn collects them. */

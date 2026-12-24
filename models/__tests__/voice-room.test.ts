@@ -100,6 +100,21 @@ describe('the room, live', () => {
     expect(live).toMatchObject({ state: 'speak', heard: 'What time is it?', reply: 'It is ten.', woke: { name: 'Amina' } });
   });
 
+  it('never shows the mark for speech nobody wrote down, and shows its words when they come', () => {
+    const asked = foldRoomEvent(QUIET_ROOM, { event: 'transcript', text: '[Voice note]' });
+    expect(asked).toMatchObject({ heard: null, wordless: true });
+    const heard = readRoomVoiceEvent({ event: 'heard', text: 'how far is Ndenderu' });
+    expect(foldRoomEvent(asked, heard!)).toMatchObject({ heard: 'how far is Ndenderu', wordless: false });
+    expect(foldRoomEvent(asked, { event: 'heard', text: ' ' })).toMatchObject({ heard: null, wordless: true });
+  });
+
+  it('lets go of speech with no words at the next wake, or at words that were written down', () => {
+    const asked = foldRoomEvent(QUIET_ROOM, { event: 'transcript', text: '[spoken]' });
+    expect(asked).toMatchObject({ heard: null, wordless: true });
+    expect(foldRoomEvent(asked, { event: 'wake', who: null }).wordless).toBe(false);
+    expect(foldRoomEvent(asked, { event: 'transcript', text: 'Stop.' })).toMatchObject({ heard: 'Stop.', wordless: false });
+  });
+
   it('keeps why a reply stopped until the next turn starts listening', () => {
     let live = foldRoomEvent({ ...QUIET_ROOM, state: 'speak', reply: 'Long answer' }, { event: 'interrupt', why: 'wake_word' });
     live = foldRoomEvent(live, { event: 'state', state: 'wait' });

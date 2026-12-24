@@ -706,6 +706,7 @@
         "heartbeatBare": "Goose, on its own",
         "suggestion": "Suggestion"
       },
+      "heard": "Goose heard: “{{words}}”",
       "receipt": {
         "set": "Set: {{what}}",
         "notSet": "Not set: {{what}}"
@@ -4672,6 +4673,7 @@
     "pullHint": "Pull down to try again"
   },
   "voiceRoom": {
+    "heardYou": "Goose heard you",
     "title": "In this room",
     "live": "Live",
     "notLive": "Checked every 15 seconds",

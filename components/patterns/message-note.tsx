@@ -30,6 +30,14 @@ export function FromLine({ from, mine = false }: { from: NoteFrom; mine?: boolea
   );
 }
 
+/** Under a voice note: the words Goose made out, so a misheard name shows. */
+export function HeardLine({ words }: { words: string }) {
+  const theme = useInkTheme();
+  const { t } = useTranslation();
+  const text = inkText(theme, { size: 'xs', color: theme.color.textTertiary });
+  return <Text style={[text.style, styles.heard]}>{t('chat.note.heard', { words })}</Text>;
+}
+
 function ReceiptChip({ receipt }: { receipt: Receipt }) {
   const theme = useInkTheme();
   const set = receipt.outcome === 'set';
@@ -103,6 +111,7 @@ export function OfferPanel({ offer, onAnswer }: { offer: Offer; onAnswer?: (take
 const styles = StyleSheet.create({
   from: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   mine: { justifyContent: 'flex-end' },
+  heard: { textAlign: 'right' },
   shrink: { flexShrink: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 9, paddingVertical: 5, maxWidth: '100%' },

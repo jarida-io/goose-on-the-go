@@ -26,6 +26,13 @@ describe('readNote', () => {
   });
 });
 
+describe('what Goose heard', () => {
+  it('is read as words, and is nothing without any', () => {
+    expect(readNote({ heard: { text: 'how far is Ndenderu', by: 'model' } })).toEqual({ heard: 'how far is Ndenderu' });
+    expect(readNote({ heard: { text: ' ', by: 'model' } })).toBeNull();
+  });
+});
+
 describe('readReceipt', () => {
   it('needs to know what, and whether it was set', () => {
     expect(readReceipt({ kind: 'timer', outcome: 'set', what: '10 minutes' })).toEqual({ kind: 'timer', outcome: 'set', what: '10 minutes', reason: null });

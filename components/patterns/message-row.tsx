@@ -39,7 +39,7 @@ import { ReplyPartSheet } from '@/components/patterns/reply-part-sheet';
 import { SwipeToReply } from '@/components/patterns/swipe-to-reply';
 import { citedLinks, mergeSources } from '@/models/sources';
 import { Markdown } from '@/components/patterns/markdown';
-import { FromLine, OfferPanel, ReceiptChips } from '@/components/patterns/message-note';
+import { FromLine, HeardLine, OfferPanel, ReceiptChips } from '@/components/patterns/message-note';
 import { sourcesOf } from '@/constants/tools';
 import { usePagePictures } from '@/view-models/use-page-pictures';
 import { useKokoroVoiceNote } from '@/view-models/use-kokoro-voice-note';
@@ -296,6 +296,7 @@ function MyMessage({
             </InkBubble>
           </GPressable>
         ) : null}
+        {message.note?.heard ? <HeardLine words={message.note.heard} /> : null}
         {queued && onUnqueue ? <QueuedNote onRemove={() => onUnqueue(message.id)} /> : null}
       </View>
       <PictureViewer

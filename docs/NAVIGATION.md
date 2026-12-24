@@ -471,7 +471,9 @@ says the Pond needs an update, where the mock would show a made-up household.
   prefill, with Rebuild. Leaving with unsaved changes asks first.
 - **In this room** is the first thing on the Voice agent page: what the Pond's own
   microphone and speaker are doing, who woke it, what it heard and is saying, who it
-  last heard by name, and Stop talking (`POST /voice/room/interrupt`). It folds
+  last heard by name, and Stop talking (`POST /voice/room/interrupt`). Speech the Pond
+  answered without writing it down shows as "Goose heard you", never as a quotation,
+  until its words arrive in a `heard` event, which may not come. It folds
   `GET /voice/room/events` into what it shows while the page is in front, and reads
   `GET /voice/room` every 15 s besides. Home has a card with the state, who was last
   heard and Stop talking, shown only where the Pond can listen in the room; it reads

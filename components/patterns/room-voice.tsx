@@ -68,7 +68,11 @@ export function RoomVoicePanel({ voice }: { voice: UseVoiceRoom }) {
             {t('voiceRoom.wokeBy', { name: wokeBy })}
           </InkText>
         ) : null}
-        {live.heard ? <InkText size="sm">{t('voiceRoom.heard', { text: live.heard })}</InkText> : null}
+        {live.heard ? (
+          <InkText size="sm">{t('voiceRoom.heard', { text: live.heard })}</InkText>
+        ) : live.wordless ? (
+          <InkText size="sm">{t('voiceRoom.heardYou')}</InkText>
+        ) : null}
         {live.reply ? (
           <InkText size="sm" tone="secondary" numberOfLines={3}>
             {live.reply}

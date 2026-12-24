@@ -58,6 +58,10 @@ import { researchRefusal } from '@/view-models/use-deep-research';
 
 /** How much of a long conversation is worth reading back on open. */
 const HISTORY_LIMIT = 100;
+/** When a voice note's words are looked for after its answer, each wait after the last. */
+const HEARD_AFTER_MS = [3_000, 5_000, 8_000, 14_000];
+/** How far back the note can be: its turn saves a row for each tool result after it. */
+const HEARD_AMONG_LAST = 40;
 
 /**
  * Whether a failure is the request being given up on rather than refused.
@@ -635,6 +639,36 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
   );
 
   /**
+   * The words Goose made out in a voice note come a little after its answer, and may not come at
+   * all, so they are looked for a few times and then let go: opening the conversation again finds
+   * them. The note is the saved row `rowId` once the conversation has been read back, and until then
+   * the message the reply `replyId` answered.
+   */
+  const showHeard = useCallback(async (th: Thread, rowId: string, replyId: string) => {
+    for (const wait of HEARD_AFTER_MS) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      const id = th.session;
+      if (!id) return;
+      try {
+        const rows = await api.listSessionMessages(id, HEARD_AMONG_LAST);
+        const heard = readNote(rows.find((row) => row.id === rowId)?.note)?.heard;
+        if (!heard) continue;
+        // A reload meanwhile gives the note its saved id, but not its words when it read the note
+        // before the Pond had written them.
+        const saved = th.messages.findIndex((m) => m.id === rowId);
+        const asked = saved >= 0 ? saved : th.messages.findIndex((m) => m.id === replyId) - 1;
+        if (th.messages[asked]?.role !== 'user') return;
+        th.messages = th.messages.map((m, i) => (i === asked ? { ...m, note: { ...m.note, heard } } : m));
+        keepThread(th);
+        changed(th);
+        return;
+      } catch (e) {
+        console.warn('[chat] could not read what Goose heard', e instanceof ApiError ? e.status : 'network');
+      }
+    }
+  }, []);
+
+  /**
    * Draw a turn `chat-runs.ts` holds into its thread until it ends, then settle
    * the reply however it ended. The thread is written whether or not anyone is
    * looking at it, so a conversation reopened mid-answer shows the reply as far
@@ -694,6 +728,7 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       changed(th);
       if (activeRef.current === th) activeRef.current = null;
       finish();
+      if (end.hearing) void showHeard(th, end.hearing, replyId);
       if (end.outcome === 'done') {
         // A saved turn is when the Pond names a new conversation, and its
         // re-titling job may since have named an old one better.
@@ -705,7 +740,7 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       }
       return end.outcome === 'done' ? end.reply.content : null;
     },
-    [refreshTitle, reload, sayFor, t],
+    [refreshTitle, reload, sayFor, showHeard, t],
   );
 
   const runJob = useCallback(
