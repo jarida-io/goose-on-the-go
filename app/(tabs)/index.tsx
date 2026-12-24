@@ -28,6 +28,7 @@ import { useBottomBarInset, useChromeScroll } from '@/providers/chrome-provider'
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import type { ThemeColors } from '@/constants/colors';
 
+import { MemberFace } from '@/components/patterns/member-face';
 import { GIcon } from '@/components/ui/g-icon';
 import { GPressable } from '@/components/ui/g-pressable';
 import { FinishSetup } from '@/components/patterns/finish-setup';
@@ -389,11 +390,13 @@ export default function HomeScreen() {
             accessibilityRole="button"
             accessibilityLabel={t('tabs.you')}
           >
-            {initial ? (
-              <Text style={styles.avatarText}>{initial}</Text>
-            ) : (
-              <GIcon name="home" size={18} color={Brand.white} />
-            )}
+            <MemberFace id={member?.id ?? null} picture={member?.picture} size={44} style={styles.face}>
+              {initial ? (
+                <Text style={styles.avatarText}>{initial}</Text>
+              ) : (
+                <GIcon name="home" size={18} color={Brand.white} />
+              )}
+            </MemberFace>
           </GPressable>
         </View>
 
@@ -464,14 +467,8 @@ const makeStyles = (c: ThemeColors) =>
     fontSize: FontSize.base,
     color: c.textTertiary,
   },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: JaridaPurple[500],
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  avatar: { borderRadius: 22 },
+  face: { backgroundColor: JaridaPurple[500] },
   avatarText: {
     ...face('display', 'bold'),
     fontSize: FontSize.lg,

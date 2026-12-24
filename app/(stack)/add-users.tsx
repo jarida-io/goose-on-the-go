@@ -3,7 +3,7 @@
  *
  * A profile is how the assistant tells people apart, so it can attribute memory
  * and voice to the right person. It is deliberately not an account: the server
- * stores a display name and an emoji, and nothing else.
+ * stores a display name, an emoji and a picture, and nothing else.
  *
  * This screen used to show email addresses, four permission tiers and an invite
  * flow. None of it existed — there is no email field, no role and no invite
@@ -28,6 +28,8 @@ import {
   useInkTheme,
 } from '@/components/ui/ink';
 
+import { MemberFace } from '@/components/patterns/member-face';
+import { MemberPictureSheet } from '@/components/patterns/member-picture-sheet';
 import { GKeyboardScrollView } from '@/components/ui/g-keyboard-view';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import type { ThemeColors } from '@/constants/colors';
@@ -46,9 +48,12 @@ const AVATAR = 40;
 /** One person: their emoji or initial, their name, and the way to forget them. */
 const ProfileRow = React.memo(function ProfileRow({
   profile,
+  onPicture,
   onRemove,
 }: {
   profile: Profile;
+  /** Absent from a Pond that keeps no pictures. */
+  onPicture?: (id: string) => void;
   onRemove: (id: string) => void;
 }) {
   const theme = useInkTheme();
@@ -59,21 +64,17 @@ const ProfileRow = React.memo(function ProfileRow({
   return (
     <InkListItem
       lead={
-        // An emoji is not initials, so this is drawn here rather than by InkAvatar.
-        <View
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={{
-            width: AVATAR,
-            height: AVATAR,
-            borderRadius: AVATAR / 2,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: theme.color.accent,
-          }}
+        // Its own button, so the row's Remove stays a button of its own to a screen reader.
+        <MemberFace
+          id={profile.id}
+          picture={profile.picture}
+          size={AVATAR}
+          style={{ backgroundColor: theme.color.accent }}
+          onPress={onPicture ? () => onPicture(profile.id) : undefined}
+          pressLabel={t('people.picture.changeFor', { name: profile.display_name })}
         >
           <Text style={mark}>{profile.avatar_emoji || initial(profile.display_name)}</Text>
-        </View>
+        </MemberFace>
       }
       title={profile.display_name}
       trail={
@@ -94,6 +95,8 @@ export default function AddUsersScreen() {
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('');
   const [saving, setSaving] = useState(false);
+  const [picturing, setPicturing] = useState<string | null>(null);
+  const pictured = data.profiles.find((p) => p.id === picturing);
 
   const submit = useCallback(async () => {
     setSaving(true);
@@ -126,7 +129,12 @@ export default function AddUsersScreen() {
       {data.profiles.length > 0 ? (
         <InkCard raised={false} contentStyle={styles.list}>
           {data.profiles.map((p) => (
-            <ProfileRow key={p.id} profile={p} onRemove={actions.remove} />
+            <ProfileRow
+              key={p.id}
+              profile={p}
+              onPicture={p.picture === undefined ? undefined : setPicturing}
+              onRemove={actions.remove}
+            />
           ))}
         </InkCard>
       ) : null}
@@ -168,6 +176,12 @@ export default function AddUsersScreen() {
           {t('people.add')}
         </InkButton>
       )}
+
+      <MemberPictureSheet
+        person={pictured ? { id: pictured.id, name: pictured.display_name, picture: pictured.picture ?? null } : null}
+        onClose={() => setPicturing(null)}
+        onChanged={actions.showPicture}
+      />
     </GKeyboardScrollView>
   );
 }

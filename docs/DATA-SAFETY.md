@@ -234,12 +234,15 @@ Pond, as pairing's `device_name` always has.
 
 ## Camera, photos and files
 
-The camera has two uses, and they answer the forms differently.
+The camera has three uses, and they answer the forms differently.
 
 - **QR codes,** through `expo-camera`: the Pond's pairing code, and a Matter device's setup
   code. Decoding happens on device. No image is stored, and no image is transmitted.
 - **A photo for a message,** through `expo-image-picker` (`launchCameraAsync` in
   `services/media.ts`), when the user chooses to take one. It is sent to the Pond.
+- **A profile picture,** through `expo-image-picker` (`pickPortrait` in `services/media.ts`),
+  taken or picked, and cropped in the system's own screen. The Pond keeps it and serves it to the
+  phones paired with it.
 
 Photos from the library and files come through the system pickers (`launchImageLibraryAsync`
 and `expo-document-picker`'s `getDocumentAsync`, in `services/media.ts`), so the app sees
@@ -330,7 +333,7 @@ the user's own Pond.
 | Does your app collect or share any of the required user data types? | See below; no data is shared with third parties for advertising or analytics | no such SDK exists in the tree |
 | Device or other IDs | Collected, not shared. Sent only to the user's own Pond | `install-id.ts`, `push-token.ts` |
 | Location → Precise location | Collected, for app functionality, optional: one reading when the user asks for a ride fare. Passed by the Pond to Uber for that ride; see open input 8 on whether Play counts that as shared | `use-ride.ts` |
-| Photos and videos → Photos | Collected, for app functionality, optional: only photos the user picks or takes for a message, sent to the user's own Pond | `media.ts` |
+| Photos and videos → Photos | Collected, for app functionality, optional: only photos the user picks or takes for a message or a profile picture, sent to the user's own Pond | `media.ts` |
 | Files and docs | Collected, for app functionality, optional: only files the user attaches, sent to the user's own Pond | `media.ts` |
 | Audio → Voice or sound recordings | Collected, for app functionality, optional: speech in voice mode, sent to the user's own Pond and deleted from the phone once sent | `use-voice.ts` |
 | Messages → Other in-app messages | Collected, for app functionality: what the user types to Goose, sent to the user's own Pond | `api-client.ts` |

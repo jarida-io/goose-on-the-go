@@ -1375,6 +1375,8 @@ export interface Profile {
   id: string;
   display_name: string;
   avatar_emoji: string;
+  /** The version of their picture; null without one, absent from a Pond that keeps none. */
+  picture?: string | null;
 }
 
 /**
@@ -1386,7 +1388,7 @@ export interface Profile {
  */
 export interface DeviceSelf {
   device_id: string;
-  profile: { id: string; display_name: string } | null;
+  profile: { id: string; display_name: string; picture?: string | null } | null;
 }
 
 /**

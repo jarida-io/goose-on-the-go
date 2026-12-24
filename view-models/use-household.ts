@@ -20,6 +20,8 @@ import { useLive } from './use-live';
 export interface Member {
   id: string;
   displayName: string;
+  /** The version of their picture; null without one, absent from a Pond that keeps none. */
+  picture?: string | null;
 }
 
 /** `null` for any figure whose read failed. */
@@ -45,7 +47,11 @@ export interface Household {
 export interface UseHousehold {
   data: Household;
   loading: boolean;
-  actions: { refresh: () => Promise<void> };
+  actions: {
+    refresh: () => Promise<void>;
+    /** Shows the member's picture the Pond has already taken, without reading the household again. */
+    showPicture: (picture: string | null) => void;
+  };
 }
 
 /** Before the first read lands: nothing known, which is not the same as nothing there. */
@@ -86,7 +92,9 @@ export function initialOf(displayName: string): string | null {
 }
 
 export function memberOf(self: DeviceSelf): Member | null {
-  return self.profile ? { id: self.profile.id, displayName: self.profile.display_name } : null;
+  return self.profile
+    ? { id: self.profile.id, displayName: self.profile.display_name, picture: self.profile.picture }
+    : null;
 }
 
 /**
@@ -194,7 +202,11 @@ export function useHousehold(): UseHousehold {
     await load();
   }, [load]);
 
-  return { data: household, loading, actions: { refresh } };
+  const showPicture = useCallback((picture: string | null) => {
+    setHousehold((known) => (known.member ? { ...known, member: { ...known.member, picture } } : known));
+  }, []);
+
+  return { data: household, loading, actions: { refresh, showPicture } };
 }
 
 /**

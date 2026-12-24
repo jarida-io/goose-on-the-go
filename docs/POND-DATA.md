@@ -21,14 +21,14 @@ Everything here is read through `services/api-client.ts`; no screen fetches on i
 
 | Shown | Source |
 |---|---|
-| Name and avatar initial | the member, above. The initial is taken by code point, so a name starting outside the Basic Multilingual Plane is not cut in half. With no member, a home icon. |
+| Name and avatar | the member, above. The avatar is their picture, `GET /profiles/{id}/picture?v={picture}`, read with the token and kept in memory (`components/patterns/member-face.tsx`); without one it is their initial. A tap on it opens `member-picture-sheet.tsx`, unless the Pond leaves `picture` out of its answer, which an older one does. The initial is taken by code point, so a name starting outside the Basic Multilingual Plane is not cut in half. With no member, a home icon. |
 | Which Pond | `GET /api/v1/system/info` → `hostname`. This works for existing pairings, with no re-pair needed. |
 | Devices | `GET /api/v1/devices`, the same count the Devices screen shows |
 | Rooms | the Devices screen's own `groupByRoom`, not counting Unassigned, which is a fallback rather than a room anyone named |
 | Routines | `GET /api/v1/schedules` |
 | Users | `GET /api/v1/profiles` |
 
-There is no email line and no plan badge. A profile is an id, a name and an avatar, with no account behind it, and there is no entitlement for a badge to reflect.
+There is no email line and no plan badge. A profile is an id, a name, an emoji and a picture, with no account behind it, and there is no entitlement for a badge to reflect.
 
 Each figure is its own read, settled independently, so a Pond that cannot list its schedules still shows its device count. **A failed read shows a dash.** `readHousehold()`, `settledCount()` and `countRooms()` in `view-models/use-household.ts`.
 

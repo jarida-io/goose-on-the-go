@@ -23,6 +23,8 @@ export interface UseProfiles {
   actions: {
     add: (displayName: string, avatarEmoji?: string) => Promise<boolean>;
     remove: (id: string) => Promise<void>;
+    /** Shows a picture the Pond has already taken. */
+    showPicture: (id: string, picture: string | null) => void;
     refresh: () => Promise<void>;
   };
 }
@@ -97,7 +99,11 @@ export function useProfiles(): UseProfiles {
     [profiles],
   );
 
-  return { data: { profiles }, loading, error, actions: { add, remove, refresh } };
+  const showPicture = useCallback((id: string, picture: string | null) => {
+    setProfiles((current) => current.map((p) => (p.id === id ? { ...p, picture } : p)));
+  }, []);
+
+  return { data: { profiles }, loading, error, actions: { add, remove, showPicture, refresh } };
 }
 
 function describe(e: unknown): string | null {

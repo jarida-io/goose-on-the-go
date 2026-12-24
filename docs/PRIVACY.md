@@ -150,14 +150,17 @@ The app does not use the microphone in the background for anything else.
 
 ## Camera, photos and files
 
-The app uses your camera for two things.
+The app uses your camera for three things.
 
 - **Reading QR codes:** the pairing code your Pond displays, and the setup code on a
   smart-home device you are adding. The code is read on your phone. No photograph is saved,
   and no image is sent anywhere.
 - **Taking a photo to send to Goose,** when you choose to.
+- **Taking a profile picture,** when you choose to. Your Pond keeps it and shows it on the
+  phones and dashboard paired with it, until you change it or remove it.
 
-You can also pick photos from your library, or files, to send to Goose. The app sees only
+You can also pick photos from your library, or files, to send to Goose, and a photo for a
+profile picture. The app sees only
 the photos and files you pick, never your whole library. Before a photo is sent it is made
 smaller and saved afresh as a new picture, which leaves out its location and the other
 details a camera records about it. A text file is read on your phone and sent as part of

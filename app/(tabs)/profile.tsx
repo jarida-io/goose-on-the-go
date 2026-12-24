@@ -23,6 +23,8 @@ import {
   type SettingsMetrics,
   type SettingsType,
 } from '@/components/settings/settings-theme';
+import { MemberFace } from '@/components/patterns/member-face';
+import { MemberPictureSheet } from '@/components/patterns/member-picture-sheet';
 import { GIcon } from '@/components/ui/g-icon';
 import { APP_VERSION } from '@/constants/app';
 import { Brand, JaridaPurple } from '@/constants/colors';
@@ -56,6 +58,9 @@ function AccountRow({ onPress }: { onPress: () => void }) {
   const { serverUrl } = useServer();
   const { member, pondName, counts } = household;
   const [pressed, setPressed] = useState(false);
+  const [picturing, setPicturing] = useState(false);
+  // A Pond that keeps no pictures leaves the field out.
+  const onPicture = member && member.picture !== undefined ? () => setPicturing(true) : undefined;
   const initial = member ? initialOf(member.displayName) : null;
   const subtitle = member && pondName ? t('profile.pairedTo', { pond: pondName }) : serverUrl ? hostOf(serverUrl) : null;
   const tally = [
@@ -66,6 +71,7 @@ function AccountRow({ onPress }: { onPress: () => void }) {
 
   // The one raised card on the screen: a press drives its face down onto the plate.
   return (
+    <>
     <GPressable feedback="none"
       onPress={onPress}
       onPressIn={() => setPressed(true)}
@@ -73,12 +79,24 @@ function AccountRow({ onPress }: { onPress: () => void }) {
       accessibilityRole="button"
       accessibilityLabel={member?.displayName ?? pondName ?? t('profile.yourPond')}
       accessibilityHint={t('settings.account.hint')}
+      // The card is one button to a screen reader, so the picture inside it is an action of its own.
+      accessibilityActions={onPicture ? [{ name: 'picture', label: t('people.picture.change') }] : undefined}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'picture') onPicture?.();
+      }}
       style={styles.accountWrap}
     >
       <InkEdge state={pressed ? 'pressed' : 'rest'} contentStyle={styles.account}>
-      <View style={styles.avatar}>
+      <MemberFace
+        id={member?.id ?? null}
+        picture={member?.picture}
+        size={60}
+        style={styles.avatar}
+        onPress={onPicture}
+        pressLabel={t('people.picture.change')}
+      >
         {initial ? <Text style={styles.avatarText}>{initial}</Text> : <GIcon name="home" size={26} color={Brand.white} />}
-      </View>
+      </MemberFace>
       <View style={styles.accountText}>
         <Text style={styles.accountName} numberOfLines={1}>
           {member?.displayName ?? pondName ?? t('profile.yourPond')}
@@ -89,6 +107,12 @@ function AccountRow({ onPress }: { onPress: () => void }) {
       <GIcon name="chevron-right" size={18} color={colors.textTertiary} strokeWidth={2.5} />
       </InkEdge>
     </GPressable>
+    <MemberPictureSheet
+      person={picturing && member ? { id: member.id, name: member.displayName, picture: member.picture ?? null } : null}
+      onClose={() => setPicturing(false)}
+      onChanged={(_, picture) => householdActions.showPicture(picture)}
+    />
+    </>
   );
 }
 
@@ -323,14 +347,7 @@ const makeStyles = (c: SettingsColors, type: SettingsType, m: SettingsMetrics) =
     gap: Spacing.md,
     padding: Spacing.lg,
   },
-  avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: JaridaPurple[500],
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
+  avatar: { backgroundColor: JaridaPurple[500] },
   avatarText: { ...type.heading, fontSize: 24, lineHeight: 30, color: Brand.white },
   accountText: { flex: 1, gap: 2 },
   accountName: { ...type.heading, fontSize: 20, lineHeight: 25 },

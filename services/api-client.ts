@@ -2771,6 +2771,15 @@ export class PondApiClient {
     return this.del<void>(`/api/v1/profiles/${encodeURIComponent(id)}`);
   }
 
+  /** `image` is base64. 403 unless it is this phone's member's own, or that member is the owner. */
+  setProfilePicture(id: string, image: string): Promise<{ picture: string }> {
+    return this.put<{ picture: string }>(`/api/v1/profiles/${encodeURIComponent(id)}/picture`, { image });
+  }
+
+  removeProfilePicture(id: string): Promise<void> {
+    return this.del<void>(`/api/v1/profiles/${encodeURIComponent(id)}/picture`);
+  }
+
   /** Replaces the member's whole preference map: a key left out is deleted. */
   setProfilePrefs(id: string, preferences: Record<string, string>): Promise<ProfilePrefs> {
     return this.patch<ProfilePrefs>(`/api/v1/profiles/${encodeURIComponent(id)}`, { preferences });
