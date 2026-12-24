@@ -1,5 +1,6 @@
 /**
- * Dashboards asking to become this member's, at the top of Devices, where the notice opens.
+ * Dashboards asking to become a member's, at the top of Devices, where the notice opens. The main
+ * member is asked about everybody's, so each request says whose conversations it would show.
  * Nothing shows while none waits.
  */
 import React from 'react';
@@ -20,24 +21,27 @@ export function DeviceLinkRequests({ links }: { links: UseDeviceLinks }) {
   }
   return (
     <InkCard style={styles.card}>
-      <Text style={styles.title}>{t('deviceLinks.title')}</Text>
       {links.requests.map((request) => {
-        const asked = ago(request.createdAt);
+        const when = ago(request.createdAt);
+        const name = request.memberName ?? t('deviceLinks.someone');
+        const own = when ? t('deviceLinks.asked', { when }) : t('deviceLinks.hint');
+        const theirs = when ? t('deviceLinks.askedFor', { when, name }) : t('deviceLinks.hintFor', { name });
         return (
           <View key={request.id} style={styles.row}>
+            <Text style={styles.title}>{request.mine ? t('deviceLinks.title') : t('deviceLinks.titleFor', { name })}</Text>
             <Text style={styles.name}>{request.deviceName || t('deviceLinks.unnamed')}</Text>
-            <Text style={styles.detail}>{asked ? t('deviceLinks.asked', { when: asked }) : t('deviceLinks.hint')}</Text>
+            <Text style={styles.detail}>{request.mine ? own : theirs}</Text>
             <View style={styles.answers}>
               <InkButton
                 variant="primary"
                 size="sm"
                 loading={links.busy === request.id}
                 disabled={links.busy !== null}
-                onPress={() => void links.approve(request.id)}
+                onPress={() => void links.approve(request)}
               >
                 {t('deviceLinks.approve')}
               </InkButton>
-              <InkButton variant="quiet" size="sm" disabled={links.busy !== null} onPress={() => void links.decline(request.id)}>
+              <InkButton variant="quiet" size="sm" disabled={links.busy !== null} onPress={() => void links.decline(request)}>
                 {t('deviceLinks.decline')}
               </InkButton>
             </View>

@@ -214,7 +214,8 @@ export default function DevicesTab() {
     void selectionTick();
     void actions.refresh();
     void refreshPairing();
-  }, [actions, refreshPairing]);
+    void refreshLinks();
+  }, [actions, refreshPairing, refreshLinks]);
 
   const handlePull = useCallback(async () => {
     setPulling(true);

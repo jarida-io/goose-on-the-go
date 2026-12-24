@@ -420,6 +420,7 @@ them:
 | `schedule` (with `schedule_id`, `run_id`) | `/(stack)/schedule`, going on to that schedule | a schedule result |
 | `devices` | `/(stack)/devices` | pairing, a Matter device, and a device removed |
 | `devices` with `action: "pairing_request"` | `/(stack)/pairing-lock` | a phone asking a locked Pond to pair |
+| `devices` with `action: "device_link"` | `/(stack)/devices` | a dashboard asking to become a member's: that member, and the main member, answer it at the top of the screen |
 | `chat` | `/(tabs)/chat` | a suggestion |
 | `models` | `/(stack)/models` | a model download finished or failed, the disk running low or recovering, a start with speech or voice down |
 | `extensions` | `/(stack)/extensions` | a start where a saved extension failed |

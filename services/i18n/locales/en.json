@@ -6383,15 +6383,23 @@
   },
   "deviceLinks": {
     "title": "Asking to be yours",
+    "titleFor": "Asking to be {{name}}'s",
     "hint": "Approve only if this is your dashboard: it will show your conversations.",
+    "hintFor": "Approve only if this is {{name}}'s dashboard: it will show their conversations.",
     "asked": "Asked {{when}}. Approve only if this is your dashboard.",
+    "askedFor": "Asked {{when}}. Approve only if this is {{name}}'s dashboard: it will show their conversations.",
+    "someone": "a household member",
     "unnamed": "A dashboard",
     "approve": "Approve",
     "decline": "Decline",
     "approved": "The dashboard is yours now",
+    "approvedFor": "The dashboard is {{name}}'s now",
     "declined": "Declined",
+    "declinedFor": "Declined. The dashboard did not become {{name}}'s",
+    "alreadySettled": "That request was already answered, or it ran out",
+    "alreadyLinked": "That dashboard already belongs to someone",
     "answerFailed": "Could not answer the dashboard",
-    "readFailed": "Could not check for dashboards asking to be yours"
+    "readFailed": "Could not check for dashboards asking to be linked"
   },
   "pairingLock": {
     "pinPlaceholder": "6 to 12 digits",

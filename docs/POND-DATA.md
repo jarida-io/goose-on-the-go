@@ -77,6 +77,7 @@ The Pond rate-limits per IP (600 requests a minute for API traffic), and a runaw
 |---|---|---|---|
 | Now Playing | 10s, or 5 min after a refusal or with no account | `NOW_PLAYING_MS`, `NOW_PLAYING_BACKOFF_MS` | The desktop's own cadence, and every call reaches Spotify. It does **not** back off when the Pond cannot be reached: a blip should not leave the card stale for five minutes. |
 | Devices | 15s | `DEVICES_MS` | Each read also fetches every switchable device's power state. |
+| Dashboards asking to be linked | 5s | `DEVICE_LINKS_MS` | Somebody is waiting at the dashboard and a request lasts ten minutes. While one waits, each read also asks `/devices/self` whose phone this is and, when the request names another member, `/profiles` for their name. Not polled on a Pond without the route. |
 | Recent conversations | 30s | `RECENT_SESSIONS_MS` | |
 | Next routine | 60s | `ROUTINE_MS` | |
 | Schedules | 60s with the event stream up, 30s without it, 5s while one is running | `SCHEDULES_STREAMING_MS`, `SCHEDULES_IDLE_MS`, `SCHEDULES_ACTIVE_MS` | `GET /schedules/events` says when a run starts and ends; the poll picks up the next run the scheduler works out afterwards. A finished run is also followed by one read, at most one per `MIN_POLL_MS`, never while another read is out or the app is not in front, and only for a timed schedule, since rule fires share the stream. The Pond takes no stream permit for it, so a stream that ends is opened again, after 5s doubling to 60s (`SCHEDULES_STREAM_RETRY_MS`, `SCHEDULES_STREAM_RETRY_MAX_MS`). |
