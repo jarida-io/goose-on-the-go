@@ -19,7 +19,15 @@ jest.mock('@/components/patterns/reply-part-sheet', () => ({ ReplyPartSheet: () 
 jest.mock('@/components/patterns/pond-picture', () => ({ PondPicture: (props: { path: string }) => `pond:${props.path}` }));
 jest.mock('@/components/ui/g-icon', () => ({ GIcon: () => null }));
 jest.mock('@/components/patterns/voice-note-mic', () => ({ clockWords: () => '' }));
-jest.mock('@/components/patterns/message-note', () => ({ FromLine: () => null, OfferPanel: () => null, ReceiptChips: () => null }));
+jest.mock('@/components/patterns/message-note', () => {
+  const { Text: T } = jest.requireActual('react-native');
+  return {
+    FromLine: () => null,
+    OfferPanel: () => null,
+    ReceiptChips: () => null,
+    InterruptedLine: ({ mine }: { mine?: boolean }) => <T>{mine ? 'cut before an answer' : 'cut'}</T>,
+  };
+});
 jest.mock('@/components/patterns/thinking-quips', () => {
   const { Text: T } = jest.requireActual('react-native');
   return { ThinkingQuips: () => <T>thinking</T> };
@@ -114,4 +122,13 @@ it("draws a reply's quote above the bubble, and a photo from the Pond through it
   expect(drawn).toContain('Who funds it?');
   expect(drawn.some((l) => l.startsWith('>'))).toBe(false);
   expect(JSON.stringify(tree.toJSON())).toContain('pond:/api/v1/attachments/p');
+});
+
+it('says under a reply that it was cut short, or under the request when Goose had not answered', async () => {
+  const note = { interrupted: true as const };
+  const reply = lines(await draw({ id: 'a', role: 'assistant', content: 'Monday is dry', note, timestamp: 0 }));
+  expect(reply.indexOf('cut')).toBeGreaterThan(reply.indexOf('Monday is dry'));
+  const request = lines(await draw({ id: 'u', role: 'user', content: 'Plan my week', note, timestamp: 0 }));
+  expect(request).toEqual(['Plan my week', 'cut before an answer']);
+  expect(lines(await draw({ id: 'u', role: 'user', content: 'Plan my week', timestamp: 0 }))).toEqual(['Plan my week']);
 });

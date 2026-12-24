@@ -17,6 +17,11 @@ describe('readNote', () => {
     expect(readNote({ from: { kind: 'reminder' } })?.from).toEqual({ kind: 'reminder', label: '', refId: null });
   });
 
+  it('keeps a note that only says the turn was interrupted', () => {
+    expect(readNote({ interrupted: true })).toEqual({ interrupted: true });
+    expect(readNote({ interrupted: 'yes' })).toBeNull();
+  });
+
   it('reads an offer in any state, but not an open one with nothing to send', () => {
     const offer = { noticed: 'Bin day is tomorrow.', action: 'Remind me', prompt: 'Remind me tonight', state: 'open' };
     expect(readNote({ suggestion: offer })?.offer?.state).toBe('open');

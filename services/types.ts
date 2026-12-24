@@ -246,6 +246,7 @@ export interface MessageNote {
   from?: MessageNoteFrom;
   receipts?: MessageReceipt[];
   suggestion?: MessageSuggestion;
+  interrupted?: boolean;
 }
 
 /** The Pond's answer to an offer: where it now stands, and what to send when it was taken. */

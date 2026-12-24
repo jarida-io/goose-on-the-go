@@ -706,6 +706,8 @@
         "heartbeatBare": "Goose, on its own",
         "suggestion": "Suggestion"
       },
+      "interrupted": "Interrupted",
+      "interruptedUnanswered": "Interrupted before Goose answered",
       "receipt": {
         "set": "Set: {{what}}",
         "notSet": "Not set: {{what}}"
