@@ -16,7 +16,8 @@ import { useServer } from '@/providers/server-provider';
 import { ApiError, api } from '@/services/api-client';
 import { describeVision, type VisionSentence } from '@/models/vision';
 import type { VisionStatus } from '@/services/types';
-import { describeApiError, refusalReason } from './describe-error';
+import { describeApiError, describeRoleRefusal, refusalReason } from './describe-error';
+import { refusedForRole } from './use-caller';
 import { LIVE_VIEW_POLL_MS, MIN_POLL_MS, useLive } from './use-live';
 
 /** What the pipeline is doing changes by the minute at most; the floor is as fast as a poll goes. */
@@ -83,6 +84,8 @@ export function useCameraFrame(cameraId: string | null, enabled: boolean): Camer
         setBlocked(true);
         return;
       }
+      // The status read finds this out too, and says it; the last picture does not wait for that.
+      if (describeRoleRefusal(e)) setUri(null);
       setMisses((n) => n + 1);
     }
   }, [cameraId]);
@@ -103,6 +106,8 @@ export interface UseVisionStatus {
   error: string | null;
   /** The first read failed: what the camera is doing is unknown, not "nothing". */
   failed: boolean;
+  /** `failed`, because the Pond does not show its camera to whoever holds this phone; `error` says so. */
+  refused: boolean;
   /** This Pond does not report what its camera is doing. */
   unsupported: boolean;
   actions: { refresh: () => Promise<void> };
@@ -120,6 +125,7 @@ export function useVisionStatus(wantFrame = true): UseVisionStatus {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [unsupported, setUnsupported] = useState(false);
   const loaded = useRef(false);
 
@@ -134,9 +140,18 @@ export function useVisionStatus(wantFrame = true): UseVisionStatus {
       loaded.current = true;
       setError(null);
       setFailed(false);
+      setRefused(false);
       setUnsupported(false);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) {
+      const why = refusedForRole('vision', e);
+      if (why !== null) {
+        // With no status there is no camera to read a frame from, so the picture goes too.
+        setStatus(null);
+        loaded.current = false;
+        setError(why);
+        setFailed(true);
+        setRefused(true);
+      } else if (e instanceof ApiError && e.status === 404) {
         setUnsupported(true);
       } else if (loud || !loaded.current) {
         setError(describeApiError(e));
@@ -165,6 +180,7 @@ export function useVisionStatus(wantFrame = true): UseVisionStatus {
     loading,
     error,
     failed,
+    refused,
     unsupported,
     actions: { refresh },
   };

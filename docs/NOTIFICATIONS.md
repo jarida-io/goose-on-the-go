@@ -32,6 +32,27 @@ keeps a notice from being shown twice:
 the stream's `ServerNotification` shape (`id`, `target`, `category`, `title`, `body`, optional
 `data`). An item without an id, title and body is logged and skipped.
 
+## A phone that is not a member's
+
+The Pond sends the household's notices to the people who live there. A guest's phone, and one linked
+to nobody in a home of several, get only what is addressed to them. The copy the Pond keeps for each
+phone has that phone as its target, so what marks it is `data.audience: "household"`; only a live
+copy has the target `broadcast`. `isHouseholdNotice` (`services/household-notices.ts`) takes either.
+A notice for one member or one phone carries no such key. When a phone stops being a member's, what
+it already has is put away here: the provider leaves the household's notices out of its list and its
+unread count, and `dismissHouseholdNotices` takes them out of the shade, by the `household` mark
+`presentLocally` stores on each. A notice an older build put in the shade carries no mark and stays
+until it is swiped away. The phone's own notices, such as a finished reply, are left alone. So are
+the household's from a Pond too old to send the marker: nothing else in the copy tells it from the
+phone's own, and the phone does not guess.
+
+A notice does not say which member it was for, so when the phone changes hands (it is unpaired, paired
+again, or linked by the owner to somebody else or to nobody) the whole list goes, and
+`dismissMemberNotices` empties the shade of everything `presentLocally` drew, finished replies among
+them. A phone whose app was closed during that change keeps what is in the shade until it is swiped
+away: which member it belonged to is not stored. Setting the same pairing's connection up again, as
+switching remote access does, is not a change of hands and keeps everything.
+
 ## Which notices pop up (2026-11-04)
 
 `services/local-notifications.ts` decides, per category, in its `CHANNELS` table. On Android the

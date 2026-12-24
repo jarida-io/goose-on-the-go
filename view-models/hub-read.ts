@@ -7,6 +7,7 @@ import { useServer } from '@/providers/server-provider';
 import i18n from '@/services/i18n';
 import { showSnackbar } from '@/services/snackbar';
 import { describeApiError, logFailure } from './describe-error';
+import { refusedForRole } from './use-caller';
 import { useHubSource, type HubSource } from './hub-source';
 import { useLive } from './use-live';
 
@@ -18,6 +19,8 @@ export interface HubRead<T> {
   loading: boolean;
   /** The last read failed and nothing was ever read: the screen draws `ContentUnavailable`. */
   failed: boolean;
+  /** `failed`, because the Pond does not show this to whoever holds the phone. What was read before is gone; `error` says why. */
+  refused: boolean;
   /** Something to say about that failure, or null when the connection strip already says it. */
   error: string | null;
   reload: () => Promise<void>;
@@ -40,9 +43,12 @@ export function useHubRead<T>(
   const [data, setData] = useState<T>(initial);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const had = useRef(false);
   const dataRef = useRef(data);
+  // A fresh literal each render; what is shown before a read is the first one.
+  const empty = useRef(initial);
   const readRef = useRef(read);
   useEffect(() => {
     dataRef.current = data;
@@ -57,6 +63,7 @@ export function useHubRead<T>(
     had.current = false;
     setData(initial);
     setLoading(true);
+    setRefused(false);
     // `initial` is a fresh literal each render; only a change of source resets.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source]);
@@ -67,8 +74,18 @@ export function useHubRead<T>(
       had.current = true;
       setData(next);
       setFailed(false);
+      setRefused(false);
       setError(null);
     } catch (e) {
+      const why = refusedForRole(scope, e);
+      if (why !== null) {
+        had.current = false;
+        setData(empty.current);
+        setFailed(true);
+        setRefused(true);
+        setError(why);
+        return;
+      }
       logFailure(scope, 'read failed', e);
       setError(describeApiError(e));
       setFailed(!had.current);
@@ -79,7 +96,7 @@ export function useHubRead<T>(
 
   useLive(reload, () => (typeof delay === 'function' ? delay(dataRef.current) : delay), hydrated && enabled);
 
-  return { data, setData, loading: loading && enabled, failed, error, reload, source };
+  return { data, setData, loading: loading && enabled, failed, refused, error, reload, source };
 }
 
 /**

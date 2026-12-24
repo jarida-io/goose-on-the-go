@@ -2,7 +2,8 @@
  * One connector: what it is, how it stands, what it gives Goose (tools, what it can tell Goose has
  * happened, which parts of My Goose it feeds), and how to connect it: a sign-in page for an account,
  * or a form drawn from the fields the Pond names. A connector that belongs to the home is shown to
- * whoever may not change the home's setup with why, in place of connecting or disconnecting it.
+ * whoever may not change the home's setup with why, in place of connecting or disconnecting it. A
+ * phone linked to nobody has no connectors, so it is told that, as on the list.
  */
 
 import React, { useEffect, useState } from 'react';
@@ -15,6 +16,7 @@ import { InsetGroup, GroupRow } from '@/components/goose/following';
 import { Labelled } from '@/components/goose/labelled';
 import { ScreenScroll, SectionHead } from '@/components/goose/hub-parts';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
+import { NotLinked } from '@/components/patterns/not-linked';
 import { DangerQuietButton } from '@/components/pond/danger-quiet-button';
 import { GIcon } from '@/components/ui/g-icon';
 import { iconOr } from '@/constants/icons';
@@ -22,7 +24,7 @@ import { Spacing } from '@/constants/spacing';
 import { blankForm, categoryIcon, missingFields, statusKey, type ConnectorField } from '@/models/connectors';
 import { isUnavailable } from '@/models/content-state';
 import { useConfirm } from '@/providers/confirm-provider';
-import { useRefusal } from '@/view-models/use-caller';
+import { useCaller, useRefusal } from '@/view-models/use-caller';
 import { useConnectors } from '@/view-models/use-connectors';
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
@@ -57,6 +59,10 @@ function Field({ field, value, onChange, missing }: { field: ConnectorField; val
 }
 
 export default function GooseConnectorScreen() {
+  return useCaller()?.role === null ? <NotLinked /> : <ConnectorPage />;
+}
+
+function ConnectorPage() {
   const { id = '' } = useLocalSearchParams<{ id: string }>();
   const theme = useInkTheme();
   const { t } = useTranslation();
@@ -64,7 +70,7 @@ export default function GooseConnectorScreen() {
   const connectors = useConnectors();
   const pull = usePullToRefresh(connectors.reload);
   const c = connectors.data.find((x) => x.id === id) ?? null;
-  const state = useContentState({ loading: connectors.loading, failed: connectors.failed, hasContent: !!c });
+  const state = useContentState({ refused: connectors.refused, loading: connectors.loading, failed: connectors.failed, hasContent: !!c });
   // What the member typed, over the form the connector's fields start from.
   const [typed, setValues] = useState<Record<string, string | boolean>>({});
   const [tried, setTried] = useState(false);

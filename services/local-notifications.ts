@@ -31,6 +31,7 @@ import { markdownToPlain } from './markdown';
 import { linkFromData, openRouteFromData, rideOfferFromData, screenPath, type OpenRoute } from './notification-link';
 import { answerFrom, categoryFor, handleTodoResponse, promptData, promptFromData, registerTodoCategories, type Prompt } from './todo-prompts';
 import type { ServerNotification } from './notification-stream';
+import { isHouseholdNotice } from './household-notices';
 import { noteWakeTap, watchWakeTaps } from './wake-alert';
 import { wakePingOfNotification } from './wake-ping';
 
@@ -214,6 +215,8 @@ export async function presentLocally(notification: ServerNotification): Promise<
         data: {
           id: notification.id,
           category: notification.category,
+          // Read back if this phone stops being shown them: see `dismissHouseholdNotices`.
+          ...(isHouseholdNotice(notification) ? { household: true } : {}),
           ...linkData(notification.data),
           ...promptData(notification.data),
         },

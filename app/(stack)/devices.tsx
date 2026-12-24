@@ -51,6 +51,7 @@ import {
   useDevices,
   useOwnDeviceId,
 } from '@/view-models/use-devices';
+import { MembersOnly } from '@/components/patterns/members-only';
 import { useRefusal } from '@/view-models/use-caller';
 import { lockSummaryWords, usePairingLockSummary } from '@/view-models/use-pairing-lock';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
@@ -378,38 +379,40 @@ export default function DevicesTab() {
           </InkCard>
         </ScrollView>
       ) : subMenu === 'cameras' ? (
-        <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomInset + Spacing['2xl'] }]}>
-          <InkCard raised={false} contentStyle={styles.subCard}>
-            <InkEyebrow>CAMERAS & VISION</InkEyebrow>
-            <SubMenuRow
-              icon="camera"
-              title={t('screens.settingsCameras')}
-              description="Camera feeds, detection settings, and room coverage"
-              onPress={() => router.push('/(stack)/settings-cameras')}
-            />
-            <SubMenuRow
-              icon="eye"
-              title={t('screens.visionEvents')}
-              description="Recent people, pets, and motion sightings"
-              divided
-              onPress={() => router.push('/(stack)/vision-events')}
-            />
-            <SubMenuRow
-              icon="face"
-              title={t('screens.faces')}
-              description="Manage known household faces for recognition"
-              divided
-              onPress={() => router.push('/(stack)/faces')}
-            />
-            <SubMenuRow
-              icon="bolt"
-              title={t('screens.visionAutomations')}
-              description="Automations triggered by camera sightings"
-              divided
-              onPress={() => router.push('/(stack)/vision-automations')}
-            />
-          </InkCard>
-        </ScrollView>
+        <MembersOnly>
+          <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomInset + Spacing['2xl'] }]}>
+            <InkCard raised={false} contentStyle={styles.subCard}>
+              <InkEyebrow>CAMERAS & VISION</InkEyebrow>
+              <SubMenuRow
+                icon="camera"
+                title={t('screens.settingsCameras')}
+                description="Camera feeds, detection settings, and room coverage"
+                onPress={() => router.push('/(stack)/settings-cameras')}
+              />
+              <SubMenuRow
+                icon="eye"
+                title={t('screens.visionEvents')}
+                description="Recent people, pets, and motion sightings"
+                divided
+                onPress={() => router.push('/(stack)/vision-events')}
+              />
+              <SubMenuRow
+                icon="face"
+                title={t('screens.faces')}
+                description="Manage known household faces for recognition"
+                divided
+                onPress={() => router.push('/(stack)/faces')}
+              />
+              <SubMenuRow
+                icon="bolt"
+                title={t('screens.visionAutomations')}
+                description="Automations triggered by camera sightings"
+                divided
+                onPress={() => router.push('/(stack)/vision-automations')}
+              />
+            </InkCard>
+          </ScrollView>
+        </MembersOnly>
       ) : subMenu === 'audio' ? (
         <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomInset + Spacing['2xl'] }]}>
           <InkCard raised={false} contentStyle={styles.subCard}>

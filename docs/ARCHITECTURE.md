@@ -273,7 +273,8 @@ dashboard. It clears exactly what a sign-out clears: the identity and both token
 the saved addresses, the remote transport and the foreground service that carries it, the
 remote-access lapse date, tool cards, owner setup's drafts and checklist, the camera pictures held
 in memory, and the record of which push token was registered, so the next Pond paired in the same
-process is sent it. The heartbeat and the notification stream stop with the identity. Until
+process is sent it. The camera pictures go too when the phone becomes a guest's or nobody's while it
+stays paired. The heartbeat and the notification stream stop with the identity. Until
 2026-10-27 a failed revoke was a system alert saying to try again at home, and a phone whose Pond
 had been reset or replaced stayed paired to it for good.
 

@@ -26,7 +26,8 @@
  * everyone in the household. With nothing listed there is nothing to clear,
  * so it is disabled rather than offering a deletion that does nothing.
  *
- * Problems is the owner's and Clear is for whoever lives here, so others are not offered them.
+ * All of it is for the people who live here, so a guest, or a phone linked to nobody, is told that
+ * and nothing is read. Problems is the owner's alone, so a member is not offered it.
  */
 
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
@@ -59,6 +60,7 @@ import {
   type ActivityFilter,
 } from '@/models/log';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
+import { MembersOnly } from '@/components/patterns/members-only';
 import { isUnavailable } from '@/models/content-state';
 import { describeActivityError, useActivity } from '@/view-models/use-activity';
 import { useRefusal } from '@/view-models/use-caller';
@@ -156,10 +158,17 @@ const problemKey = (item: LogEntry) => String(item.id);
 const renderProblem = ({ item }: { item: LogEntry }) => <ProblemRow item={item} />;
 
 export default function ActivityScreen() {
+  return (
+    <MembersOnly>
+      <Activity />
+    </MembersOnly>
+  );
+}
+
+function Activity() {
   const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
-  const refusal = useRefusal();
-  const seesProblems = !refusal('owner');
+  const seesProblems = !useRefusal()('owner');
   const [chosenTab, setActiveTab] = useState<ActivityFilter>('all');
   // Problems can be open already when the Pond says who this phone is.
   const activeTab = chosenTab === 'error' && !seesProblems ? 'all' : chosenTab;
@@ -216,7 +225,7 @@ export default function ActivityScreen() {
   const failed = showingProblems ? problems.failed : activity.failed;
   const data = activity.data;
   const shownCount = showingProblems ? problems.data.problems.length : data.events.length;
-  const state = useContentState({ loading, failed: failed || error !== null, hasContent: shownCount > 0 });
+  const state = useContentState({ refused: showingProblems ? problems.refused : activity.refused, loading, failed: failed || error !== null, hasContent: shownCount > 0 });
   const unavailable = isUnavailable(state);
   // The feed's pull also reads today's summary above it; the problems tab is its one list.
   const reloadShown = useCallback(
@@ -237,7 +246,7 @@ export default function ActivityScreen() {
 
   const header = (
     <>
-      {showingProblems ? (
+      {showingProblems && !problems.refused ? (
         <View style={styles.notice}>
           <InkButton
             variant="quiet"
@@ -289,7 +298,7 @@ export default function ActivityScreen() {
         </InkText>
       )}
 
-      {showingProblems || refusal('member') ? null : (
+      {showingProblems ? null : (
         <View style={styles.clearBar}>
           <InkButton
             variant="quiet"

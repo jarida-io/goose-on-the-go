@@ -287,10 +287,21 @@ describe('presentLocally', () => {
     expect(mockSchedule.mock.calls[0][0].content.data).toEqual({
       id: 'n-1',
       category: 'alert',
+      household: true,
       open: 'schedule',
       schedule_id: 'sched-1',
     });
   });
+
+  it('marks this phone’s copy of a household notice, and not one for its member', async () => {
+    mockSchedule.mockClear();
+    const base = { target: 'phone-1', category: 'info', title: 't', body: 'b', timestamp: '2026-12-23T08:00:00Z' };
+    await presentLocally({ ...base, id: 'alarm:phone-1', data: { audience: 'household' } });
+    await presentLocally({ ...base, id: 'brief:phone-1' });
+    expect(mockSchedule.mock.calls[0][0].content.data).toEqual({ id: 'alarm:phone-1', category: 'info', household: true });
+    expect(mockSchedule.mock.calls[1][0].content.data).toEqual({ id: 'brief:phone-1', category: 'info' });
+  });
+
   it('keeps the ids the idea engine’s notices open, and the Budget offer with its Turn on button', async () => {
     mockSchedule.mockClear();
     await presentLocally({
@@ -311,7 +322,7 @@ describe('presentLocally', () => {
       timestamp: '2026-11-17T08:00:00Z',
       data: { action: 'agent_offer', agent: 'budget', label: 'Turn on' },
     });
-    expect(mockSchedule.mock.calls[0][0].content.data).toEqual({ id: 'n-q', category: 'action_required', open: 'questions', batch_id: 'b-1' });
+    expect(mockSchedule.mock.calls[0][0].content.data).toEqual({ id: 'n-q', category: 'action_required', household: true, open: 'questions', batch_id: 'b-1' });
     expect(mockSchedule.mock.calls[1][0].content).toMatchObject({
       data: { id: 'n-b', category: 'action_required', action: 'agent_offer', agent: 'budget', label: 'Turn on' },
       categoryIdentifier: 'agent_offer',
@@ -353,8 +364,8 @@ describe('presentLocally', () => {
     const base = { target: 'broadcast', category: 'alert', title: 'Remote access stopped', body: 'b', timestamp: '2026-10-27T08:00:00Z' } as const;
     await presentLocally({ ...base, id: 'n-2', data: { open: 'remote_access' } });
     await presentLocally({ ...base, id: 'n-3', data: { open: 'storage' } });
-    expect(mockSchedule.mock.calls[0][0].content.data).toEqual({ id: 'n-2', category: 'alert', open: 'remote_access' });
-    expect(mockSchedule.mock.calls[1][0].content.data).toEqual({ id: 'n-3', category: 'alert' });
+    expect(mockSchedule.mock.calls[0][0].content.data).toEqual({ id: 'n-2', category: 'alert', household: true, open: 'remote_access' });
+    expect(mockSchedule.mock.calls[1][0].content.data).toEqual({ id: 'n-3', category: 'alert', household: true });
   });
 
   it('says whether it reached the shade, so a pull only acknowledges what was shown', async () => {

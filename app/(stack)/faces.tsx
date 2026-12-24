@@ -7,7 +7,7 @@
  * anything else: it is the thing a household most wants to know before it enrols a face.
  *
  * A pond with no face model shows why, and what to do instead, in place of controls that could do
- * nothing.
+ * nothing. A guest, or a phone linked to nobody, is told that faces are not theirs to see.
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
@@ -21,26 +21,33 @@ import { isUnavailable } from '@/models/content-state';
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { FaceSheet } from '@/components/patterns/face-sheet';
+import { MembersOnly } from '@/components/patterns/members-only';
 import { SettingsGroup, SettingsHeader, SettingsRow } from '@/components/settings/settings-list';
 import { SettingsScroll } from '@/components/settings/settings-scroll';
 import { useSettingsColors, useSettingsStyles, type SettingsType } from '@/components/settings/settings-theme';
 import { GIcon } from '@/components/ui/g-icon';
 import { sampleCount } from '@/models/faces';
 import { selectionTick } from '@/services/haptics';
-import { useRefusal } from '@/view-models/use-caller';
 import { useFaces } from '@/view-models/use-faces';
 import { usePondSettings } from '@/view-models/use-pond-settings';
 import { Spacing } from '@/constants/spacing';
 
 export default function FacesScreen() {
+  return (
+    <MembersOnly>
+      <Faces />
+    </MembersOnly>
+  );
+}
+
+function Faces() {
   const { t } = useTranslation();
   const router = useRouter();
   const styles = useSettingsStyles(makeStyles);
   const colors = useSettingsColors();
-  const { data, loading, error, failed, actions } = useFaces();
-  const state = useContentState({ loading, failed, hasContent: data.people.length > 0 });
+  const { data, loading, error, failed, refused, actions } = useFaces();
+  const state = useContentState({ refused, loading, failed, hasContent: data.people.length > 0 });
   const settings = usePondSettings();
-  const refused = useRefusal()('member');
   const [openId, setOpenId] = useState<string | null>(null);
 
   const open = useMemo(() => data.people.find((p) => p.profile_id === openId) ?? null, [data.people, openId]);
@@ -68,17 +75,13 @@ export default function FacesScreen() {
       {recognitionOff ? (
         <View style={styles.notice}>
           <InkNotice tone="warning">{t('faces.recognitionOff')}</InkNotice>
-          {refused ? (
-            <InkText size="sm" tone="secondary">{refused}</InkText>
-          ) : (
-            <InkButton
-              variant="quiet"
-              icon="power"
-              onPress={() => void settings.actions.update('vision_face_recognition_enabled', true)}
-            >
-              {t('faces.switchOn')}
-            </InkButton>
-          )}
+          <InkButton
+            variant="quiet"
+            icon="power"
+            onPress={() => void settings.actions.update('vision_face_recognition_enabled', true)}
+          >
+            {t('faces.switchOn')}
+          </InkButton>
         </View>
       ) : null}
 
@@ -97,11 +100,9 @@ export default function FacesScreen() {
           icon="users"
           title={t('faces.emptyTitle')}
           action={
-            refused ? null : (
-              <InkButton variant="quiet" icon="plus" onPress={() => router.push('/(stack)/add-users')}>
-                {t('faces.addPerson')}
-              </InkButton>
-            )
+            <InkButton variant="quiet" icon="plus" onPress={() => router.push('/(stack)/add-users')}>
+              {t('faces.addPerson')}
+            </InkButton>
           }
         >
           <InkText>{t('faces.emptyBody')}</InkText>

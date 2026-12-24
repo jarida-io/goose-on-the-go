@@ -11,8 +11,10 @@ import { AppState } from 'react-native';
 
 import { callerOf, refusalFor, type Caller, type Need } from '@/models/caller';
 import { useServer } from '@/providers/server-provider';
-import { api } from '@/services/api-client';
-import { logFailure } from './describe-error';
+import { ApiError, api } from '@/services/api-client';
+import i18n from '@/services/i18n';
+import { forgetPondImages } from '@/services/pond-images';
+import { describeRoleRefusal, logFailure } from './describe-error';
 import { liveLoop } from './use-live';
 
 /** A role changes when the owner changes it, which is rare. */
@@ -30,6 +32,8 @@ function subscribe(listener: () => void) {
 export function setCaller(next: Caller | undefined): void {
   if (known?.memberId === next?.memberId && known?.role === next?.role) return;
   known = next;
+  // Pictures already read, a camera's among them, are not kept for somebody the Pond would refuse.
+  if (refusalFor(next, 'member')) forgetPondImages();
   listeners.forEach((l) => l());
 }
 
@@ -48,6 +52,23 @@ export async function refreshCaller(): Promise<void> {
   } catch (e) {
     logFailure('caller', 'could not read who this phone is', e);
   }
+}
+
+/** The Pond's 409 to a phone linked to nobody, for what it keeps for one member (`caller_member` in its `me.rs`). */
+function isNobodys(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 409 && !!e.detail?.startsWith('who_are_you');
+}
+
+/**
+ * The Pond's words when it refused a read for who this phone is, or null for any other failure. A
+ * page that was open when the role changed hears of it this way, so who the phone is is read again.
+ */
+export function refusedForRole(scope: string, e: unknown): string | null {
+  const why = describeRoleRefusal(e) ?? (isNobodys(e) ? i18n.t('caller.unlinkedBody') : null);
+  if (why === null) return null;
+  logFailure(scope, 'refused to this phone', e);
+  void refreshCaller();
+  return why;
 }
 
 /** Whether the Pond would refuse this phone `need`, reading who it is first if that is not known yet. */

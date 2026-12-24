@@ -4,14 +4,16 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import '@/services/i18n';
-import { api } from '@/services/api-client';
-import { CALLER_MS, refreshCaller, useCallerReader, useRefusal } from '../use-caller';
+import i18n from '@/services/i18n';
+import { ApiError, api } from '@/services/api-client';
+import { forgetPondImages } from '@/services/pond-images';
+import { CALLER_MS, refreshCaller, refusedForRole, setCaller, useCallerReader, useRefusal } from '../use-caller';
 
+jest.mock('@/services/pond-images', () => ({ forgetPondImages: jest.fn() }));
 const mockServer = { hydrated: true, paired: true, profileId: 'home' };
 jest.mock('@/providers/server-provider', () => ({ useServer: () => mockServer }));
 jest.mock('@/services/api-client', () => ({
-  ApiError: class ApiError extends Error {},
+  ApiError: jest.requireActual('@/services/api-client').ApiError,
   api: { deviceSelf: jest.fn() },
 }));
 
@@ -95,4 +97,38 @@ it('ignores an answer that arrives after another Pond is paired', async () => {
   await act(async () => tree.update(<App />));
   await act(async () => answer(LIZ));
   expect(why).toBeNull();
+});
+
+it('drops the pictures it holds when the phone becomes a guest’s or nobody’s, and not for a member', () => {
+  const forgotten = jest.mocked(forgetPondImages);
+  setCaller(undefined);
+  forgotten.mockClear();
+  setCaller({ memberId: 'liz', role: 'member' });
+  expect(forgotten).not.toHaveBeenCalled();
+  setCaller({ memberId: 'liz', role: 'guest' });
+  setCaller({ memberId: null, role: null });
+  expect(forgotten).toHaveBeenCalledTimes(2);
+  setCaller(undefined);
+});
+
+describe('a read the Pond refused for who the phone is', () => {
+  it.each([
+    ['a role', new ApiError('x', 403, null, 'no', { who_can_grant: 'owner', owners: ['Jerry'] }), "This phone can't do that. Ask Jerry."],
+    ['nobody’s phone', new ApiError('x', 409, null, 'who_are_you: this phone is not linked to a member yet'), i18n.t('caller.unlinkedBody')],
+  ])('is said, and who the phone is is read again: %s', async (_what, e, said) => {
+    self.mockResolvedValue({ ...LIZ, role: 'guest' as never });
+    await open();
+    self.mockClear();
+    expect(refusedForRole('test', e)).toBe(said);
+    expect(self).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not any other failure', async () => {
+    await open();
+    self.mockClear();
+    for (const e of [new ApiError('x', 503, null), new ApiError('x', 403, null, 'off', { reason: 'cameras_disabled' }), new ApiError('x', 409, null, 'taken'), new Error('x')]) {
+      expect(refusedForRole('test', e)).toBeNull();
+    }
+    expect(self).not.toHaveBeenCalled();
+  });
 });

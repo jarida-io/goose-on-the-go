@@ -123,6 +123,27 @@ describe('the status', () => {
     expect(m.vm.loading).toBe(false);
   });
 
+  it('drops the picture and says why when the camera is refused to this phone’s role', async () => {
+    const m = await mount();
+    expect(m.vm.data.frame.uri).not.toBeNull();
+
+    pond.visionStatus.mockRejectedValue(refusal(403, { error: 'no', who_can_grant: 'owner', owners: ['Jerry'] }));
+    await act(async () => polls.filter((p) => p.floor === undefined).at(-1)!.read());
+
+    expect(m.vm.refused).toBe(true);
+    expect(m.vm.error).toBe("This phone can't do that. Ask Jerry.");
+    expect(m.vm.data.status).toBeNull();
+    expect(m.vm.data.frame.uri).toBeNull();
+    expect(framePoll()?.enabled).toBe(false);
+  });
+
+  it('does not leave the last picture up when the frame is the first to be refused', async () => {
+    const m = await mount();
+    pond.fetchImage.mockRejectedValue(refusal(403, { error: 'no', who_can_grant: 'owner', owners: ['Jerry'] }));
+    await act(async () => framePoll()!.read());
+    expect(m.vm.data.frame.uri).toBeNull();
+  });
+
   it('polls at the app’s pace, not the picture’s', async () => {
     await mount();
     const status = polls.find((p) => p.floor === undefined);

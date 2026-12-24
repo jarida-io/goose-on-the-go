@@ -147,6 +147,14 @@ vision contract in goose-in-a-pond's `.ai/vision-finish-plan.md`.
   events and how sure the detector must be.
 - **Faces**: recognition on or off, and whether to look for a face in plain movement too.
 
+Cameras and vision, Vision events, Faces, Vision automations and Activity (`/(stack)/logs`), and the
+Cameras tab of Devices, are for the people who live here. `MembersOnly` stands in for them on a
+guest's phone and on one linked to nobody in a home of several: it says so, and the page behind it is
+not mounted, so nothing the Pond would refuse is asked for. If the Pond refuses while the page is
+open (its 403 names who can grant it), `refusedForRole` in `view-models/use-caller.ts` reads again
+who the phone is, and until that answers the page says it is not shown on this phone, never that it
+failed to load, and keeps nothing it had. The pictures held in memory go at the same moment.
+
 Every vision setting applies live except the detector (`vision_classifier_model`), which the
 contract leaves out of its live list and still says waits for a restart.
 

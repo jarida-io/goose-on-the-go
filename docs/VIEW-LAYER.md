@@ -458,12 +458,13 @@ back to the wall.
 
 ## Failure, offline and empty
 
-Every screen whose content comes from the Pond is in one of five states, chosen
+Every screen whose content comes from the Pond is in one of six states, chosen
 by `contentState` in `models/content-state.ts` (`useContentState` reads the
 connection for it). Each state has one owner, and nothing says a thing twice.
 
 | State | When | Who says it |
 |---|---|---|
+| `refused` | The Pond does not show this to whoever holds the phone; passed only by a page a role can lose | `ContentUnavailable`: "Not shown on this phone" and the Pond's reason. It wins over content, which the view-model has dropped |
 | `ready` | There is content, from this read or an earlier one | The screen. A later read that fails keeps it on screen and is logged |
 | `loading` | Nothing yet, a read in flight | The screen's spinner or ghosts |
 | `unreachable` | Nothing to show, and the connection indicator is up | The indicator says why. The screen shows `ContentUnavailable` in its waiting form: no cause, no button |

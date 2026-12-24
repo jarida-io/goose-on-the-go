@@ -4,7 +4,8 @@
  * Live in two ways. `GET /schedules/events` says when a run starts and
  * finishes, which is what flips a card to "Running" and back; a poll on top
  * picks up what the stream does not carry, such as the next run the scheduler
- * worked out afterwards, and carries on alone while the stream is down.
+ * worked out afterwards, and carries on alone while the stream is down. The stream is for the
+ * people who live here, so a guest's phone, or one linked to nobody, has the poll alone.
  *
  * Real by default, and behind the Developer toggle for `schedule` in a dev
  * build: on mock, the same cards render `SAMPLE_SCHEDULES` and the actions
@@ -21,6 +22,7 @@ import { showSnackbar, type SnackbarAction } from '@/services/snackbar';
 import type { CreateScheduleRequest, Schedule } from '@/services/types';
 import { SAMPLE_SCHEDULES, isRule, pondAsksIfMissed, pondKeepsMakers, timedSchedules } from '@/models/schedule';
 import { describeApiError, describeRoleRefusal } from './describe-error';
+import { refusedForRole, useRefusal } from './use-caller';
 import { usePondCapability } from './use-pond-capability';
 import { MIN_POLL_MS, useLive } from './use-live';
 
@@ -100,13 +102,14 @@ export function useSchedules(): UseSchedules {
   const real = isScreenReal('schedule');
   const routines = usePondCapability('routines');
   const privately = usePondCapability('private_schedules');
+  const streamRefused = useRefusal()('member') !== null;
 
   const [all, setAll] = useState<Schedule[]>(() => (real ? [] : SAMPLE_SCHEDULES));
   const [loading, setLoading] = useState(real);
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [streamDown, setStreamDown] = useState(false);
-  const live = streamDown ? 'poll' : 'stream';
+  const live = streamDown || streamRefused ? 'poll' : 'stream';
 
   // Flipping the Developer toggle swaps the data source under a mounted
   // screen. Reset while rendering, React's pattern for state that follows a
@@ -176,9 +179,10 @@ export function useSchedules(): UseSchedules {
 
   // The event stream, opened again whenever it ends. The Pond takes no stream
   // permit for it, so asking again costs no chat stream; the backoff is only
-  // for a Pond that is not answering, and the poll covers the gap.
+  // for a Pond that is not answering, and the poll covers the gap. Refused to
+  // this phone, it is not asked for again until the phone's role changes.
   useEffect(() => {
-    if (!hydrated || !real) return;
+    if (!hydrated || !real || streamRefused) return;
     const controller = new AbortController();
     const { signal } = controller;
     let backoff = SCHEDULES_STREAM_RETRY_MS;
@@ -222,10 +226,14 @@ export function useSchedules(): UseSchedules {
             setStreamDown(false);
           },
         )
-        .catch(() => undefined)
-        .finally(() => {
+        .then(
+          () => false,
+          (e: unknown) => !signal.aborted && refusedForRole('schedule-stream', e) !== null,
+        )
+        .then((refused) => {
           if (signal.aborted) return;
           setStreamDown(true);
+          if (refused) return;
           reopen = setTimeout(open, backoff);
           backoff = Math.min(backoff * 2, SCHEDULES_STREAM_RETRY_MAX_MS);
         });
@@ -237,7 +245,7 @@ export function useSchedules(): UseSchedules {
       if (reopen) clearTimeout(reopen);
       if (followUp) clearTimeout(followUp);
     };
-  }, [hydrated, real, load]);
+  }, [hydrated, real, streamRefused, load]);
 
   const create = useCallback(
     async (req: CreateScheduleRequest) => {

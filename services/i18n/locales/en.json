@@ -3184,6 +3184,8 @@
     "unlinkedTitle": "This phone isn't linked to anyone here",
     "unlinkedBody": "Your Pond can't tell whose things to show on it. On your Pond's dashboard, make a pairing code for yourself, then pair this phone again.",
     "linkPhone": "Pair this phone again",
+    "guestTitle": "Only for people who live here",
+    "guestBody": "Your Pond knows this phone as a guest's. What its cameras see and what happens in the home are not shown to guests.",
     "notLinkedAutomation": "This phone isn't linked to anyone in this home, so it can't turn this into an automation.",
     "uncertain": "Your Pond couldn't check who this phone belongs to. Pull down to try again."
   },
@@ -4718,6 +4720,7 @@
     "waitingBody": "This fills in as soon as your Pond is back.",
     "failedTitle": "This did not load",
     "failedBody": "Your Pond had trouble answering.",
+    "refusedTitle": "Not shown on this phone",
     "pullHint": "Pull down to try again"
   },
   "voiceRoom": {

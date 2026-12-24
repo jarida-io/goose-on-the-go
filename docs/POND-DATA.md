@@ -15,7 +15,7 @@ Everything here is read through `services/api-client.ts`; no screen fetches on i
 | `404` / `405` | no name, not logged. An older Pond without the route answers 405, because the GET falls through to `/devices/{id}`. |
 | `503` or a network failure | logged, and reported as *unknown* (`undefined`) rather than as nobody (`null`), so a live screen keeps the name it already had instead of dropping it until the next poll. Before any name has loaded, none is shown. A Pond that tried and failed is not the same as one with nothing to say. |
 
-`readMember()` in `view-models/use-household.ts`. The profile header and the Home greeting share it; Home uses `useMember()`, which reads the member alone rather than the whole household.
+`readMember()` in `view-models/use-household.ts`. The profile header and the Home greeting share it; Home uses `useMember()`, which reads the member alone rather than the whole household. A new chat greets the same member (`useGreetingName`), and falls back to the settings' name only for the one person of a home of one: anywhere else that name is the owner's, and the phone may not be.
 
 ## The profile header
 
@@ -79,14 +79,14 @@ The Pond rate-limits per IP (600 requests a minute for API traffic), and a runaw
 | Devices | 15s | `DEVICES_MS` | Each read also fetches every switchable device's power state. |
 | Recent conversations | 30s | `RECENT_SESSIONS_MS` | |
 | Next routine | 60s | `ROUTINE_MS` | |
-| Schedules | 60s with the event stream up, 30s without it, 5s while one is running | `SCHEDULES_STREAMING_MS`, `SCHEDULES_IDLE_MS`, `SCHEDULES_ACTIVE_MS` | `GET /schedules/events` says when a run starts and ends; the poll picks up the next run the scheduler works out afterwards. A finished run is also followed by one read, at most one per `MIN_POLL_MS`, never while another read is out or the app is not in front, and only for a timed schedule, since rule fires share the stream. The Pond takes no stream permit for it, so a stream that ends is opened again, after 5s doubling to 60s (`SCHEDULES_STREAM_RETRY_MS`, `SCHEDULES_STREAM_RETRY_MAX_MS`). |
+| Schedules | 60s with the event stream up, 30s without it, 5s while one is running | `SCHEDULES_STREAMING_MS`, `SCHEDULES_IDLE_MS`, `SCHEDULES_ACTIVE_MS` | `GET /schedules/events` says when a run starts and ends; the poll picks up the next run the scheduler works out afterwards. A finished run is also followed by one read, at most one per `MIN_POLL_MS`, never while another read is out or the app is not in front, and only for a timed schedule, since rule fires share the stream. The Pond takes no stream permit for it, so a stream that ends is opened again, after 5s doubling to 60s (`SCHEDULES_STREAM_RETRY_MS`, `SCHEDULES_STREAM_RETRY_MAX_MS`). The stream is for the people who live here: a guest's phone, and one linked to nobody, does not open it, and one refused while it was open does not ask again until its role changes. The poll carries the list there. |
 | One schedule | 30s, 5s while it is running | `SCHEDULES_IDLE_MS`, `SCHEDULES_ACTIVE_MS` | Its screen reads `GET /schedules` and finds it there, since there is no single-schedule read. Its run history is read on arrival and again when a run it watched finishes (`use-schedule-detail.ts`). |
 | Rules | 30s | `RULES_MS` | The Pond has no event stream for rules. |
 | Memories | 60s | `MEMORIES_MS` | The Pond writes them in the background, after a conversation or a tidy-up, and has no event stream for them. A tidy-up started from the screen reloads the list when it ends. |
 | Household counts | 60s | `HOUSEHOLD_MS` | |
 | Profiles, models | 60s | `PROFILES_MS`, `MODELS_MS` | |
 | Activity | 30s | `ACTIVITY_MS` | One read of the last 200 events covers every filter; the screen narrows it on the phone. |
-| Problems | 30s, only while that filter is open | `ACTIVITY_MS` | The operational log is a separate store; nobody looking at Home events needs it read behind them. |
+| Problems | 30s, only while that filter is open | `ACTIVITY_MS` | The operational log is a separate store; nobody looking at Home events needs it read behind them. The log is the owner's: a refused read takes the rows off the screen and says why, and the filter closes once the phone knows its new role. |
 | Activity in the last day | 60s | `SUMMARY_MS` | A day's counts move slowly. A failed read keeps the last counts. |
 | Latest conversation | 60s | `SUMMARY_MS` | Two requests: the conversation list, to find the newest, then its telemetry summary. Its turns are read only when the sheet opens, and not polled. |
 | Weather | 10 min | `WEATHER_MS` | The Pond caches it for 15 min, so asking more often only re-reads that cache. |

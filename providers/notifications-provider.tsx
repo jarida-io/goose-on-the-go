@@ -24,7 +24,9 @@
  * (`services/reply-notices.ts`), which the Pond does not send.
  *
  * Exposes the received list (newest first, capped), an unread count, and
- * `markAllRead()` for the notifications UI.
+ * `markAllRead()` for the notifications UI. The household's notices are left out
+ * of both, and taken out of the shade, on a guest's phone or one linked to nobody. When the phone
+ * stops being the member's it was, by a new pairing or by the owner, everything held for them goes.
  */
 
 import React, {
@@ -33,6 +35,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type PropsWithChildren,
 } from 'react';
@@ -59,7 +62,10 @@ import type { ServerNotification } from '@/services/notification-stream';
 import { registerPushToken, watchPushTokenRotation } from '@/services/push-token';
 import { announceTurn } from '@/services/reply-notices';
 import { configureLocalNotifications, watchLinkTaps } from '@/services/local-notifications';
+import { dismissHouseholdNotices, dismissMemberNotices, isHouseholdNotice } from '@/services/household-notices';
 import { useServer } from '@/providers/server-provider';
+import { changedHands, type Caller } from '@/models/caller';
+import { useCaller, useRefusal } from '@/view-models/use-caller';
 
 /** Newest notifications kept in memory for the UI. */
 const MAX_KEPT = 50;
@@ -77,9 +83,11 @@ const NotificationsContext = createContext<NotificationsContextValue | null>(nul
 const AUTH_RETRY_MS = 30_000;
 
 export function NotificationsProvider({ children }: PropsWithChildren) {
-  const { serverUrl, token, online, paired, recover, revoke, connectionState } = useServer();
+  const { serverUrl, token, online, paired, profileId, recover, revoke, connectionState } = useServer();
   const [notifications, setNotifications] = useState<ServerNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const notForHousehold = useRefusal()('member') !== null;
+  const caller = useCaller();
   const [stayConnected, setStayConnected] = useState(stayConnectedEnabled);
   const [active, setActive] = useState(AppState.currentState === 'active');
 
@@ -98,6 +106,38 @@ export function NotificationsProvider({ children }: PropsWithChildren) {
     setNotifications((prev) => [n, ...prev].slice(0, MAX_KEPT));
     setUnreadCount((prev) => prev + 1);
   }), []);
+
+  // Notices that came while this phone was a member's do not stay in the shade once it is not.
+  useEffect(() => {
+    if (notForHousehold) void dismissHouseholdNotices();
+  }, [notForHousehold]);
+
+  // A Daily Brief says nothing of whose it was, so what one person was sent does not stay for the
+  // next. The pairing going is the phone changing hands, whoever the Pond said it was: done then,
+  // before anything arrives for the next person. A paired phone with no pairing named is only
+  // having its connection set up again, and keeps what it holds.
+  const heldBy = useRef<{ pairing: string | null; caller: Caller | undefined }>({ pairing: null, caller: undefined });
+  const forgetNotices = useCallback(() => {
+    setNotifications([]);
+    setUnreadCount(0);
+    void dismissMemberNotices();
+  }, []);
+  useEffect(() => {
+    if (paired && !profileId) return;
+    const pairing = paired ? profileId : null;
+    const before = heldBy.current.pairing;
+    if (before === pairing) return;
+    heldBy.current = { pairing, caller: undefined };
+    if (before !== null) forgetNotices();
+  }, [paired, profileId, forgetNotices]);
+
+  // The owner can also link the same pairing to somebody else.
+  useEffect(() => {
+    if (!caller) return;
+    const before = heldBy.current.caller;
+    heldBy.current.caller = caller;
+    if (before && changedHands(before, caller)) forgetNotices();
+  }, [caller, forgetNotices]);
 
   // The foreground service. Started only while the app is in front, because Android 12 and
   // later refuse to start one from the background; stopped on unpair or when the setting is off.
@@ -211,10 +251,12 @@ export function NotificationsProvider({ children }: PropsWithChildren) {
 
   const markAllRead = useCallback(() => setUnreadCount(0), []);
 
-  const value = useMemo<NotificationsContextValue>(
-    () => ({ notifications, unreadCount, markAllRead }),
-    [notifications, unreadCount, markAllRead],
-  );
+  const value = useMemo<NotificationsContextValue>(() => {
+    if (!notForHousehold) return { notifications, unreadCount, markAllRead };
+    const own = (n: ServerNotification) => !isHouseholdNotice(n);
+    // The unread are the newest, so the count is of those among them that are still shown.
+    return { notifications: notifications.filter(own), unreadCount: notifications.slice(0, unreadCount).filter(own).length, markAllRead };
+  }, [notifications, unreadCount, markAllRead, notForHousehold]);
 
   return (
     <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>

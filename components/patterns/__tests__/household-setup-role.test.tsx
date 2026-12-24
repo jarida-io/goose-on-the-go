@@ -7,7 +7,6 @@
 import React from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 
-import FacesScreen from '@/app/(stack)/faces';
 import WakeWordScreen from '@/app/(stack)/wake-word';
 import WeatherScreen from '@/app/(stack)/weather';
 import type { Caller } from '@/models/caller';
@@ -28,19 +27,9 @@ jest.mock('@/view-models/use-content-state', () => ({
   useContentState: ({ hasContent }: { hasContent: boolean }) => (hasContent ? 'ready' : 'empty'),
 }));
 jest.mock('@/view-models/use-voice-room', () => ({ useVoiceRoom: () => ({ room: null }) }));
-const mockSettings = { ...SAMPLE_SETTINGS, voice_wake_word: 'goose', vision_face_recognition_enabled: false };
+const mockSettings = { ...SAMPLE_SETTINGS, voice_wake_word: 'goose' };
 jest.mock('@/view-models/use-pond-settings', () => ({
   usePondSettings: () => ({ settings: mockSettings, loading: false, failed: false, saving: {}, fieldErrors: {}, actions: {} }),
-}));
-jest.mock('@/components/patterns/face-sheet', () => ({ FaceSheet: () => null }));
-jest.mock('@/view-models/use-faces', () => ({
-  useFaces: () => ({
-    data: { available: true, people: [{ profile_id: 'liz', name: 'Liz', enrollments: 2, threshold: null }] },
-    loading: false,
-    failed: false,
-    error: null,
-    actions: {},
-  }),
 }));
 const mockWeather = jest.fn();
 jest.mock('@/services/api-client', () => ({
@@ -85,7 +74,6 @@ const ON = { enabled: true, temp: 24, cond: 'Sunny', is_day: true, location_name
 /** Each screen, what everybody reads on it, and what changes the household's setup. */
 describe.each([
   ['Wake word', <WakeWordScreen key="wake" />, i18n.t('setup.wake.current', { phrase: 'goose' }), i18n.t('setup.wake.save'), OFF],
-  ['Faces', <FacesScreen key="faces" />, i18n.t('faces.recognitionOff'), i18n.t('faces.switchOn'), OFF],
   ['Weather', <WeatherScreen key="weather" />, 'Local weather is off', 'Open My Home', OFF],
 ])('%s', (_name, screen, readable, change, weather) => {
   beforeEach(() => mockWeather.mockResolvedValue(weather));

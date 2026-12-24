@@ -39,11 +39,8 @@ jest.mock('@/view-models/use-connectors', () => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const REFUSED: [string, Caller, string][] = [
-  ['a guest', { memberId: 'sam', role: 'guest' }, i18n.t('caller.membersOnly')],
-  ['a phone linked to nobody', { memberId: null, role: null }, i18n.t('caller.notLinked')],
-];
-const GUEST = REFUSED[0][1];
+const GUEST: Caller = { memberId: 'sam', role: 'guest' };
+const UNLINKED: Caller = { memberId: null, role: null };
 const MEMBER: Caller = { memberId: 'liz', role: 'member' };
 const CONNECT = i18n.t('goose.connector.connectButton', { name: 'Weather' });
 const DISCONNECT = i18n.t('goose.connector.disconnect');
@@ -97,9 +94,10 @@ afterEach(async () => {
 });
 
 describe.each(['built_in', 'mcp'] as const)('a connector of the home (%s)', (kind) => {
-  it.each(REFUSED)('is read by %s, told why it is not theirs to connect or disconnect', async (_who, caller, why) => {
+  it('is read by a guest, told why it is not theirs to connect or disconnect', async () => {
+    const why = i18n.t('caller.membersOnly');
     for (const status of ['available', 'connected'] as const) {
-      const text = await shown(caller, { kind, status, setup: { fields: [KEY], oauth: null } });
+      const text = await shown(GUEST, { kind, status, setup: { fields: [KEY], oauth: null } });
       expect(text).toContain('The forecast where you live.');
       expect(text.split(why)).toHaveLength(2);
       for (const control of [CONNECT, DISCONNECT, KEY.label]) expect(text).not.toContain(control);
@@ -112,6 +110,12 @@ describe.each(['built_in', 'mcp'] as const)('a connector of the home (%s)', (kin
     await act(async () => tree!.unmount());
     expect(await shown(caller, { kind, status: 'connected' })).toContain(DISCONNECT);
   });
+});
+
+it('is not shown to a phone linked to nobody, which is told to pair again', async () => {
+  const text = await shown(UNLINKED, {});
+  expect(text).toContain(i18n.t('caller.linkPhone'));
+  expect(text).not.toContain('The forecast where you live.');
 });
 
 it.each(['account', 'webhook'] as const)('leaves a guest their own %s', async (kind) => {

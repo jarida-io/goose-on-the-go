@@ -319,6 +319,10 @@ A connector is a manifest (`docs/CONNECTORS.md`): its id, name, setup fields, th
 raise and the tools it brings. A new connector is a manifest plus, where it needs one, an adapter
 or MCP server; the phone draws its setup from the fields with no app release.
 
+The list and its webhooks are one person's, and the Pond answers 409 `who_are_you` to a phone linked
+to nobody in a home of several. The list and a connector's own page show `NotLinked` there, with no
+webhook to make and nothing to connect.
+
 ## 6. Ideas
 
 An idea is a short card that opens to its own page.

@@ -17,6 +17,7 @@ import type { ActivityEvent, LogEntry } from '@/services/types';
 import type { ActivityFilter } from '@/models/log';
 import { describeApiError } from '@/view-models/describe-error';
 import { ACTIVITY_LIMIT, describeActivityError, useActivity, type UseActivity } from '@/view-models/use-activity';
+import { setCaller } from '@/view-models/use-caller';
 import { useProblems, type UseProblems } from '@/view-models/use-problems';
 import { useConversationTurns, type UseConversationTurns } from '@/view-models/use-conversation-telemetry';
 
@@ -24,7 +25,7 @@ jest.mock('@/services/api-client', () => {
   const actual = jest.requireActual('@/services/api-client');
   return {
     ...actual,
-    api: { listActivity: jest.fn(), clearActivity: jest.fn(), listLogs: jest.fn(), telemetryTurns: jest.fn() },
+    api: { listActivity: jest.fn(), clearActivity: jest.fn(), listLogs: jest.fn(), deviceSelf: jest.fn(), telemetryTurns: jest.fn() },
   };
 });
 
@@ -191,6 +192,27 @@ describe('useProblems', () => {
     expect(m.vm.failed).toBe(true);
     expect(m.vm.error).toBeNull();
     await m.unmount();
+  });
+
+  it('drops the log it had when the Pond refuses it to this phone, and reads again who that is', async () => {
+    pond.listLogs.mockResolvedValue([log(2, 'WARN')]);
+    pond.deviceSelf.mockRejectedValue(new TypeError('Network request failed'));
+    const m = await mount<UseProblems>(() => useProblems(true));
+    expect(m.vm.data.problems).toHaveLength(1);
+    expect(m.vm.refused).toBe(false);
+
+    pond.listLogs.mockRejectedValue(new ApiError('x', 403, null, 'only the owner', { who_can_grant: 'owner', owners: ['Jerry'] }));
+    await act(async () => m.vm.actions.refresh());
+    expect(m.vm).toMatchObject({ data: { problems: [] }, failed: true, refused: true, loading: false });
+    expect(m.vm.error).toBe(i18n.t('errors.ownerOnlyNamed', { owner: 'Jerry' }));
+    expect(pond.deviceSelf).toHaveBeenCalledTimes(1);
+
+    pond.listLogs.mockResolvedValue([log(3, 'WARN')]);
+    await act(async () => m.vm.actions.refresh());
+    expect(m.vm).toMatchObject({ failed: false, refused: false, error: null });
+    expect(m.vm.data.problems).toHaveLength(1);
+    await m.unmount();
+    setCaller(undefined);
   });
 
   it('reads nothing while the Problems filter is closed', async () => {

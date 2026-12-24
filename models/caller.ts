@@ -59,3 +59,13 @@ export function refusalFor(caller: Caller | undefined, need: Need): Refusal | nu
   if (need === 'member' || !need.maker || need.maker === caller.memberId) return null;
   return 'caller.makerOrOwnerOnly';
 }
+
+/**
+ * Whether a paired phone that was `before`'s is now somebody else's. One the Pond called the owner
+ * because they live alone, now linked to that owner, is still theirs; so is one never linked to
+ * anybody, whatever its role.
+ */
+export function changedHands(before: Caller, after: Caller): boolean {
+  if (before.memberId === after.memberId) return false;
+  return before.memberId !== null || (before.role === 'owner' && after.role !== 'owner');
+}

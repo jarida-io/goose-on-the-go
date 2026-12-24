@@ -18,6 +18,7 @@ import i18n from '@/services/i18n';
 import type { ActivityEvent } from '@/services/types';
 import { SAMPLE_ACTIVITY, categoriesOf, inFilter, newestFirst, type ActivityFilter } from '@/models/log';
 import { describeApiError, describeRoleRefusal } from './describe-error';
+import { refusedForRole } from './use-caller';
 import { useLive } from './use-live';
 
 /** Activity is read while the screen is open; half a minute keeps it current without crowding the Pond. */
@@ -31,6 +32,8 @@ export interface UseActivity {
   error: string | null;
   /** A read failed before any landed for this filter: the list is unknown, not empty. */
   failed: boolean;
+  /** `failed`, because the Pond does not show the activity to whoever holds this phone; `error` says so. */
+  refused: boolean;
   actions: {
     refresh: () => Promise<void>;
     /** Delete every event on the Pond, then read again; resolves to how many went. Throws if the Pond refuses. */
@@ -78,6 +81,7 @@ export function useActivity(filter: ActivityFilter): UseActivity {
   // reported, and whether one failed before any did.
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [refused, setRefused] = useState(false);
 
   // The Developer toggle swapping the source, or the filter changing, under a mounted screen.
   // Reset while rendering rather than in an effect that would paint the old list first.
@@ -89,6 +93,7 @@ export function useActivity(filter: ActivityFilter): UseActivity {
     setError(null);
     setLoaded(false);
     setFailed(false);
+    setRefused(false);
   }
 
   // Each read's number. Only the latest may land: a poll still out when the filter changes
@@ -111,9 +116,19 @@ export function useActivity(filter: ActivityFilter): UseActivity {
         setEvents(next);
         setLoaded(true);
         setFailed(false);
+        setRefused(false);
         setError(null);
       } catch (e) {
         if (mine !== latest.current) return;
+        const why = refusedForRole('activity', e);
+        if (why !== null) {
+          setEvents([]);
+          setLoaded(false);
+          setError(why);
+          setFailed(true);
+          setRefused(true);
+          return;
+        }
         if (!loaded) setFailed(true);
         if (loud || !loaded) setError(describeActivityError(e));
         else console.warn('[activity] refresh failed; showing the last result', e instanceof ApiError ? e.status : 'network');
@@ -153,5 +168,5 @@ export function useActivity(filter: ActivityFilter): UseActivity {
 
   useLive(() => load(false), ACTIVITY_MS, hydrated && real);
 
-  return { data: { events }, loading, error, failed, actions: { refresh, clear } };
+  return { data: { events }, loading, error, failed, refused, actions: { refresh, clear } };
 }

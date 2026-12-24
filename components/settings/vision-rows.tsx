@@ -38,10 +38,10 @@ export function VisionStatusCard() {
   const styles = useSettingsStyles(makeStyles);
   const colors = useSettingsColors();
   const m = useSettingsMetrics();
-  const { data, loading, error, failed, unsupported, actions } = useVisionStatus(true);
+  const { data, loading, error, failed, refused, unsupported, actions } = useVisionStatus(true);
   // The page's pull reads the camera's status too.
   useReloadOnPull(actions.refresh);
-  const state = useContentState({ loading: false, failed, hasContent: !failed });
+  const state = useContentState({ refused, loading: false, failed, hasContent: !failed });
 
   // A Pond that cannot say what its camera is doing has nothing to show here.
   if (unsupported) return null;

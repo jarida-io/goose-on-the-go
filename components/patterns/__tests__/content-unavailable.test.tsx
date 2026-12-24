@@ -19,7 +19,7 @@ import { ContentUnavailable, type ContentUnavailableProps } from '../content-una
 
 // The app registers lucide's glyphs, which jest cannot load. The names are what is under test.
 const Glyph = () => null;
-registerIcons({ 'cloud-off': Glyph, 'cloud-alert': Glyph });
+registerIcons({ 'cloud-off': Glyph, 'cloud-alert': Glyph, lock: Glyph });
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -147,4 +147,12 @@ describe('ContentUnavailable when the connection comes back', () => {
     act(() => tree.update(view({ state: 'failed', reason: 'again', onRetry }, 'light')));
     expect(onRetry).not.toHaveBeenCalled();
   });
+});
+
+it('says a refusal is one, in the Pond’s words, with nothing to pull for', () => {
+  const tree = render({ state: 'refused', reason: "This phone can't do that. Ask Jerry.", onRetry: jest.fn() });
+  expect(words(tree)).toEqual(['Not shown on this phone', "This phone can't do that. Ask Jerry."]);
+  expect(iconOf(tree).name).toBe('lock');
+  expect(hints(tree)).toHaveLength(0);
+  expect(buttons(tree)).toHaveLength(0);
 });

@@ -5,7 +5,8 @@
  * Reached from Settings > Cameras and vision. The list is for the camera those settings name
  * (`vision_camera_id`), because the Pond lists one camera per read. A row opens the event in a
  * sheet, where it can be acknowledged or made into an automation. There is no "acknowledge all"
- * and no delete: the Pond offers neither.
+ * and no delete: the Pond offers neither. A guest, or a phone linked to nobody, is told it is not
+ * theirs to see, and nothing is asked of the Pond.
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
@@ -15,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { InkButton, InkChip, InkEmptyState, InkNotice, InkSpinner, InkText, useInkTheme } from '@/components/ui/ink';
 
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
+import { MembersOnly } from '@/components/patterns/members-only';
 import { VisionEventRow } from '@/components/patterns/vision-event-row';
 import { VisionEventSheet } from '@/components/patterns/vision-event-sheet';
 import { isUnavailable } from '@/models/content-state';
@@ -39,18 +41,26 @@ function Separator() {
 }
 
 export default function VisionEventsScreen() {
+  return (
+    <MembersOnly>
+      <VisionEvents />
+    </MembersOnly>
+  );
+}
+
+function VisionEvents() {
   const { t } = useTranslation();
   const router = useRouter();
   const styles = useThemedStyles(makeStyles);
   const settings = usePondSettings();
   const cameraId = settings.settings ? settings.settings.vision_camera_id : null;
-  const { data, live, streamBlocked, loading, error, failed, acknowledging, actions } = useVisionEvents(cameraId);
+  const { data, live, streamBlocked, loading, error, failed, refused, acknowledging, actions } = useVisionEvents(cameraId);
   const { nameOf } = useFaces();
   const createRule = useCreateRule();
   const [openId, setOpenId] = useState<number | null>(null);
   // Without the settings there is no camera to ask about, so their failure is this screen's.
   const settingsState = useContentState({ loading: !settings.failed, failed: settings.failed, hasContent: false });
-  const state = useContentState({ loading, failed: failed || error !== null, hasContent: data.events.length > 0 });
+  const state = useContentState({ refused, loading, failed: failed || error !== null, hasContent: data.events.length > 0 });
   const unavailable = isUnavailable(state);
 
   const open = useMemo(() => data.events.find((e) => e.id === openId) ?? null, [data.events, openId]);
