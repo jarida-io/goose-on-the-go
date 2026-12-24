@@ -85,6 +85,7 @@ import { readQuestionBatches, watchAsks, type QuestionBatch } from '@/models/que
 import { readFactSheet, readRules, readSheetFact, type DontRule, type FactSheet, type SheetFact } from '@/models/fact-sheet';
 import { readEngineJobs, readIntentions, type EngineJob, type Intention } from '@/models/engine-log';
 import { readLedger, readLedgerEntry, readSpecialists, type Ledger, type LedgerEntry, type Specialist } from '@/models/specialists';
+import { readCheckIn, readCheckInPlan, readCheckIns, type CheckIn, type CheckInPlan, type CheckIns } from '@/models/check-ins';
 import { readCaptures, readCaptureSettings, type CaptureSettings, type Captures } from '@/models/captures';
 import { readCatalog, type CatalogItem } from '@/models/catalog';
 import {
@@ -199,6 +200,8 @@ import type {
   IdeaCardDismissWire,
   FactCategoryWire,
   FactPatchWire,
+  CheckInPlanWire,
+  CheckInWire,
   LedgerPatchWire,
   NewAnchorWire,
   QuestionAnswerWire,
@@ -3883,6 +3886,29 @@ export class PondApiClient {
 
   async deleteLedgerEntry(id: string): Promise<void> {
     await this.del<unknown>(`/api/v1/me/ledger/${encodeURIComponent(id)}`);
+  }
+
+  /** 409 on a phone linked to no member. */
+  async checkIns(month?: string): Promise<CheckIns> {
+    const query = month && /^\d{4}-\d{2}$/.test(month) ? `?month=${month}` : '';
+    return required(readCheckIns(await this.get<unknown>(`/api/v1/me/check-ins${query}`)), 'the check-ins');
+  }
+
+  async saveCheckInPlan(plan: CheckInPlanWire): Promise<CheckInPlan> {
+    return required(readCheckInPlan(await this.put<unknown>('/api/v1/me/check-ins/plan', plan)), 'the check-in plan');
+  }
+
+  /** One entry a day: answering again replaces it. */
+  async answerCheckIn(entry: CheckInWire): Promise<CheckIn> {
+    return required(readCheckIn(await this.post<unknown>('/api/v1/me/check-ins', entry)), 'the check-in');
+  }
+
+  async deleteCheckIn(id: string): Promise<void> {
+    await this.del<unknown>(`/api/v1/me/check-ins/${encodeURIComponent(id)}`);
+  }
+
+  async deleteAllCheckIns(): Promise<void> {
+    await this.del<unknown>('/api/v1/me/check-ins');
   }
 
   async intentions(state: 'waiting' | 'settled' = 'waiting'): Promise<Intention[]> {

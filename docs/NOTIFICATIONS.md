@@ -81,6 +81,9 @@ heartbeat's heads-up about a plan) opens `/(stack)/goose-anchor`; `questions` (`
 optional `anchor_id`) opens `/(stack)/goose-questions` with that batch. An id of the wrong shape
 is dropped and the plans list, or every open question, opens instead.
 
+`check_in` (no id) opens `/(stack)/goose-check-ins`, the member's health check-in. The notice says only
+that Goose has a question: neither it nor the notice history names health.
+
 Some notices are answered from their own buttons without opening the app (`services/todo-prompts.ts`):
 a to-do check-in (Done, Not yet), an offer from a chat (Add, No), and a specialist offer
 (`action: "agent_offer"`, `agent: "budget"`), whose Turn on button sends
