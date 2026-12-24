@@ -128,6 +128,7 @@ export type OpenRoute =
   | { open: 'deliverable'; deliverableId?: string }
   | { open: 'questions'; batchId?: string; anchorId?: string }
   | { open: 'idea_cards' }
+  | { open: 'notifications' }
   /** Never named by the Pond: where a tapped specialist offer opens. */
   | { open: 'specialists' };
 
@@ -174,6 +175,9 @@ export function openRouteFromData(data: unknown): OpenRoute | null {
       return { open: 'remote_access' };
     case 'my_pond':
       return { open: 'my_pond' };
+    // The quiet-hours summary stands for several notices, so it opens the list of them.
+    case 'notifications':
+      return { open: 'notifications' };
     case 'watch': {
       // A digest across several watches names none: the list is still the right place to land.
       const watchId = pondId(data.watch_id);
@@ -293,6 +297,7 @@ type ScreenHref =
   | '/(stack)/remote-access'
   | '/(stack)/pond'
   | '/(stack)/goose-activity'
+  | '/(stack)/notifications'
   | { pathname: '/conversation'; params: { session: string } }
   | '/(stack)/web-watches'
   | { pathname: '/(stack)/web-watch'; params: { id: string } }
@@ -335,6 +340,8 @@ export function screenPath(route: OpenRoute): ScreenHref {
       return '/(stack)/remote-access';
     case 'my_pond':
       return '/(stack)/pond';
+    case 'notifications':
+      return '/(stack)/notifications';
     case 'conversation':
       return { pathname: '/conversation', params: { session: route.sessionId } };
     case 'watch':

@@ -162,7 +162,8 @@ describe('openTapped', () => {
     mockSessionMessages.mockRejectedValueOnce(new MockApiError(404));
     tap({ open: 'chat', session_id: 'sess-deleted', proposal_id: 'p-1' });
     await settle();
-    expect(mockPush.mock.calls).toEqual([['/(tabs)/chat']]);
+    expect(mockNavigate.mock.calls).toEqual([['/(tabs)/chat']]);
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('still opens the conversation when the Pond cannot be asked', async () => {

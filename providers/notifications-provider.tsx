@@ -23,19 +23,10 @@
  * notice that a reply finished while nobody was reading it
  * (`services/reply-notices.ts`), which the Pond does not send.
  *
- * Exposes the received list (newest first, capped), an unread count, and
- * `markAllRead()` for the notifications UI.
+ * What was received is read from the Pond, which keeps it (`view-models/use-notices.ts`).
  */
 
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type PropsWithChildren,
-} from 'react';
+import React, { useEffect, useState, type PropsWithChildren } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { api } from '@/services/api-client';
@@ -54,32 +45,17 @@ import {
 } from '@/services/background-connection';
 import { chatRuns } from '@/services/chat-runs';
 import { getInstallId } from '@/services/install-id';
-import { drainPending, onDelivered } from '@/services/notification-delivery';
-import type { ServerNotification } from '@/services/notification-stream';
+import { drainPending } from '@/services/notification-delivery';
 import { registerPushToken, watchPushTokenRotation } from '@/services/push-token';
 import { announceTurn } from '@/services/reply-notices';
 import { configureLocalNotifications, watchLinkTaps } from '@/services/local-notifications';
 import { useServer } from '@/providers/server-provider';
-
-/** Newest notifications kept in memory for the UI. */
-const MAX_KEPT = 50;
-
-interface NotificationsContextValue {
-  /** Newest first. */
-  notifications: ServerNotification[];
-  unreadCount: number;
-  markAllRead: () => void;
-}
-
-const NotificationsContext = createContext<NotificationsContextValue | null>(null);
 
 /** How long to wait before retrying a stream whose token refresh could not complete. */
 const AUTH_RETRY_MS = 30_000;
 
 export function NotificationsProvider({ children }: PropsWithChildren) {
   const { serverUrl, token, online, paired, recover, revoke, connectionState } = useServer();
-  const [notifications, setNotifications] = useState<ServerNotification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
   const [stayConnected, setStayConnected] = useState(stayConnectedEnabled);
   const [active, setActive] = useState(AppState.currentState === 'active');
 
@@ -92,12 +68,6 @@ export function NotificationsProvider({ children }: PropsWithChildren) {
     const sub = AppState.addEventListener('change', (state) => setActive(state === 'active'));
     return () => sub.remove();
   }, []);
-
-  // Every delivery path reaches the in-app list, not only the stream.
-  useEffect(() => onDelivered((n) => {
-    setNotifications((prev) => [n, ...prev].slice(0, MAX_KEPT));
-    setUnreadCount((prev) => prev + 1);
-  }), []);
 
   // The foreground service. Started only while the app is in front, because Android 12 and
   // later refuse to start one from the background; stopped on unpair or when the setting is off.
@@ -209,26 +179,5 @@ export function NotificationsProvider({ children }: PropsWithChildren) {
   // The Pond says nothing when a turn ends, so the phone says it, to whoever was not reading.
   useEffect(() => chatRuns.onAnnounce((notice) => void announceTurn(notice)), []);
 
-  const markAllRead = useCallback(() => setUnreadCount(0), []);
-
-  const value = useMemo<NotificationsContextValue>(
-    () => ({ notifications, unreadCount, markAllRead }),
-    [notifications, unreadCount, markAllRead],
-  );
-
-  return (
-    <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>
-  );
-}
-
-/**
- * Access live server notifications.
- * Must be called within a `<NotificationsProvider>`.
- */
-export function useNotifications(): NotificationsContextValue {
-  const ctx = useContext(NotificationsContext);
-  if (!ctx) {
-    throw new Error('useNotifications must be used within a <NotificationsProvider>');
-  }
-  return ctx;
+  return <>{children}</>;
 }

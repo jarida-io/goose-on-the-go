@@ -12,7 +12,8 @@ Verify before you reuse any of this: grep the symbol, the line numbers drift.
 
 [`app/(tabs)/index.tsx`](<../app/(tabs)/index.tsx>) draws, top to bottom:
 
-1. **The greeting** and the avatar.
+1. **The greeting**, the bell (unread notices, and the way to [all of them](NOTIFICATIONS.md)) and
+   the avatar.
 2. **Idea cards**, then **Goose has questions**: the newest open or waiting batch of structured
    questions (the Pond's `docs/architecture/structured-questions.md`), answered in place with the
    card in `components/goose/question-card.tsx`: one question a page, its header chip, its options

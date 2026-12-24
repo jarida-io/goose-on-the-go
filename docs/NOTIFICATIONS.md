@@ -88,6 +88,27 @@ a to-do check-in (Done, Not yet), an offer from a chat (Add, No), and a speciali
 delivered, and the notice leaves the shade once answered. Tapped rather than answered, a
 specialist offer opens the specialists screen.
 
+## The notifications screen (2026-12-24)
+
+The shade forgets a notice once it is swiped away, and quiet hours keep one out of it until the
+morning. `app/(stack)/notifications.tsx` lists every notice the Pond keeps for this phone, newest
+first under Today, Yesterday and Earlier, from `GET /api/v1/notifications/history` (the newest 100;
+the Pond keeps 30 days). Notices that say the same one after another are one row with a count.
+
+- **Getting there:** the bell on Home, with the unread count, and a tap on the quiet-hours summary
+  (`open: "notifications"`, from a Pond of 2026-12-24 or later; an older one opens the newest
+  notice's screen).
+- **Read state** is the Pond's and is this phone's alone: a tap on a row marks what it stands for,
+  and Mark all read marks what is listed (`POST /notifications/history/read`). A refusal puts the
+  dot back and says why. Reading a notice in the shade does not mark it here.
+- **A tap** opens what the same notice opens from the shade, through the same allow-list
+  (`openNotice` in `services/local-notifications.ts`); a row that leads nowhere has no chevron, and
+  a tap shows the whole of its text. Bodies are shown without their Markdown.
+- **An older Pond** without the route: no bell, and the screen says the Pond needs an update.
+
+`view-models/use-notices.ts` reads it for both, every two minutes while in front and a second after
+a notice arrives.
+
 ## Push wake-up
 
 The Pond sends FCM a **data-only** message at high priority, `{ notification_id, category,

@@ -1923,6 +1923,7 @@
     "gooseScreenshots": "Ideas from screenshots",
     "gooseMemberInterview": "Interview",
     "gooseActivity": "What Goose did",
+    "notifications": "Notifications",
     "pairingLock": "Pairing lock",
     "pondReliability": "Reliability",
     "ngrokTunnel": "Ngrok tunnel",
@@ -4624,6 +4625,26 @@
     }
   },
   "notifications": {
+    "list": {
+      "bell": "Notifications",
+      "bellUnread_one": "Notifications, {{count}} unread",
+      "bellUnread_other": "Notifications, {{count}} unread",
+      "loading": "Reading your notifications",
+      "emptyTitle": "No notifications yet",
+      "emptyBody": "What your Pond tells you shows up here, including what it held during quiet hours.",
+      "unread_one": "{{count}} unread",
+      "unread_other": "{{count}} unread",
+      "allRead": "All read",
+      "needsPondUpdate": "Your Pond needs an update before it can list your notifications.",
+      "markAll": "Mark all read",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "earlier": "Earlier",
+      "alert": "Alert",
+      "repeats_one": "{{count}} time",
+      "repeats_other": "{{count}} times",
+      "unreadLabel": "Unread"
+    },
     "wake": {
       "alertTitle": "Alert from your Pond",
       "updateTitle": "Update from your Pond",

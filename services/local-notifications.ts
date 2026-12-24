@@ -287,8 +287,21 @@ async function reportOpened(id: unknown): Promise<void> {
   }
 }
 
-/** Open what a notice's `data` asks for: a ride, a link, or a screen. Nothing when it asks for none. */
-function openFromData(data: unknown): void {
+/**
+ * A tab is gone back to, not pushed: pushing one from a stack screen stacked a second tab bar into
+ * the history, and back then walked through both.
+ */
+function goTo(route: OpenRoute): void {
+  const href = screenPath(route);
+  if (typeof href === 'string' && href.startsWith('/(tabs)/')) router.navigate(href);
+  else router.push(href);
+}
+
+/**
+ * Open what a notice's `data` asks for: a ride, a link, or a screen. Nothing when it asks for none.
+ * Resolves once it is open: a conversation is asked after first.
+ */
+export async function openNotice(data: unknown): Promise<void> {
   const offer = rideOfferFromData(data);
   if (offer) {
     const { name, latitude, longitude } = offer.dropoff;
@@ -310,15 +323,14 @@ function openFromData(data: unknown): void {
   // reminder from a conversation on Reminders, where the offers are listed, a check-in on the to-dos.
   const route = openRouteFromData(data) ?? promptRoute(promptFromData(data));
   if (!route) return;
-  if (route.open !== 'conversation') {
-    const href = screenPath(route);
-    // A tab is gone back to, not pushed: pushing one from a stack screen stacked a second tab bar
-    // into the history, and back then walked through both.
-    if (typeof href === 'string' && href.startsWith('/(tabs)/')) router.navigate(href);
-    else router.push(href);
-    return;
-  }
-  void conversationOrWall(route).then((opened) => router.push(screenPath(opened)));
+  goTo(route.open === 'conversation' ? await conversationOrWall(route) : route);
+}
+
+/** Whether a row of the notifications list leads anywhere: a hint this app knows, other than the list itself. */
+export function noticeOpens(data: unknown): boolean {
+  if (rideOfferFromData(data) || linkFromData(data)) return true;
+  const route = openRouteFromData(data) ?? promptRoute(promptFromData(data));
+  return route !== null && route.open !== 'notifications';
 }
 
 /** Act on a tapped notification, checking what it carries again first. */
@@ -351,7 +363,7 @@ function openTapped(Notifications: NotificationsModule, response: NotificationRe
   const data = response.notification.request.content.data;
   // The phone's own notice that a reply finished is not one the Pond keeps a record of.
   if (data?.category !== 'reply') void reportOpened(data?.id);
-  openFromData(data);
+  void openNotice(data);
 }
 
 /** Where a tapped question opens: the to-dos, the offers from chats, or the specialists; null for a notice that asks none. */
@@ -398,7 +410,7 @@ export function watchLinkTaps(onWakeTap?: () => void): () => void {
   Notifications.getLastNotificationResponseAsync()
     .then((response) => openTapped(Notifications, response, onWakeTap))
     .catch(() => {});
-  const stopLeads = watchWakeTaps((notice) => openFromData(notice.data));
+  const stopLeads = watchWakeTaps((notice) => openNotice(notice.data));
   return () => {
     sub.remove();
     stopLeads();

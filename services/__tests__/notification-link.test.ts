@@ -201,6 +201,14 @@ describe('a watch notice', () => {
   });
 });
 
+describe('the quiet-hours summary', () => {
+  it('opens the list of notices', () => {
+    const route = openRouteFromData({ open: 'notifications' });
+    expect(route).toEqual({ open: 'notifications' });
+    expect(screenPath(route!)).toBe('/(stack)/notifications');
+  });
+});
+
 describe('a news notice', () => {
   it('opens the news list for the digest the Pond names, and still opens a story by its id', () => {
     const digest = openRouteFromData({ open: 'news', digest_id: 'd1' });

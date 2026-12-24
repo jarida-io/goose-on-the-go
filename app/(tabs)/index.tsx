@@ -40,6 +40,7 @@ import { RemoteAccessOffer } from '@/components/patterns/remote-access-offer';
 import { AskRow, HomeIdeas } from '@/components/patterns/home-ideas';
 import { PlansWidget, QuestionsWidget, ReadyWidget } from '@/components/patterns/home-engine';
 import { IdeaCardSetView } from '@/components/goose/idea-cards';
+import { NoticeBell } from '@/components/patterns/notice-bell';
 import { PondSays } from '@/components/patterns/pond-says';
 import {
   ConversationsWidget,
@@ -68,6 +69,7 @@ import type { Device } from '@/services/types';
 import { Brand, JaridaPurple } from '@/constants/colors';
 import { FontSize, face } from '@/constants/typography';
 import { Spacing } from '@/constants/spacing';
+import { useNotices } from '@/view-models/use-notices';
 
 /** The devices widget is a glance, not the full list — that is the Devices tab. Three rows of two. */
 const HOME_GRID_LIMIT = 6;
@@ -179,6 +181,7 @@ export default function HomeScreen() {
     scroller.current?.scrollTo({ y: Math.max(0, cardsTop.current + boardTop.current - Spacing.lg), animated: true });
   }, [layout.actions]);
 
+  const notices = useNotices();
   const shownDevices = devices.data.devices.slice(0, HOME_GRID_LIMIT);
   const recentState = useContentState({
     loading: recent.loading,
@@ -190,9 +193,10 @@ export default function HomeScreen() {
   const { reload: reloadAnchors } = engine.anchors;
   const { reload: reloadQuestions } = engine.questions;
   const { reload: reloadCards } = engine.cards;
+  const { reload: reloadNotices } = notices.actions;
   const reloadHome = useCallback(
-    () => Promise.all([recent.actions.refresh(), devices.actions.refresh(), reloadAnchors(), reloadQuestions(), reloadCards()]),
-    [recent.actions, devices.actions, reloadAnchors, reloadQuestions, reloadCards],
+    () => Promise.all([reloadNotices(), recent.actions.refresh(), devices.actions.refresh(), reloadAnchors(), reloadQuestions(), reloadCards()]),
+    [reloadNotices, recent.actions, devices.actions, reloadAnchors, reloadQuestions, reloadCards],
   );
   const pull = usePullToRefresh(reloadHome);
 
@@ -383,6 +387,7 @@ export default function HomeScreen() {
               </Text>
             </InkTitle>
           </View>
+          {notices.supported ? <NoticeBell unread={notices.unread} /> : null}
           <GPressable feedback="lift"
             style={styles.avatar}
             onPress={() => router.push('/(tabs)/profile')}
@@ -455,6 +460,7 @@ const makeStyles = (c: ThemeColors) =>
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: Spacing.md,
     marginTop: Spacing.lg,
     marginBottom: Spacing['2xl'],
   },

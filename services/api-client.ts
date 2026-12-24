@@ -54,6 +54,7 @@ import { readConnector, readConnectors, type Connector } from '@/models/connecto
 import { readAbout, readArchived, readFact, type AboutFact, type AboutProfile, type ArchivedFact } from '@/models/about';
 import { readCard, type CardKind, type ContextCard } from '@/models/cards';
 import { readGooseActivity, type GooseActivityList } from '@/models/goose-activity';
+import { readNotices, type Notice } from '@/models/notice';
 import { readGooseNotes, type GooseNotes } from '@/models/goose-notes';
 import { readIdea, readIdeas, type Idea } from '@/models/ideas';
 import {
@@ -1819,6 +1820,16 @@ export class PondApiClient {
    */
   async acknowledgeNotification(id: string, shown = false): Promise<void> {
     await this.post(`/api/v1/notifications/${encodeURIComponent(id)}/ack`, shown ? { shown: true } : {});
+  }
+
+  /** Every notice the Pond keeps for this phone, newest first, with whether it was read here. */
+  async noticeHistory(): Promise<Notice[]> {
+    return readNotices(await this.get<unknown>('/api/v1/notifications/history'));
+  }
+
+  /** Marks notices read on this phone only; the Pond skips an id this phone may not read. */
+  async markNoticesRead(ids: readonly string[]): Promise<void> {
+    await this.post<unknown>('/api/v1/notifications/history/read', { ids });
   }
 
   /** Tells the Pond the person tapped one of this phone's notices. A 404 means it was never this phone's. */
