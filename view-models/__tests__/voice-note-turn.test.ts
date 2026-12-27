@@ -107,6 +107,10 @@ describe('a note read back from the Pond', () => {
     expect(typed).toMatchObject({ content: 'About the roof', voice: { uri: '' } });
   });
 
+  it('is a note too where the room saved the mark it used before', () => {
+    expect(fromHistory([row('[spoken]')])[0]).toMatchObject({ content: '', voice: { uri: '', durationMs: 0 } });
+  });
+
   it('leaves the mark alone in anything but the reader’s own message', () => {
     const [reply] = fromHistory([row('[Voice note]', 'assistant')]);
     expect(reply.content).toBe('[Voice note]');

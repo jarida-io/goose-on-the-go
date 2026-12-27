@@ -167,7 +167,7 @@ export interface TurnEnd {
   errorText: string | null;
   /** The Pond no longer held every frame, so the saved conversation is the better copy. */
   stale: boolean;
-  /** The saved row of a voice note whose words are still to come. */
+  /** The saved row of a voice note whose note holds the words heard in it, or null. */
   hearing: string | null;
   /** The Pond had forgotten the run, which it does only once it has ended (404). */
   gone: boolean;

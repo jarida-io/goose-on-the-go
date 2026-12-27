@@ -1,5 +1,5 @@
 /**
- * The words Goose made out in a voice note, which reach its conversation a little after the answer.
+ * The words heard in a voice note, which the Pond has saved in its note by the time the turn ends.
  */
 
 import React from 'react';
@@ -94,7 +94,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const HEARD = { heard: { text: 'how far is Ndenderu', by: 'model' as const } };
+const HEARD = { heard: { text: 'how far is Ndenderu', by: 'whisper' as const } };
 
 function answers(done: Partial<ChatFrame>) {
   pond.streamChat.mockImplementation(async (_body, onFrame: OnFrame) => {
@@ -110,55 +110,63 @@ async function ask(screen: Mounted) {
   await pass(100);
 }
 
+const ANSWER = row({ id: 'm2', role: 'assistant', content: 'About 20 km.' });
+
+/** The conversation as the Pond saved it. */
+const saved = () => [row({ note: HEARD }), ANSWER];
+
 describe('the words heard in a voice note', () => {
-  it('are put under the note when they come, without reopening the conversation', async () => {
+  it('are put under the note as its turn ends, with one read', async () => {
     answers({ hearing: true });
+    pond.listSessionMessages.mockResolvedValue(saved());
     const screen = await mount();
     await ask(screen);
-    expect(screen.vm.data.messages.map((m) => m.note)).toEqual([undefined, undefined]);
-
-    await pass(3_000);
-    expect(screen.vm.data.messages[0].note).toBeUndefined();
-    pond.listSessionMessages.mockResolvedValue([row({ note: HEARD }), row({ id: 'm2', role: 'assistant', content: 'About 20 km.' })]);
-    await pass(5_000);
     expect(screen.vm.data.messages.map((m) => m.note?.heard)).toEqual(['how far is Ndenderu', undefined]);
 
-    const reads = pond.listSessionMessages.mock.calls.length;
     await pass(60_000);
-    expect(pond.listSessionMessages).toHaveBeenCalledTimes(reads);
+    expect(pond.listSessionMessages).toHaveBeenCalledTimes(1);
   });
 
-  it('are put under the note when the conversation was reopened before they came', async () => {
+  it('are read once more when the first read fails', async () => {
     answers({ hearing: true });
-    const first = await mount();
-    await ask(first);
-    const answer = row({ id: 'm2', role: 'assistant', content: 'About 20 km.' });
-    pond.listSessionMessages.mockResolvedValue([row({}), answer]);
-    await first.unmount();
-    const again = await mount();
-    await act(async () => again.vm.actions.open('s1'));
-    await pass(1_000);
-    // Read back from the Pond: the saved ids, and no words yet.
-    expect(again.vm.data.messages.map((m) => [m.id, m.note])).toEqual([
-      ['m1', undefined],
-      ['m2', undefined],
-    ]);
+    pond.listSessionMessages.mockRejectedValueOnce(new Error('Network request failed')).mockResolvedValue(saved());
+    const screen = await mount();
+    await ask(screen);
+    expect(screen.vm.data.messages[0].note).toBeUndefined();
 
-    pond.listSessionMessages.mockResolvedValue([row({ note: HEARD }), answer]);
-    await pass(8_000);
-    expect(again.vm.data.messages.map((m) => m.note?.heard)).toEqual(['how far is Ndenderu', undefined]);
+    await pass(3_000);
+    expect(screen.vm.data.messages.map((m) => m.note?.heard)).toEqual(['how far is Ndenderu', undefined]);
   });
 
-  it('are given up on when they do not come', async () => {
+  it('are given up on when that read fails too', async () => {
     answers({ hearing: true });
+    pond.listSessionMessages.mockRejectedValue(new Error('Network request failed'));
     const screen = await mount();
     await ask(screen);
     await pass(120_000);
-    expect(pond.listSessionMessages).toHaveBeenCalledTimes(4);
+    expect(pond.listSessionMessages).toHaveBeenCalledTimes(2);
     expect(screen.vm.data.messages[0].note).toBeUndefined();
   });
 
-  it('are not looked for after a turn that says none are coming', async () => {
+  it('come with the conversation when it is reopened before the second read', async () => {
+    answers({ hearing: true });
+    pond.listSessionMessages.mockRejectedValueOnce(new Error('Network request failed')).mockResolvedValue(saved());
+    const first = await mount();
+    await ask(first);
+    await first.unmount();
+    const again = await mount();
+    await act(async () => again.vm.actions.open('s1'));
+    const shown = [
+      ['m1', 'how far is Ndenderu'],
+      ['m2', undefined],
+    ];
+    await pass(100);
+    expect(again.vm.data.messages.map((m) => [m.id, m.note?.heard])).toEqual(shown);
+    await pass(10_000);
+    expect(again.vm.data.messages.map((m) => [m.id, m.note?.heard])).toEqual(shown);
+  });
+
+  it('are not looked for after a turn that says there are none', async () => {
     answers({ hearing: false });
     const screen = await mount();
     await ask(screen);

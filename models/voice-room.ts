@@ -30,6 +30,7 @@ import type {
 } from '@/services/types';
 
 import { readPrefills } from './agents';
+import { VOICE_MARKS } from './voice-mark';
 
 const ROOM_STATES: readonly RoomVoiceState[] = ['off', 'starting', 'wait', 'listen', 'thinking', 'speak', 'paused'];
 const THINKING: readonly VoiceThinking[] = ['off', 'auto', 'on'];
@@ -215,9 +216,6 @@ export interface RoomLive {
 
 export const QUIET_ROOM: RoomLive = { state: 'off', heard: null, wordless: false, reply: '', woke: undefined, interrupted: null, error: null };
 
-/** What the Pond stores as the text of speech nobody wrote down. */
-const WORDLESS_MARKS = ['[Voice note]', '[spoken]'];
-
 export function foldRoomEvent(live: RoomLive, event: RoomVoiceEvent): RoomLive {
   switch (event.event) {
     case 'state':
@@ -230,8 +228,8 @@ export function foldRoomEvent(live: RoomLive, event: RoomVoiceEvent): RoomLive {
     case 'transcript': {
       const said = event.text.trim();
       if (!said) return live;
-      // `heard` is shown as a quotation, and the mark is not what was said; the words may come after the turn.
-      return WORDLESS_MARKS.includes(said) ? { ...live, heard: null, wordless: true } : { ...live, heard: said, wordless: false };
+      // `heard` is shown as a quotation, and the mark is not what was said; any words come in a `heard` event.
+      return VOICE_MARKS.includes(said) ? { ...live, heard: null, wordless: true } : { ...live, heard: said, wordless: false };
     }
     case 'heard':
       return event.text.trim() ? { ...live, heard: event.text.trim(), wordless: false } : live;

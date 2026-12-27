@@ -246,8 +246,8 @@ export interface MessageNote {
   from?: MessageNoteFrom;
   receipts?: MessageReceipt[];
   suggestion?: MessageSuggestion;
-  /** The words made out in a voice note, by the model that answered it or the transcriber. */
-  heard?: { text: string; by: 'model' | 'whisper' };
+  /** On a voice note: the words the Pond's transcriber gave the model in place of the sound. None when the model heard it. */
+  heard?: { text: string; by: 'whisper' };
 }
 
 /** The Pond's answer to an offer: where it now stands, and what to send when it was taken. */
@@ -380,7 +380,7 @@ export interface ChatFrame {
   question_answered?: boolean;
   /** `done`: the saved row of what was asked. */
   user_message_id?: string;
-  /** `done`: that row is a voice note, and the words heard in it are still to come in its note. */
+  /** `done`: that row is a voice note, and its saved note already holds the words heard in it. */
   hearing?: boolean;
   run_id?: string;
   session_id?: string;

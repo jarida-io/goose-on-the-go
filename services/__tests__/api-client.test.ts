@@ -141,6 +141,15 @@ describe('request()', () => {
 });
 
 
+describe('listSessions()', () => {
+  it('leaves the mark for a voice note out of a title, and a conversation with no title as it is', async () => {
+    const sessions = [{ id: 's1', title: 'About the roof [Voice note]' }, { id: 's2', title: null }];
+    setFetch(stubFetch({ status: 200, body: { sessions } }));
+    const listed = await new PondApiClient('https://pond.test').listSessions();
+    expect(listed.map((s) => s.title)).toEqual(['About the roof', null]);
+  });
+});
+
 describe('handshakeRevoke()', () => {
   it('retains credentials when durable revocation fails and does not replay the write', async () => {
     const fetch = stubFetch({ status: 503, body: { error: 'revocation_unavailable' } });

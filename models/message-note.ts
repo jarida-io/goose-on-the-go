@@ -37,7 +37,7 @@ export interface MessageNote {
   from?: NoteFrom;
   receipts?: Receipt[];
   offer?: Offer;
-  /** On a voice note: the words Goose made out in it. */
+  /** On a voice note: the words the Pond's transcriber made out in it. */
   heard?: string;
 }
 

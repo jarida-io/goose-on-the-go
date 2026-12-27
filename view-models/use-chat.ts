@@ -41,6 +41,7 @@ import type { BubblePosition } from '@/components/ui/ink';
 import type { Message, ToolCall } from '@/models/chat';
 import { isAskTool } from '@/models/questions';
 import { readNote, withOfferState } from '@/models/message-note';
+import { VOICE_MARKS } from '@/models/voice-mark';
 import { toolWords, humanizeTool } from '@/constants/tools';
 import { useServer, type MigrationScreen } from '@/providers/server-provider';
 import { ApiError, api } from '@/services/api-client';
@@ -58,8 +59,8 @@ import { researchRefusal } from '@/view-models/use-deep-research';
 
 /** How much of a long conversation is worth reading back on open. */
 const HISTORY_LIMIT = 100;
-/** When a voice note's words are looked for after its answer, each wait after the last. */
-const HEARD_AFTER_MS = [3_000, 5_000, 8_000, 14_000];
+/** When a voice note's words are read after its answer: at once, and once more if that read fails. */
+const HEARD_READS_MS = [0, 3_000];
 /** How far back the note can be: its turn saves a row for each tool result after it. */
 const HEARD_AMONG_LAST = 40;
 
@@ -144,10 +145,7 @@ export function keptStubOf(m: SessionMessage): string | null {
  * addressed to the model rather than to the reader. Their results reach the
  * screen through `fromHistory`, folded into the call that asked for them.
  */
-/** What the Pond saves on a user row in place of a voice note's recording: its wire text, never shown. */
-// eslint-disable-next-line i18next/no-literal-string
-export const VOICE_NOTE_MARK = '[Voice note]';
-/** And for each PDF, with its name. */
+/** What the Pond saves on a user row in place of a PDF, with its name. */
 const DOCUMENT_MARK = /^\[Document: (.+)\]$/;
 /** And for an audio file, with its name. */
 const AUDIO_FILE_MARK = /^\[Audio: (.+)\]$/;
@@ -166,9 +164,9 @@ export function toMessage(m: SessionMessage): Message | null {
     const lines = m.content.split('\n');
     const audioFile = lines.map((line) => AUDIO_FILE_MARK.exec(line)?.[1]).find(Boolean);
     if (audioFile) message.voice = { uri: '', durationMs: 0, name: audioFile };
-    else if (lines.includes(VOICE_NOTE_MARK)) message.voice = { uri: '', durationMs: 0 };
+    else if (lines.some((line) => VOICE_MARKS.includes(line))) message.voice = { uri: '', durationMs: 0 };
     message.content = lines
-      .filter((line) => line !== VOICE_NOTE_MARK && !AUDIO_FILE_MARK.test(line))
+      .filter((line) => !VOICE_MARKS.includes(line) && !AUDIO_FILE_MARK.test(line))
       .map((line) => DOCUMENT_MARK.exec(line)?.[1] ?? line)
       .join('\n');
   }
@@ -639,25 +637,20 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
   );
 
   /**
-   * The words Goose made out in a voice note come a little after its answer, and may not come at
-   * all, so they are looked for a few times and then let go: opening the conversation again finds
-   * them. The note is the saved row `rowId` once the conversation has been read back, and until then
-   * the message the reply `replyId` answered.
+   * Put the words heard in a voice note under it, as the message the reply `replyId` answered. The
+   * Pond saves them in the note of row `rowId` before it ends the turn, so one read finds them, and a
+   * second is made only when the first fails. A conversation read back since has them already.
    */
   const showHeard = useCallback(async (th: Thread, rowId: string, replyId: string) => {
-    for (const wait of HEARD_AFTER_MS) {
-      await new Promise((resolve) => setTimeout(resolve, wait));
+    for (const wait of HEARD_READS_MS) {
+      if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
       const id = th.session;
       if (!id) return;
       try {
         const rows = await api.listSessionMessages(id, HEARD_AMONG_LAST);
         const heard = readNote(rows.find((row) => row.id === rowId)?.note)?.heard;
-        if (!heard) continue;
-        // A reload meanwhile gives the note its saved id, but not its words when it read the note
-        // before the Pond had written them.
-        const saved = th.messages.findIndex((m) => m.id === rowId);
-        const asked = saved >= 0 ? saved : th.messages.findIndex((m) => m.id === replyId) - 1;
-        if (th.messages[asked]?.role !== 'user') return;
+        const asked = th.messages.findIndex((m) => m.id === replyId) - 1;
+        if (!heard || th.messages[asked]?.role !== 'user') return;
         th.messages = th.messages.map((m, i) => (i === asked ? { ...m, note: { ...m.note, heard } } : m));
         keepThread(th);
         changed(th);

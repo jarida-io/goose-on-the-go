@@ -78,6 +78,13 @@ asks that prompt on arrival, as picking one inside a conversation does. The
 screen clears the param once it has asked, so the activity being recreated on a
 return to the app cannot send it twice.
 
+A voice note shows as a note, never as the `[Voice note]` the Pond saves in its place, and
+a title that ends in that mark is shown without it (`models/voice-mark.ts`). When the Pond
+gave the model a transcription in place of the sound, the note says "Goose heard" and those
+words. They are saved before the turn's `done` frame, which says so with `hearing`, so the
+phone reads the note once when the turn ends, and once more only if that read fails. A note
+the model heard as sound shows no words.
+
 A root-stack screen is outside `ChromeProvider`, so its hooks answer their
 defaults: no bar height to clear and no shared stage. The conversation clears
 the home indicator with `useSafeAreaInsets()` and drives its title bar with its
@@ -473,7 +480,8 @@ says the Pond needs an update, where the mock would show a made-up household.
   microphone and speaker are doing, who woke it, what it heard and is saying, who it
   last heard by name, and Stop talking (`POST /voice/room/interrupt`). Speech the Pond
   answered without writing it down shows as "Goose heard you", never as a quotation,
-  until its words arrive in a `heard` event, which may not come. It folds
+  until its words arrive in a `heard` event, which comes before the turn ends and only
+  when the Pond transcribed the speech for the model. It folds
   `GET /voice/room/events` into what it shows while the page is in front, and reads
   `GET /voice/room` every 15 s besides. Home has a card with the state, who was last
   heard and Stop talking, shown only where the Pond can listen in the room; it reads

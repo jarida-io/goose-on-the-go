@@ -20,6 +20,7 @@ import { isInsecureDevOrigin, isLocalPairingUrl, normalizePondUrl } from '@/mode
 import { readWebSearch } from '@/models/web-search';
 import { readRoute, type RemoteRoute, type RouteState } from '@/models/ngrok-tunnel';
 import { readPrefills } from '@/models/agents';
+import { titleWithoutVoiceMark } from '@/models/voice-mark';
 import { readRoomVoiceEvent, readVoiceAgent, readVoicePrints, readVoiceRoom, readVoiceTake } from '@/models/voice-room';
 import { readInterview, readInterviewOffer, readMemberNotes } from '@/models/interview';
 import { readHub, type MeHub } from '@/models/hub';
@@ -1759,7 +1760,7 @@ export class PondApiClient {
     const res = await this.request<{ sessions?: SessionSummary[] } | SessionSummary[]>(
       `/api/v1/sessions${query}`,
     );
-    return collection<SessionSummary>(res, 'sessions');
+    return collection<SessionSummary>(res, 'sessions').map((s) => (s.title ? { ...s, title: titleWithoutVoiceMark(s.title) } : s));
   }
 
   getSession(id: string): Promise<SessionSummary> {
