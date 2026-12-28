@@ -162,3 +162,94 @@ it('lets the owner cap the wait between reconnects, asked at each drop', async (
     jest.useRealTimers();
   }
 });
+
+// The Pond answers 503 with a JSON body while it cannot check tokens. That body is a read too, and
+// it used to put the wait back to 1 s each time, so the phone asked about once a second.
+it('keeps backing off while the Pond refuses with a body, and reads no notices from one', async () => {
+  jest.useFakeTimers();
+  try {
+    const emitted = jest.fn();
+    const stream = new NotificationStream({ baseUrl: 'https://pond.local:4443', token: 'secret', deviceId: 'phone', onNotification: emitted });
+    stream.start(); await Promise.resolve();
+    for (const wait of [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]) {
+      const refused = FakeXHR.instances[FakeXHR.instances.length - 1];
+      refused.status = 503; refused.responseText = 'data: {"id":"not-a-notice"}\n\n';
+      refused.onprogress(); refused.onload();
+      const before = FakeXHR.instances.length;
+      jest.advanceTimersByTime(wait - 1); await Promise.resolve(); await Promise.resolve();
+      expect(FakeXHR.instances.length).toBe(before);
+      jest.advanceTimersByTime(1); await Promise.resolve(); await Promise.resolve();
+      expect(FakeXHR.instances.length).toBe(before + 1);
+    }
+    expect(emitted).not.toHaveBeenCalled();
+    stream.stop();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+// A Pond that loses power closes nothing: no error, load or timeout event ever comes.
+describe('a Pond that goes silent', () => {
+  type LiveXHR = FakeXHR & { readyState: number; onreadystatechange: () => void };
+  const latest = () => FakeXHR.instances[FakeXHR.instances.length - 1] as LiveXHR;
+  const disconnected = jest.fn();
+  let warn: jest.SpyInstance;
+  let stream: NotificationStream;
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    stream = new NotificationStream({ baseUrl: 'https://pond.local:4443', token: 'secret', deviceId: 'phone', onNotification: jest.fn(), onDisconnect: disconnected });
+    stream.start();
+    await jest.advanceTimersByTimeAsync(0);
+  });
+  afterEach(() => { stream.stop(); warn.mockRestore(); jest.useRealTimers(); });
+
+  it('drops a stream whose headers never come, and opens another', async () => {
+    const dead = latest();
+    await jest.advanceTimersByTimeAsync(59_999);
+    expect(disconnected).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(dead.abort).toHaveBeenCalledTimes(1);
+    expect(disconnected).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ kind: 'notification_stream_headers_timeout' }));
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(FakeXHR.instances).toHaveLength(2);
+  });
+
+  it('keeps a stream that sends only keep-alives, and drops it a minute after the last', async () => {
+    const xhr = latest();
+    xhr.readyState = 2; xhr.onreadystatechange();
+    for (let i = 0; i < 20; i += 1) {
+      await jest.advanceTimersByTimeAsync(15_000);
+      xhr.responseText += ':\n\n'; xhr.onprogress();
+    }
+    await jest.advanceTimersByTimeAsync(59_999);
+    expect(disconnected).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(xhr.abort).toHaveBeenCalledTimes(1);
+    expect(disconnected).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ kind: 'notification_stream_silent' }));
+  });
+
+  it('does not take the end of a dropped or stopped request for something arriving', async () => {
+    // React Native reports readyState 4 while it aborts.
+    const ends = (xhr: LiveXHR) => xhr.abort.mockImplementation(() => { xhr.readyState = 4; xhr.onreadystatechange(); });
+    ends(latest());
+    await jest.advanceTimersByTimeAsync(61_000);
+    expect(FakeXHR.instances).toHaveLength(2);
+    ends(latest());
+    stream.stop();
+    await jest.advanceTimersByTimeAsync(300_000);
+    expect(disconnected).toHaveBeenCalledTimes(1);
+    expect(FakeXHR.instances).toHaveLength(2);
+  });
+
+  it('leaves the reconnect alone once the Pond has closed the stream itself', async () => {
+    latest().onload();
+    expect(disconnected).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(FakeXHR.instances).toHaveLength(2);
+    await jest.advanceTimersByTimeAsync(59_999);
+    expect(disconnected).toHaveBeenCalledTimes(1);
+  });
+});

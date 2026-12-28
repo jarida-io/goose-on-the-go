@@ -20,6 +20,9 @@ import { isInsecureDevOrigin } from '@/models/connection';
  * `stop()` is called or the Pond answers 401. A 401 stops the stream and hands
  * the token back through `onAuthFailure`. A 403 is a refusal to serve the stream
  * yet, such as before onboarding completes, not a dead token, and is retried.
+ *
+ * A Pond that lost power closes nothing, and Android waits on such a socket for ever, so a stream
+ * whose headers do not come, or that then goes silent, is dropped and reopened like any other.
  */
 
 export interface ServerNotification {
@@ -61,6 +64,10 @@ interface StreamOptions {
 
 const INITIAL_BACKOFF_MS = 1_000;
 export const MAX_BACKOFF_MS = 30_000;
+/** How long the headers may take: the Pond does a few database reads before it sends them. */
+const HEADERS_MS = 60_000;
+/** How long an open stream may be silent: four of the keep-alives the Pond sends every 15 s. */
+const SILENCE_MS = 60_000;
 /** Ids remembered for dedupe; old entries are evicted FIFO. */
 const DEDUPE_CAPACITY = 200;
 
@@ -111,6 +118,7 @@ export class NotificationStream {
   private generation = 0;
   private backoffMs = INITIAL_BACKOFF_MS;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private silenceTimer: ReturnType<typeof setTimeout> | null = null;
   private deduplicator: NotificationDeduplicator;
 
   constructor(opts: StreamOptions) {
@@ -132,8 +140,20 @@ export class NotificationStream {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-    this.xhr?.abort();
+    this.hangUp();
+  }
+
+  /** End the request, if there is one. It is let go first, so an event from the abort is ignored. */
+  private hangUp(): void {
+    this.clearSilence();
+    const xhr = this.xhr;
     this.xhr = null;
+    xhr?.abort();
+  }
+
+  private clearSilence(): void {
+    if (this.silenceTimer) clearTimeout(this.silenceTimer);
+    this.silenceTimer = null;
   }
 
   private async connect(): Promise<void> {
@@ -160,6 +180,18 @@ export class NotificationStream {
       this.opts.onConnect?.();
     };
 
+    // Restarted by everything that arrives, keep-alives included.
+    const expectWithin = (ms: number, kind: string) => {
+      if (this.xhr !== xhr) return;
+      this.clearSilence();
+      this.silenceTimer = setTimeout(() => {
+        if (this.xhr !== xhr) return;
+        console.warn('[notifications] the stream went silent; reconnecting', { kind, waitedMs: ms });
+        this.hangUp();
+        this.retryLater(generation);
+      }, ms);
+    };
+
     xhr.open('GET', url);
     xhr.setRequestHeader('Accept', 'text/event-stream');
     // Only a pinned origin carries the marker; see PondApiClient.send.
@@ -167,8 +199,15 @@ export class NotificationStream {
     xhr.setRequestHeader('Authorization', `Bearer ${token}`);
 
     // 2 is HEADERS_RECEIVED; the status is known from then on.
-    xhr.onreadystatechange = () => { if (xhr.readyState >= 2) acceptOnce(); };
+    xhr.onreadystatechange = () => {
+      if (xhr.readyState < 2) return;
+      expectWithin(SILENCE_MS, 'notification_stream_silent');
+      acceptOnce();
+    };
     xhr.onprogress = () => {
+      expectWithin(SILENCE_MS, 'notification_stream_silent');
+      // A refusal's body arrives here too. Taken for a healthy read, it held the wait at 1 s.
+      if (xhr.status !== 200) return;
       acceptOnce();
       // A streaming read means the connection is healthy — reset backoff.
       this.backoffMs = INITIAL_BACKOFF_MS;
@@ -179,7 +218,9 @@ export class NotificationStream {
     };
 
     const scheduleReconnect = () => {
-      if (!this.stopped && generation === this.generation) this.retryLater(generation);
+      if (this.xhr !== xhr || generation !== this.generation) return;
+      this.clearSilence();
+      this.retryLater(generation);
     };
     xhr.onerror = scheduleReconnect;
     xhr.onload = () => {
@@ -206,6 +247,7 @@ export class NotificationStream {
     };
     xhr.ontimeout = scheduleReconnect;
 
+    expectWithin(HEADERS_MS, 'notification_stream_headers_timeout');
     xhr.send();
   }
 

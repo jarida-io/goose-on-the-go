@@ -19,8 +19,14 @@ import java.util.Base64
 object PondTls {
   @Volatile private var pins: Map<String, String> = emptyMap()
   private val clients = CopyOnWriteArrayList<Pair<WeakReference<Dispatcher>, WeakReference<ConnectionPool>>>()
-  private val trustFailures = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
-  internal fun trustFailed(url: String): Boolean = trustFailures[origin(url.toHttpUrl())] == true
+  private val trustFailures = java.util.concurrent.ConcurrentHashMap<String, Long>()
+  /**
+   * Whether [url]'s origin was refused for its certificate at or after [since], in wall-clock
+   * milliseconds. One stamped later than now was made before the clock was set back, and is ignored. The caller passes when its own attempt began, so an older refusal is not taken
+   * for the reason a later one timed out.
+   */
+  internal fun trustFailed(url: String, since: Long): Boolean =
+    trustFailures[origin(url.toHttpUrl())]?.let { it in since..System.currentTimeMillis() } == true
   private const val MARKER = "X-Pond-Transport"
 
   private fun origin(url: HttpUrl): String = "${url.scheme}://${url.host}:${url.port}"
@@ -53,8 +59,39 @@ object PondTls {
   internal fun invalidateConnections() {
     // Cached TLS sessions and pooled connections must not outlive a trust change.
     clients.forEach { (dispatcher, pool) -> dispatcher.get()?.cancelAll(); pool.get()?.evictAll() }
+    forgetCollectedClients()
+  }
+
+  /**
+   * Drop what goes through this phone's own node, whose proxy has stopped or restarted. A request
+   * to the Pond on the home network, or through its public tunnel, does not use the node and
+   * carries on; only idle connections are closed for it. Pins are unchanged, so nothing here may
+   * stand in for [invalidateConnections] when they do change. Returns how many requests it cancelled.
+   */
+  internal fun invalidateRemoteConnections(): Int {
+    var cancelled = 0
+    clients.forEach { (dispatcher, pool) ->
+      dispatcher.get()?.let { calls ->
+        (calls.queuedCalls() + calls.runningCalls()).filter { PondNetwork.remote(it.request().url.host) }
+          .forEach { it.cancel(); cancelled++ }
+      }
+      pool.get()?.evictAll()
+    }
+    forgetCollectedClients()
+    return cancelled
+  }
+
+  private fun forgetCollectedClients() {
     clients.removeAll { (dispatcher, pool) -> dispatcher.get() == null && pool.get() == null }
   }
+
+  /**
+   * Whether [error] says the Pond's certificate was wrong: refused by the trust check, for another
+   * host, or with another key. A handshake the other side closed, or that was cut off, is an
+   * [SSLException] too, and says nothing about the certificate.
+   */
+  private fun refusedCertificate(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.any { it is CertificateException || it is SSLPeerUnverifiedException }
 
   fun install(context: android.content.Context? = null) {
     if (context != null) PondNetwork.install(context)
@@ -101,16 +138,9 @@ object PondTls {
             result
           } catch (error: Exception) {
             // A cancelled call is the app hanging up (a stream being replaced), not the Pond.
-            if (pond && !chain.call().isCanceled()) PondNetwork.observe(request.url, false)
-            if (request.header(MARKER) == "1" || pond) {
-              var cause: Throwable? = error
-              while (cause != null) {
-                if (cause is SSLException || cause is CertificateException) {
-                  trustFailures[origin(request.url)] = true
-                  break
-                }
-                cause = cause.cause
-              }
+            if (!chain.call().isCanceled()) {
+              if (pond) PondNetwork.observe(request.url, false)
+              if ((request.header(MARKER) == "1" || pond) && refusedCertificate(error)) trustFailures[origin(request.url)] = System.currentTimeMillis()
             }
             throw error
           }
@@ -166,8 +196,8 @@ class PondTlsModule(context: ReactApplicationContext) : ReactContextBaseJavaModu
   @ReactMethod fun pauseRemote(promise: Promise) = remote(promise) { PondNetwork.pause(); null }
   @ReactMethod fun disableRemote(promise: Promise) = remote(promise) { PondNetwork.disable(); null }
   @ReactMethod fun resetIdentity(promise: Promise) = remote(promise) { PondNetwork.resetIdentity(); null }
-  @ReactMethod fun trustFailed(url: String, promise: Promise) {
-    try { promise.resolve(PondTls.trustFailed(url)) } catch (_: Exception) { promise.resolve(true) }
+  @ReactMethod fun trustFailed(url: String, since: Double, promise: Promise) {
+    try { promise.resolve(PondTls.trustFailed(url, since.toLong())) } catch (_: Exception) { promise.resolve(true) }
   }
   @ReactMethod fun configure(entries: ReadableArray, promise: Promise) {
     try { PondTls.configure(entries); promise.resolve(null) }

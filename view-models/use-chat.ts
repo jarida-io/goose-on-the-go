@@ -47,7 +47,7 @@ import { ApiError, api } from '@/services/api-client';
 import { cardsFor, forgetCalls, type CardsByCall } from '@/services/card-cache';
 import { chatRuns, questionAnswered, type TurnHandle } from '@/services/chat-runs';
 import { markAskAnswered } from '@/services/answered-asks';
-import { changed, keepThread, newThread, threadFor, watchThread, type Thread } from '@/services/chat-threads';
+import { changed, keepThread, newThread, threadFor, watchThread, type Thread, type Unconfirmed } from '@/services/chat-threads';
 import { composeMessage, type Attachment } from '@/services/media';
 import type { AnswerShape, ChatFrame, ChatStreamRequest, SessionMessage } from '@/services/types';
 import { describeApiError, logFailure } from '@/view-models/describe-error';
@@ -58,6 +58,8 @@ import { researchRefusal } from '@/view-models/use-deep-research';
 
 /** How much of a long conversation is worth reading back on open. */
 const HISTORY_LIMIT = 100;
+/** When to look for a message the Pond never confirmed. */
+const CONFIRM_READS_MS = [0, 3_000, 10_000, 30_000];
 
 /**
  * Whether a failure is the request being given up on rather than refused.
@@ -102,6 +104,14 @@ export function describeTurnError(e: unknown, t: TFunction): string {
   }
   if (isAbort(e)) return t('chat.timedOut');
   return t('chat.failed');
+}
+
+/** Statuses a tunnel or proxy gives for a request the Pond may still have taken. */
+const NO_VERDICT = [408, 502, 504];
+
+/** Whether the Pond itself turned a message away, the only failure after which it is safe to send again. */
+function wasRefused(e: unknown): boolean {
+  return e instanceof ApiError && !NO_VERDICT.includes(e.status);
 }
 
 /** A tool row's `content` parsed as the JSON blob it stores, or null for an older, bare row. */
@@ -246,6 +256,35 @@ export function fromHistory(rows: SessionMessage[], cards: CardsByCall = {}): Me
     out.push(message);
   }
   return out;
+}
+
+/** A typed answer as the Pond keeps it: one line, cut at 500 characters. */
+const asKeptAnswer = (text: string): string => [...text.split(/\s+/).filter(Boolean).join(' ')].slice(0, 500).join('');
+
+/**
+ * Whether the saved conversation holds a message this phone sent: as a row not on screen yet, past
+ * the ones that are earlier sends of the same words, or as the answer in the result of its `ask`.
+ * A voice note or a picture sent with no words cannot be told from another message by its row, so
+ * it is never taken as found: a message shown twice is better than one lost.
+ * `used` are the rows that already proved another message, one each.
+ */
+function historyHolds(th: Thread, { message, sent, askId }: Unconfirmed, rows: SessionMessage[], used: Set<string>): boolean {
+  if (askId && rows.some((r) => r.tool_call_id === askId && toolResultText(r.content).includes(`"${asKeptAnswer(sent)}"`))) return true;
+  if (!sent) return false;
+  const known = new Set(th.messages.map((m) => m.id));
+  const fresh = rows.filter(
+    (r) => r.role === 'user' && !known.has(r.id) && !used.has(r.id) && toMessage(r)?.content.trim() === sent,
+  );
+  const saved = new Set(rows.map((r) => r.id));
+  const waiting = new Set(th.unconfirmed.map((u) => u.message.id));
+  const before = th.messages.slice(0, th.messages.findIndex((m) => m.id === message.id));
+  const earlier = before.filter(
+    (m) =>
+      m.role === 'user' && !m.answersAsk && m.content === message.content && !saved.has(m.id) && !waiting.has(m.id),
+  );
+  const proof = fresh[earlier.length];
+  if (proof) used.add(proof.id);
+  return proof !== undefined;
 }
 
 /**
@@ -443,7 +482,7 @@ type Job =
       attachments: Attachment[];
       options: SendOptions;
     }
-  | { kind: 'follow'; thread: Thread; handle: TurnHandle };
+  | { kind: 'follow'; thread: Thread; handle: TurnHandle; question?: Message };
 
 const pendingReply = (id: string): Message => ({
   id,
@@ -614,7 +653,9 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       try {
         const [rows, cards] = await Promise.all([api.listSessionMessages(id, HISTORY_LIMIT), cardsFor(id)]);
         if (th.turn || th.turns !== turns) return false;
-        th.messages = fromHistory(rows, cards);
+        const used = new Set<string>();
+        th.unconfirmed = th.unconfirmed.filter((u) => !historyHolds(th, u, rows, used));
+        th.messages = [...fromHistory(rows, cards), ...th.unconfirmed.map((u) => u.message)];
         // A card kept before the Pond marked its result transient goes too.
         const stale = rows.flatMap((row) =>
           row.tool_call_id && cards[row.tool_call_id] && keptStubOf(row) ? [row.tool_call_id] : [],
@@ -635,13 +676,48 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
   );
 
   /**
+   * Pick up a turn still running in a conversation that ends in an unanswered
+   * question: one this phone holds, or one asked before the app was last closed.
+   */
+  const pickUp = useCallback(
+    async (th: Thread) => {
+      const id = th.session;
+      if (!id) return;
+      const handle = await chatRuns.resume(id, th.title ?? titleFromThread(th.messages));
+      if (!handle || th.turn) return;
+      void queue.submit({ kind: 'follow', thread: th, handle });
+    },
+    [queue],
+  );
+
+  /**
+   * Look for a message the Pond never confirmed in what it saved, once no turn is running here.
+   * Found, the warning goes and any run answering it is followed; otherwise the message stays.
+   */
+  const confirm = useCallback(
+    async (th: Thread, messageId: string) => {
+      // The connection may still be down, or the Pond still taking the message in, at the first look.
+      for (const wait of CONFIRM_READS_MS) {
+        if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+        await th.turn?.done;
+        const unanswered = await reload(th, false);
+        if (th.unconfirmed.some((u) => u.message.id === messageId)) continue;
+        sayFor(th, null);
+        if (unanswered) void pickUp(th);
+        return;
+      }
+    },
+    [pickUp, reload, sayFor],
+  );
+
+  /**
    * Draw a turn `chat-runs.ts` holds into its thread until it ends, then settle
    * the reply however it ended. The thread is written whether or not anyone is
    * looking at it, so a conversation reopened mid-answer shows the reply as far
-   * as it has got.
+   * as it has got. `question` is the message it answers, when it was sent from here.
    */
   const drive = useCallback(
-    async (th: Thread, replyId: string, handle: TurnHandle): Promise<string | null> => {
+    async (th: Thread, replyId: string, handle: TurnHandle, question?: Message): Promise<string | null> => {
       let finish!: () => void;
       th.turn = {
         key: handle.key,
@@ -678,8 +754,16 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       const end = await handle.ended;
       unsubscribe();
 
-      if (end.error && end.outcome !== 'stopped') sayFor(th, describeTurnError(end.error, t));
-      if (end.error && !end.reply.content && !end.reply.tools?.length) {
+      // No refusal and no sign of the question: the Pond may have it or not, so nothing claims either.
+      const unsure =
+        !end.taken && !wasRefused(end.error) && (end.outcome === 'lost' || (end.outcome === 'failed' && !end.errorText));
+      if (unsure) {
+        logFailure('chat', 'the Pond did not confirm a message', end.error);
+        sayFor(th, t('chat.sendUnconfirmed'));
+      } else if (end.error && end.outcome !== 'stopped') {
+        sayFor(th, describeTurnError(end.error, t));
+      }
+      if ((end.error || !end.taken) && !end.reply.content && !end.reply.tools?.length) {
         // Nothing arrived: the reply was never started, so it is not shown.
         th.messages = th.messages.filter((x) => x.id !== replyId);
       } else {
@@ -688,6 +772,10 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       if (end.sessionId && th.session !== end.sessionId) {
         th.session = end.sessionId;
         keepThread(th);
+      }
+      // The Pond has it, or the person called it off: the saved conversation decides from here.
+      if ((end.taken && !end.errorText) || end.outcome === 'stopped') {
+        th.unconfirmed = th.unconfirmed.filter((u) => u.message.id !== question?.id);
       }
       th.turn = null;
       th.status = null;
@@ -698,6 +786,8 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
         // A saved turn is when the Pond names a new conversation, and its
         // re-titling job may since have named an old one better.
         void refreshTitle(th);
+      } else if (unsure && question) {
+        void confirm(th, question.id);
       } else if (end.outcome === 'lost' || end.stale || (end.outcome === 'failed' && !end.error)) {
         // A run aged out of the Pond's memory has finished; the saved copy is the answer.
         if (end.outcome === 'lost' && !end.gone) sayFor(th, t('chat.lostConnection'));
@@ -705,7 +795,7 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       }
       return end.outcome === 'done' ? end.reply.content : null;
     },
-    [refreshTitle, reload, sayFor, t],
+    [confirm, refreshTitle, reload, sayFor, t],
   );
 
   const runJob = useCallback(
@@ -719,7 +809,7 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
         const replyId = nextLocalId();
         th.turns += 1;
         th.messages = [...th.messages, pendingReply(replyId)];
-        return drive(th, replyId, job.handle);
+        return drive(th, replyId, job.handle, job.question);
       }
 
       const { text: trimmed, attachments, options } = job;
@@ -762,12 +852,15 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
         return content;
       }
 
+      const files = attachments.filter((a) => a.kind === 'document' && a.base64).map((a) => a.name);
+      const sent = [composeMessage(trimmed, attachments), ...files].filter(Boolean).join('\n').trim();
+      th.unconfirmed = [...th.unconfirmed, { message: question, sent }];
       const handle = chatRuns.start({
         body: streamBody(trimmed, attachments, options, th.session),
         title: th.title ?? titleFromThread(th.messages),
         onText: mountedRef.current ? options.onText : undefined,
       });
-      return drive(th, reply.id, handle);
+      return drive(th, reply.id, handle, question);
     },
     [drive, sayFor],
   );
@@ -775,21 +868,6 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
   useEffect(() => {
     queue.runWith(runJob);
   }, [queue, runJob]);
-
-  /**
-   * Pick up a turn still running in a conversation that ends in an unanswered
-   * question: one this phone holds, or one asked before the app was last closed.
-   */
-  const pickUp = useCallback(
-    async (th: Thread) => {
-      const id = th.session;
-      if (!id) return;
-      const handle = await chatRuns.resume(id, th.title ?? titleFromThread(th.messages));
-      if (!handle || th.turn) return;
-      void queue.submit({ kind: 'follow', thread: th, handle });
-    },
-    [queue],
-  );
 
   const open = useCallback(
     (id: string, hint?: string) => {
@@ -818,37 +896,64 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
    * A message typed while the turn waits on Goose's questions. It goes now rather than behind the
    * turn: the Pond takes it as the answer, says so in a two-frame stream and starts no turn, and the
    * waiting turn carries on in its own stream. Should the batch have closed meanwhile, the Pond
-   * answers it as an ordinary turn, which is drawn as one.
+   * starts an ordinary turn and names its run, which is followed and drawn behind the waiting one.
+   * It is sent again only when the Pond refused it.
    */
   const answerWaiting = useCallback(
-    async (th: Thread, session: string, question: Message, text: string, options: SendOptions): Promise<string | null> => {
+    async (th: Thread, session: string, askId: string, question: Message, text: string, options: SendOptions): Promise<string | null> => {
       th.messages = [...th.messages, question];
+      th.unconfirmed = [...th.unconfirmed, { message: question, sent: text, askId }];
       changed(th);
-      let answered: string | null | undefined;
-      const frames: ChatFrame[] = [];
+      const settled = () => {
+        th.unconfirmed = th.unconfirmed.filter((u) => u.message.id !== question.id);
+      };
+      const seen: { answered?: string | null; first?: ChatFrame; run?: TurnHandle } = {};
+      const reading = new AbortController();
+      let refused = false;
       try {
-        await api.streamChat(streamBody(text, [], options, session), (frame) => {
-          const said = questionAnswered(frame);
-          if (said !== undefined) answered = answered ?? said;
-          else frames.push(frame);
-        });
+        await api.streamChat(
+          streamBody(text, [], options, session),
+          (frame) => {
+            const said = questionAnswered(frame);
+            if (said !== undefined) {
+              seen.answered = seen.answered ?? said;
+              return;
+            }
+            seen.first ??= frame;
+            if (frame.type !== 'run_started' || !frame.run_id || seen.run) return;
+            // The run outlives its reader, so it is read where a drop can be picked up again.
+            seen.run = chatRuns.followRun(frame.session_id ?? session, frame.run_id, frame.epoch, th.title);
+            reading.abort();
+          },
+          reading.signal,
+        );
+        refused = Boolean(seen.first && !seen.first.type && seen.first.error);
       } catch (e) {
-        logFailure('chat', 'answer to waiting questions failed', e);
+        if (!seen.run) logFailure('chat', 'answer to waiting questions failed', e);
+        refused = wasRefused(e);
       }
-      if (answered !== undefined) {
-        markAskAnswered(session, { batchId: answered, text });
+      if (seen.answered !== undefined) {
+        settled();
+        // Kept in the result of the `ask`, never as a row of its own.
+        th.messages = th.messages.map((m) => (m.id === question.id ? { ...m, answersAsk: true } : m));
+        changed(th);
+        markAskAnswered(session, { batchId: seen.answered, text });
         return null;
       }
-      // Not taken as an answer: the bubble goes, and the message is asked as an ordinary turn.
+      if (seen.run) return queue.submit({ kind: 'follow', thread: th, handle: seen.run, question });
+      if (!refused) {
+        // The Pond may have taken it, so sending it again is the person's call.
+        sayFor(th, t('chat.answerUnconfirmed'));
+        void confirm(th, question.id);
+        return null;
+      }
+      // Refused: the bubble moves to the queue, and the message is asked as an ordinary turn.
+      settled();
       th.messages = th.messages.filter((m) => m.id !== question.id);
       changed(th);
-      if (frames.some((f) => f.type === 'text' || f.type === 'tool_call')) {
-        void reload(th, false);
-        return null;
-      }
       return queue.submit({ kind: 'ask', thread: th, question, text, attachments: [], options });
     },
-    [queue, reload],
+    [confirm, queue, sayFor, t],
   );
 
   const send = useCallback(
@@ -857,8 +962,9 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       if (!trimmed && attachments.length === 0) return Promise.resolve(null);
       const th = viewRef.current;
       const question = questionFor(nextLocalId(), trimmed, attachments);
-      if (trimmed && attachments.length === 0 && th.session && isScreenRealRef.current('chat') && waitingAsk(th)) {
-        return answerWaiting(th, th.session, question, trimmed, options);
+      const ask = waitingAsk(th);
+      if (trimmed && attachments.length === 0 && th.session && isScreenRealRef.current('chat') && ask) {
+        return answerWaiting(th, th.session, ask.id, question, trimmed, options);
       }
       return queue.submit({
         kind: 'ask',
@@ -902,7 +1008,8 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
   );
 
   const stop = useCallback(() => {
-    queue.clear();
+    // A run waiting to be drawn is already going at the Pond, so it is kept in sight.
+    queue.remove((job) => job.kind === 'ask');
     const turn = viewRef.current.turn;
     if (turn) chatRuns.stop(turn.key);
   }, [queue]);

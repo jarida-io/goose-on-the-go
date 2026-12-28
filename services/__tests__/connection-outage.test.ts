@@ -85,7 +85,7 @@ describe('what an outage tells the screens', () => {
     expect(manager.current.state).toBe('local');
     const dropped = Date.now();
     deps.probe.mockResolvedValue(false);
-    // A route that was working gets its second pass a second later.
+    // A route that was working is probed again a second later.
     const check = manager.retryNow();
     await jest.advanceTimersByTimeAsync(1_000);
     await check;

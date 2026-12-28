@@ -223,7 +223,8 @@ object PondNetwork {
     Mobile.setResolvers(result.toString())
   }
   private fun origin(url: HttpUrl) = "https://${url.host}:${url.port}"
-  private fun remote(host: String): Boolean {
+  /** Whether [host] is a tailnet address, reached only through this phone's own node. */
+  internal fun remote(host: String): Boolean {
     // Exactly four all-digit labels. Dropping the labels that do not parse let
     // "100.64.0.1.attacker.example" pass as a tailnet address.
     val parts = host.split('.')
@@ -271,7 +272,7 @@ object PondNetwork {
       return result
     } finally {
       if (!started) stopTransport()
-      PondTls.invalidateConnections()
+      dropRemoteConnections()
     }
   }
   @Synchronized fun status(): String {
@@ -288,7 +289,7 @@ object PondNetwork {
       catch (error: Exception) { stopTransport(); throw error }
     }
     pruneSupersededIdentities(profile)
-    PondTls.invalidateConnections()
+    dropRemoteConnections()
   }
   /**
    * The app keeps one pairing at a time, so once [keep] is the active profile every other
@@ -312,19 +313,19 @@ object PondNetwork {
   @Synchronized fun pause() {
     if (runningProfile == null || runningProfile != activeProfile) return
     stopTransport()
-    PondTls.invalidateConnections()
+    dropRemoteConnections()
   }
   @Synchronized fun cancel() {
     val active = activeProfile
     if (active == null) stopTransport() else if (runningProfile != active) stage(active.first, active.second)
-    PondTls.invalidateConnections()
+    dropRemoteConnections()
   }
   @Synchronized fun disable() {
     val previous = activeProfile?.first ?: runningProfile?.first
     activeProfile = null
     stopTransport()
     previous?.let(::forgetNetworkMap)
-    PondTls.invalidateConnections()
+    dropRemoteConnections()
   }
   /**
    * Remote access is off for this profile, by choice or because the Pond forgot the phone,
@@ -350,13 +351,18 @@ object PondNetwork {
   @Synchronized fun resetIdentity() {
     activeProfile = null
     stopTransport()
-    PondTls.invalidateConnections()
+    dropRemoteConnections()
     val base = java.io.File(context.noBackupFilesDir, "pond-network")
     try { Mobile.prune(base.absolutePath, "") }
     catch (error: Exception) {
       android.util.Log.w("PondNetwork", "node identities were not erased: ${error.message}")
       throw error
     }
+  }
+  /** End what was going through the node that has just stopped or restarted, and say how much it was. */
+  private fun dropRemoteConnections() {
+    val cancelled = PondTls.invalidateRemoteConnections()
+    if (cancelled > 0) android.util.Log.i("PondNetwork", "kind=remote_requests_cancelled count=$cancelled")
   }
   private fun stopTransport() {
     networkCallback?.let { callback ->

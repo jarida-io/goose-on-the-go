@@ -1,6 +1,6 @@
-jest.mock('react-native', () => ({ Platform: { OS: 'android' }, NativeModules: { PondTls: { configure: jest.fn(async () => undefined) } } }));
+jest.mock('react-native', () => ({ Platform: { OS: 'android' }, NativeModules: { PondTls: { configure: jest.fn(async () => undefined), trustFailed: jest.fn(async () => true) } } }));
 import { NativeModules, Platform } from 'react-native';
-import { configurePondTrust, assertPondTrust } from '../pond-trust';
+import { configurePondTrust, assertPondTrust, pondTrustFailed } from '../pond-trust';
 const pin = `sha256/${'A'.repeat(43)}=`;
 afterEach(async () => { Platform.OS = 'android'; await configurePondTrust([]); jest.clearAllMocks(); });
 it('uses the native trust bridge on iOS as well as Android', async () => {
@@ -37,4 +37,8 @@ it('clearing staged trust denies further requests', async () => {
 it('rejects plaintext even with a valid pin', async () => {
   expect(() => configurePondTrust([{ url: 'http://pond.local:4000', pin }])).toThrow();
   expect(NativeModules.PondTls.configure).not.toHaveBeenCalled();
+});
+it('hands the native side the time to look for a refusal from', async () => {
+  await expect(pondTrustFailed('https://pond.local:4443', 1_000)).resolves.toBe(true);
+  expect(NativeModules.PondTls.trustFailed).toHaveBeenCalledWith('https://pond.local:4443', 1_000);
 });

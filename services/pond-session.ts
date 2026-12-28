@@ -19,11 +19,15 @@ import { SecureStorage } from './secure-storage';
 /** Pin every address of a pairing to its key. Shared with ServerProvider. */
 export const trustPond = (urls: string[], pin: string) => configurePondTrust(urls.map((url) => ({ url, pin })));
 
-/** Whether a Pond answers at `url`, throwing when it answers with the wrong key. Shared with ServerProvider. */
+/**
+ * Whether a Pond answers at `url`, throwing when it answers with the wrong key. Shared with
+ * ServerProvider. A 429 counts: the Pond is there and rate-limiting this phone. No other refusal
+ * does, or a Pond that turns this route away would be chosen while every request to it failed.
+ */
 export const probePond = async (url: string) => {
   const result = await new PondApiClient(url).health();
   if (result.trustFailure) throw new PondTrustError();
-  return result.ok;
+  return result.ok || !!result.rateLimited;
 };
 
 /**

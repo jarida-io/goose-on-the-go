@@ -43,6 +43,15 @@ export interface ThreadTurn {
   done: Promise<void>;
 }
 
+/** A message sent from here that the Pond has not yet shown it has. */
+export interface Unconfirmed {
+  message: Message;
+  /** Its text as the Pond would save it. */
+  sent: string;
+  /** The `ask` call it was typed as an answer to, if it was. */
+  askId?: string;
+}
+
 export interface Thread {
   /** Null until the Pond names a new conversation, on its first turn. */
   session: string | null;
@@ -50,6 +59,8 @@ export interface Thread {
   /** The Pond's title, or the one the linking screen passed. */
   title: string | null;
   turn: ThreadTurn | null;
+  /** Kept on screen through every re-read, until the Pond's history holds them. */
+  unconfirmed: Unconfirmed[];
   /** What Goose says it is doing right now, while a turn runs. */
   status: string | null;
   /** Counts turns started, so a read of history that a turn overtook can tell. */
@@ -66,7 +77,7 @@ const listeners = new Map<Thread, Set<Listener>>();
 
 /** A thread for a conversation not yet saved, or not yet read. */
 export function newThread(session: string | null = null, title: string | null = null): Thread {
-  return { session, messages: [], title, turn: null, status: null, turns: 0, version: 0 };
+  return { session, messages: [], title, turn: null, unconfirmed: [], status: null, turns: 0, version: 0 };
 }
 
 /** The thread kept for a conversation, marked as just opened. */
@@ -82,7 +93,8 @@ export function threadFor(session: string): Thread | undefined {
 /**
  * Keep a thread under its conversation's id, once it has one. A thread whose
  * turn is still running is never the one evicted: it would go on writing into
- * a thread nobody could reopen.
+ * a thread nobody could reopen. Nor is one holding a message the Pond may not
+ * have, since this is the only copy.
  */
 export function keepThread(thread: Thread): void {
   if (!thread.session) return;
@@ -90,7 +102,7 @@ export function keepThread(thread: Thread): void {
   threads.set(thread.session, thread);
   for (const [id, kept] of threads) {
     if (threads.size <= MAX_THREADS) break;
-    if (kept !== thread && !kept.turn) threads.delete(id);
+    if (kept !== thread && !kept.turn && kept.unconfirmed.length === 0) threads.delete(id);
   }
 }
 

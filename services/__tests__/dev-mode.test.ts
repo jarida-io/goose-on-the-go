@@ -144,7 +144,7 @@ describe('in insecure development mode', () => {
     const { trust } = load(true, '1');
     await expect(trust.configurePondTrust([{ url: PLAIN, pin: PIN }])).resolves.toBeUndefined();
     await expect(trust.assertPondTrust(PLAIN)).resolves.toBeUndefined();
-    await expect(trust.pondTrustFailed(PLAIN)).resolves.toBe(false);
+    await expect(trust.pondTrustFailed(PLAIN, 0)).resolves.toBe(false);
   });
 
   it('still refuses an HTTPS Pond it cannot pin', async () => {

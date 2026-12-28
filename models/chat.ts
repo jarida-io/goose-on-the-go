@@ -79,6 +79,8 @@ export interface Message {
   images?: ChatImage[];
   /** User turns only: the note this turn was spoken as; `content` is then what was heard, if anything. */
   voice?: ChatVoiceNote;
+  /** User turns only: typed as the answer to Goose's waiting question, so the Pond keeps no row of it. */
+  answersAsk?: boolean;
   /** Assistant turns only: what Goose did before it answered, in order. */
   tools?: ToolCall[];
   /** Reasoning passages, when the Pond kept them. */

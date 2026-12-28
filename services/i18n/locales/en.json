@@ -267,6 +267,8 @@
     },
     "busy": "Your Pond is answering too much at once. Try again in a moment.",
     "lostConnection": "The connection dropped mid-answer. This is what your Pond saved.",
+    "answerUnconfirmed": "Your Pond did not confirm that it got your answer. See if Goose carries on before you send it again.",
+    "sendUnconfirmed": "Your Pond did not confirm that it got your message. Check your conversations before you send it again.",
     "notice": {
       "answeredTitle": "Goose answered",
       "answeredBody": "The answer is ready.",
