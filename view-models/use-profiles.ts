@@ -18,6 +18,8 @@ import i18n from '@/services/i18n';
 export interface UseProfiles {
   data: { profiles: Profile[] };
   loading: boolean;
+  /** No read has worked yet and the last one failed: who is here is unknown, not nobody. */
+  failed: boolean;
   error: string | null;
   actions: {
     add: (displayName: string, avatarEmoji?: string) => Promise<boolean>;
@@ -36,6 +38,7 @@ export function useProfiles(): UseProfiles {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   // The base URL and bearer token arrive asynchronously; fetching before they
   // land calls the default address unauthenticated and never retries.
@@ -54,7 +57,12 @@ export function useProfiles(): UseProfiles {
       setProfiles(await api.listProfiles());
       loaded.current = true;
       setError(null);
+      setFailed(false);
     } catch (e) {
+      if (!loaded.current) {
+        setFailed(true);
+        logFailure('profiles', 'read failed', e);
+      }
       if (loud || !loaded.current) setError(describe(e));
       else console.warn('[profiles] refresh failed; showing the last result', e instanceof ApiError ? e.status : 'network');
     } finally {
@@ -104,7 +112,7 @@ export function useProfiles(): UseProfiles {
     setProfiles((current) => current.map((p) => (p.id === id ? { ...p, picture } : p)));
   }, []);
 
-  return { data: { profiles }, loading, error, actions: { add, remove, showPicture, refresh } };
+  return { data: { profiles }, loading, failed, error, actions: { add, remove, showPicture, refresh } };
 }
 
 function describe(e: unknown): string | null {

@@ -29,6 +29,7 @@ import { useThemedStyles } from '@/hooks/use-themed-styles';
 import { useToday } from '@/hooks/use-today';
 import { catalogHref, type CatalogItem } from '@/models/catalog';
 import { inUse } from '@/models/connectors';
+import { isUnavailable } from '@/models/content-state';
 import { ADDABLE_KINDS, anchorKindKey, candidates, followed, readyWork } from '@/models/anchors';
 import type { MeHub } from '@/models/hub';
 import { shownIdeas } from '@/models/ideas';
@@ -335,6 +336,7 @@ function IdeaCards({ cards }: { cards: UseIdeaCards }) {
   const [adding, setAdding] = useState(false);
   const waiting = makingWords(cards.data.set);
   const rows = [...cards.fresh, ...cards.saved];
+  const state = useContentState({ refused: cards.refused, loading: cards.loading, failed: cards.failed, hasContent: rows.length > 0 });
   if (cards.loading && rows.length === 0) return null;
   const open = () => go('/(stack)/goose-cards');
   return (
@@ -377,6 +379,8 @@ function IdeaCards({ cards }: { cards: UseIdeaCards }) {
             />
           ))}
         </InsetGroup>
+      ) : isUnavailable(state) ? (
+        <ContentUnavailable compact state={state} reason={cards.error} onRetry={cards.actions.reload} />
       ) : (
         <InkText size="md" tone="secondary">
           {t('goose.ideaCards.empty')}
@@ -424,6 +428,7 @@ function Plans({ g }: { g: UseMyGooseHub }) {
   const offered = candidates(all);
   const shown = followed(all);
   const asked = g.questions.count;
+  const state = useContentState({ refused: g.anchors.refused, loading: g.anchors.loading, failed: g.anchors.failed, hasContent: all.length > 0 });
   if (g.anchors.loading && all.length === 0) return null;
   const facts = [ready.length ? t('goose.plans.ready', { count: ready.length }) : null, asked ? t('goose.plans.questions', { count: asked }) : null].filter(Boolean).join(', ');
   return (
@@ -472,6 +477,8 @@ function Plans({ g }: { g: UseMyGooseHub }) {
             />
           ))}
         </InsetGroup>
+      ) : isUnavailable(state) ? (
+        <ContentUnavailable compact state={state} reason={g.anchors.error} onRetry={g.anchors.reload} />
       ) : offered.length === 0 && ready.length === 0 ? (
         <InkText size="md" tone="secondary">
           {t('goose.plans.empty')}
@@ -683,7 +690,8 @@ function Todos({ g, onNeedsLocation }: { g: UseMyGooseHub; onNeedsLocation: () =
   const { t } = useTranslation();
   const styles = useThemedStyles(makeStyles);
   const theme = useInkTheme();
-  const { upcoming } = g.todos.data;
+  const { upcoming, open, offers, done } = g.todos.data;
+  const state = useContentState({ refused: g.todos.refused, loading: g.todos.loading, failed: g.todos.failed, hasContent: open.length + offers.length + done.length > 0 });
   if (g.todos.loading && upcoming.length === 0) return null;
   return (
     <View style={styles.section}>
@@ -693,7 +701,9 @@ function Todos({ g, onNeedsLocation }: { g: UseMyGooseHub; onNeedsLocation: () =
         onOpen={() => go('/(stack)/goose-todos')}
         trailing={<RoundButton icon="plus" label={t('goose.todos.add')} onPress={() => openTodo(null)} />}
       />
-      {upcoming.length === 0 ? (
+      {isUnavailable(state) ? (
+        <ContentUnavailable compact state={state} reason={g.todos.error} onRetry={g.todos.actions.reload} />
+      ) : upcoming.length === 0 ? (
         <GPressable onPress={() => openTodo(null)} accessibilityRole="button" accessibilityLabel={t('goose.todos.emptyAction')} style={styles.emptyRow}>
           <GIcon name="plus" size={18} color={theme.color.accentLine} />
           <InkText size="md" tone="secondary" style={{ flex: 1 }}>
@@ -912,8 +922,9 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
       g.interests.data.length +
       g.anchors.data.length >
       0 || !!g.news.data.digest;
-  const failed = g.news.failed && g.todos.failed && g.interests.failed;
-  const state = useContentState({ loading: g.loading, failed, hasContent: anything });
+  // "Nothing needs you" is a claim about every part, so one that did not arrive is said instead.
+  const failed = g.news.failed || g.todos.failed || g.interests.failed;
+  const state = useContentState({ loading: g.loading, failed, hasContent: clauses.length > 0 || (anything && !failed) });
   const reload = useCallback(() => g.reload(), [g]);
 
   const handlePlus = useCallback(() => {
@@ -969,8 +980,10 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
 
         {selectedChip === null ? (
           <View style={styles.centerStage}>
-            {g.loading && !anything ? (
+            {state === 'loading' ? (
               <InkSpinner label={t('myGoose.loading')} />
+            ) : isUnavailable(state) ? (
+              <ContentUnavailable state={state} onRetry={reload} />
             ) : (
               <>
                 <HubSentence clauses={clauses} quiet={t('goose.say.quiet')} />
@@ -996,7 +1009,6 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
                 ) : null}
               </>
             )}
-            {state === 'unreachable' || state === 'failed' ? <ContentUnavailable state={state} onRetry={reload} /> : null}
             {g.newMember ? <InterviewInvite hub={hub} /> : null}
           </View>
         ) : (

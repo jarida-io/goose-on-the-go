@@ -5,7 +5,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,15 +15,19 @@ import { HubPicture } from '@/components/goose/hub-picture';
 import { RoundButton, SectionHead, useAgo } from '@/components/goose/hub-parts';
 import { InterestSheet } from '@/components/goose/interest-sheet';
 import { HeroStory, StoryRow } from '@/components/goose/news-cards';
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { GIcon } from '@/components/ui/g-icon';
 import { GPressable } from '@/components/ui/g-pressable';
 import { Spacing } from '@/constants/spacing';
+import { isUnavailable } from '@/models/content-state';
 import { categoryKey, depthKey, initialOf } from '@/models/interests';
 import { splitStories } from '@/models/news';
 import { useConfirm } from '@/providers/confirm-provider';
 import { tap } from '@/services/haptics';
+import { useContentState } from '@/view-models/use-content-state';
 import { useInterests } from '@/view-models/use-interests';
 import { useInterestNews, useStoryActions } from '@/view-models/use-news';
+import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 
 const AFTER_MENU_MS = 450;
 
@@ -37,6 +41,17 @@ export default function GooseInterestScreen() {
   const interests = useInterests();
   const news = useInterestNews(id);
   const actions = useStoryActions();
+  const reload = async () => {
+    await Promise.all([news.reload(), interests.reload()]);
+  };
+  const pull = usePullToRefresh(reload);
+  // Whether it is followed comes from the interests, so an empty list is explained from both reads.
+  const state = useContentState({
+    refused: news.refused,
+    loading: news.loading || interests.loading,
+    failed: news.failed || interests.failed,
+    hasContent: news.data.stories.length > 0,
+  });
   const [editing, setEditing] = useState(false);
   const interest = interests.data.find((i) => i.id === id) ?? null;
   const following = !!interest && interest.news !== 'off' && !interest.avoid;
@@ -49,7 +64,7 @@ export default function GooseInterestScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: theme.color.bg }]}>
       <Stack.Screen options={{ headerShown: false }} />
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 68, paddingBottom: insets.bottom + Spacing['3xl'], paddingHorizontal: Spacing.lg, gap: Spacing['2xl'] }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 68, paddingBottom: insets.bottom + Spacing['3xl'], paddingHorizontal: Spacing.lg, gap: Spacing['2xl'] }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl {...pull} />}>
         <View style={styles.head}>
           {interest ? (
             interest.picture ? (
@@ -87,8 +102,9 @@ export default function GooseInterestScreen() {
             title={t('goose.interest.topStories')}
             subtitle={t('goose.interest.picked')}
           />
-          {news.loading ? <InkSpinner label={t('goose.news.loading')} /> : null}
-          {!news.loading && news.data.stories.length === 0 ? (
+          {state === 'loading' ? <InkSpinner label={t('goose.news.loading')} /> : null}
+          {isUnavailable(state) ? <ContentUnavailable state={state} reason={news.error ?? interests.error} onRetry={reload} /> : null}
+          {state === 'empty' ? (
             <InkEmptyState icon="news" title={following ? t('goose.interest.noneYet') : t('goose.interest.notFollowing')}>
               <InkText tone="secondary">{following ? t('goose.interest.noneYetBody') : t('goose.interest.notFollowingBody')}</InkText>
             </InkEmptyState>

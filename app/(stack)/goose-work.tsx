@@ -14,7 +14,7 @@ import { InsetGroup } from '@/components/goose/following';
 import { RoundButton, ScreenScroll, SectionHead, useAgo } from '@/components/goose/hub-parts';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { Spacing } from '@/constants/spacing';
-import { isUnavailable } from '@/models/content-state';
+import { combinedState, isKnown, isUnavailable } from '@/models/content-state';
 import { actKey, jobStateKey, type EngineJob } from '@/models/engine-log';
 import { useConfirm } from '@/providers/confirm-provider';
 import { useContentState } from '@/view-models/use-content-state';
@@ -37,15 +37,18 @@ export default function GooseWorkScreen() {
   const pull = usePullToRefresh(vm.actions.reload);
   const waiting = vm.waiting.data;
   const jobs = vm.jobs.data;
-  const failed = (parts.log ? vm.jobs.failed : true) && (parts.intentions ? vm.waiting.failed : true);
-  const state = useContentState({ loading: vm.loading, failed, hasContent: !vm.loading });
+  const waitingState = useContentState({ refused: vm.waiting.refused, loading: vm.waiting.loading, failed: vm.waiting.failed, hasContent: waiting.length > 0 });
+  const jobsState = useContentState({ refused: vm.jobs.refused, loading: vm.jobs.loading, failed: vm.jobs.failed, hasContent: jobs.length > 0 });
+  // The two lists as one page: with nothing on screen and either one missing, that is said once.
+  const state = combinedState([...(parts.intentions ? [waitingState] : []), ...(parts.log ? [jobsState] : [])]);
+  const sections = isKnown(state);
 
   return (
     <ScreenScroll pull={pull} gap={Spacing.xl}>
       {state === 'loading' ? <InkSpinner label={t('goose.work.loading')} /> : null}
       {isUnavailable(state) ? <ContentUnavailable state={state} reason={vm.jobs.error ?? vm.waiting.error} onRetry={vm.actions.reload} /> : null}
 
-      {parts.intentions && state !== 'loading' ? (
+      {parts.intentions && sections ? (
         <View style={styles.section}>
           <SectionHead title={t('goose.work.waitingTitle')} subtitle={t('goose.work.waitingSubtitle')} size="small" />
           {waiting.length > 0 ? (
@@ -61,13 +64,15 @@ export default function GooseWorkScreen() {
                 />
               ))}
             </InsetGroup>
-          ) : (
+          ) : isUnavailable(waitingState) ? (
+            <ContentUnavailable compact state={waitingState} reason={vm.waiting.error} onRetry={vm.waiting.reload} />
+          ) : waitingState === 'empty' ? (
             <InkText tone="secondary">{t('goose.work.waitingEmpty')}</InkText>
-          )}
+          ) : null}
         </View>
       ) : null}
 
-      {parts.log && state !== 'loading' ? (
+      {parts.log && sections ? (
         <View style={styles.section}>
           <SectionHead title={t('goose.work.logTitle')} subtitle={t('goose.work.logSubtitle')} size="small" />
           {jobs.length > 0 ? (
@@ -91,9 +96,11 @@ export default function GooseWorkScreen() {
                 />
               ))}
             </InsetGroup>
-          ) : (
+          ) : isUnavailable(jobsState) ? (
+            <ContentUnavailable compact state={jobsState} reason={vm.jobs.error} onRetry={vm.jobs.reload} />
+          ) : jobsState === 'empty' ? (
             <InkText tone="secondary">{t('goose.work.logEmpty')}</InkText>
-          )}
+          ) : null}
         </View>
       ) : null}
     </ScreenScroll>

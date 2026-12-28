@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { InkButton, InkEmptyState, InkNotice, InkSpinner, InkText } from '@/components/ui/ink';
 
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
-import { isUnavailable } from '@/models/content-state';
+import { isKnown, isUnavailable } from '@/models/content-state';
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { FaceSheet } from '@/components/patterns/face-sheet';
@@ -89,13 +89,13 @@ function Faces() {
 
       {isUnavailable(state) ? <ContentUnavailable state={state} reason={error} onRetry={quietRefresh} /> : null}
 
-      {!loading && !failed && !data.available ? (
+      {isKnown(state) && !data.available ? (
         <InkEmptyState icon="face" title={t('faces.unavailableTitle')}>
           <InkText>{t('faces.unavailableBody')}</InkText>
         </InkEmptyState>
       ) : null}
 
-      {!loading && !failed && data.available && data.people.length === 0 ? (
+      {state === 'empty' && data.available ? (
         <InkEmptyState
           icon="users"
           title={t('faces.emptyTitle')}

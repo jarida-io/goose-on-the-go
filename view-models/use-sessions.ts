@@ -3,12 +3,13 @@
  * Lists, renames, and deletes conversations against the real Pond server.
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 
 import { useServer } from '@/providers/server-provider';
-import { ApiError, api } from '@/services/api-client';
+import { api } from '@/services/api-client';
 import type { SessionSummary } from '@/services/types';
 import i18n from '@/services/i18n';
+import { describeApiError, logFailure } from './describe-error';
 import { useLive } from './use-live';
 
 /** A conversation started or renamed elsewhere shows up without leaving the screen. */
@@ -21,6 +22,9 @@ export function useSessions() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // No read has worked yet and the last one failed: the list is unknown, not empty.
+  const [failed, setFailed] = useState(false);
+  const loaded = useRef(false);
 
   /** `loud` is a read somebody asked for; one on arrival or a poll changes nothing until it lands. */
   const load = useCallback(async (loud: boolean) => {
@@ -30,13 +34,13 @@ export function useSessions() {
     }
     try {
       setSessions(await api.listSessions());
+      loaded.current = true;
+      setFailed(false);
       setError(null);
     } catch (e) {
-      setError(
-        e instanceof ApiError
-          ? i18n.t('sessions.loadFailed', { status: e.status })
-          : i18n.t('sessions.unreachable'),
-      );
+      logFailure('sessions', loaded.current ? 'refresh failed; showing the last list' : 'read failed', e);
+      setFailed(!loaded.current);
+      setError(describeApiError(e));
     } finally {
       setLoading(false);
     }
@@ -66,6 +70,7 @@ export function useSessions() {
   return {
     data: { sessions },
     loading,
+    failed,
     error,
     actions: { refresh, rename, remove },
   };

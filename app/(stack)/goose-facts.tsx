@@ -74,6 +74,8 @@ function LineSheet({ open, fact, vm, onClose }: { open: boolean; fact: SheetFact
 
 function DontList({ vm }: { vm: UseFactSheet }) {
   const { t } = useTranslation();
+  const { loading, failed, error, reload } = vm.rulesRead;
+  const state = useContentState({ loading, failed, hasContent: vm.rules.length > 0 });
   const [words, setWords] = useState('');
   return (
     <View style={styles.section}>
@@ -91,9 +93,11 @@ function DontList({ vm }: { vm: UseFactSheet }) {
             />
           ))}
         </InsetGroup>
-      ) : vm.rulesLoading ? null : (
+      ) : isUnavailable(state) ? (
+        <ContentUnavailable compact state={state} reason={error} onRetry={reload} />
+      ) : state === 'empty' ? (
         <InkText tone="secondary">{t('goose.dont.empty')}</InkText>
-      )}
+      ) : null}
       <View style={styles.addRow}>
         <View style={styles.fill}>
           <InkInput label={t('goose.dont.add')} value={words} onChange={setWords} placeholder={t('goose.dont.addPlaceholder')} />

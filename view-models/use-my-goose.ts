@@ -15,7 +15,8 @@ import { cartsFrom, formatPrice, gooseClauses, hubClauses, watchesWithHits } fro
 import { nextUp } from '@/models/todos';
 import { useServer } from '@/providers/server-provider';
 import type { AgentSuggestion } from '@/services/types';
-import { useAgentsSource } from './agents-source';
+import { isMissingRoute, useAgentsSource } from './agents-source';
+import { logFailure } from './describe-error';
 import { useBriefs } from './use-briefs';
 import { AGENT_IDEAS_MS } from './use-home-ideas';
 import { useLive } from './use-live';
@@ -47,12 +48,22 @@ export function useAgentIdeas() {
   const agents = useAgentsSource();
   const [ideas, setIdeas] = useState<AgentSuggestion[]>([]);
   const [enabling, setEnabling] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  // No read has worked yet and the last one failed: what is on offer is unknown.
+  const [failed, setFailed] = useState(false);
+  const loaded = useRef(false);
 
   const refresh = useCallback(async () => {
     try {
       setIdeas(await agents.listSuggestions());
-    } catch {
+      loaded.current = true;
+      setFailed(false);
+    } catch (e) {
       // An offer, not a record: a Pond without the route offers none.
+      logFailure('agent-ideas', 'read failed', e);
+      setFailed(!loaded.current && !isMissingRoute(e));
+    } finally {
+      setLoading(false);
     }
   }, [agents]);
   useLive(refresh, AGENT_IDEAS_MS, hydrated);
@@ -77,7 +88,7 @@ export function useAgentIdeas() {
     [agents],
   );
 
-  return { ideas, enabling, refresh, enable, dismiss };
+  return { ideas, loading, failed, enabling, refresh, enable, dismiss };
 }
 
 /** The older My Goose, for a Pond without `/me/hub`: unchanged from before the hub. */
@@ -129,6 +140,7 @@ export function useOlderMyGoose() {
   const { refresh: refreshBriefs } = briefs.actions;
   const { refresh: refreshReminders } = reminders.actions;
   const { refresh: refreshAgentIdeas } = agentIdeas;
+  const { refresh: refreshSuggestions } = suggestions.actions;
   const refresh = useCallback(async () => {
     await Promise.all([
       refreshProposals(),
@@ -137,13 +149,18 @@ export function useOlderMyGoose() {
       refreshBriefs(),
       refreshReminders(),
       refreshAgentIdeas(),
+      refreshSuggestions(),
     ]);
-  }, [refreshProposals, refreshWatches, refreshSaved, refreshBriefs, refreshReminders, refreshAgentIdeas]);
+  }, [refreshProposals, refreshWatches, refreshSaved, refreshBriefs, refreshReminders, refreshAgentIdeas, refreshSuggestions]);
 
   const loading =
     (proposals.loading && offers.length === 0) ||
     (watches.loading && watches.data.watches.length === 0) ||
-    (saved.loading && saved.data.items.length === 0);
+    (saved.loading && saved.data.items.length === 0) ||
+    (briefs.loading && briefs.data.briefs.length === 0) ||
+    (reminders.loading && reminders.data.rows.length === 0) ||
+    suggestions.loading ||
+    agentIdeas.loading;
 
   return {
     data: {
@@ -166,6 +183,8 @@ export function useOlderMyGoose() {
       watches: watches.error !== null && watches.data.watches.length === 0,
       cart: saved.error !== null && saved.data.items.length === 0,
       news: briefs.error !== null && briefs.data.briefs.length === 0,
+      reminders: reminders.failed,
+      ideas: suggestions.failed || agentIdeas.failed,
     },
     deciding: proposals.deciding,
     startingNews: briefs.starting,

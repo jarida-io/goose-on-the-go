@@ -9,12 +9,13 @@
  */
 
 import React, { useCallback, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { InkButton, InkChip, InkInput, InkNotice, InkSpinner, InkText, InkTitle } from '@/components/ui/ink';
 
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { RoomSheet } from '@/components/patterns/room-sheet';
 import { GIcon } from '@/components/ui/g-icon';
 import { GKeyboardView, useFocusedInputReveal } from '@/components/ui/g-keyboard-view';
@@ -22,10 +23,13 @@ import { GPressable } from '@/components/ui/g-pressable';
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
+import { isKnown, isUnavailable } from '@/models/content-state';
 import { foundName } from '@/models/setup-rooms';
 import { useConfirm } from '@/providers/confirm-provider';
 import { confirm, selectionTick } from '@/services/haptics';
 import type { Device, DiscoveredDevice } from '@/services/types';
+import { useContentState } from '@/view-models/use-content-state';
+import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import type { DeviceRoom } from '@/view-models/use-devices';
 import { useSetupRooms, type UseSetupRooms } from '@/view-models/use-setup-rooms';
 
@@ -110,6 +114,9 @@ export default function SetupRoomsScreen() {
   const params = useLocalSearchParams<{ session?: string; interview?: string }>();
   const setup = useSetupRooms();
   const { data, error, actions } = setup;
+  // Rooms and devices come in one read.
+  const state = useContentState({ loading: data.loading, failed: setup.failed, hasContent: data.rooms.length + data.devices.length > 0 });
+  const pull = usePullToRefresh(actions.refresh);
   const [name, setName] = useState('');
   const [renaming, setRenaming] = useState<DeviceRoom | null>(null);
   const scroll = useRef<ScrollView>(null);
@@ -154,7 +161,7 @@ export default function SetupRoomsScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <GKeyboardView>
-        <ScrollView ref={scroll} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} {...reveal}>
+        <ScrollView ref={scroll} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl {...pull} />} {...reveal}>
           <View style={styles.lead}>
             <InkTitle level={2}>{t('setupRooms.title')}</InkTitle>
             <InkText tone="secondary">{t('setupRooms.lead')}</InkText>
@@ -162,11 +169,12 @@ export default function SetupRoomsScreen() {
 
           {!data.roomsEditable ? <InkNotice tone="warning">{t('rooms.readOnly')}</InkNotice> : null}
           {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
+          {isUnavailable(state) ? <ContentUnavailable compact state={state} reason={setup.readError} onRetry={actions.refresh} /> : null}
 
           {data.roomsEditable ? (
             <View style={styles.section}>
               <InkTitle level={3}>{t('setupRooms.rooms.title')}</InkTitle>
-              {data.rooms.length === 0 ? <InkText tone="tertiary">{t('setupRooms.rooms.none')}</InkText> : null}
+              {isKnown(state) && data.rooms.length === 0 ? <InkText tone="tertiary">{t('setupRooms.rooms.none')}</InkText> : null}
               {data.rooms.map((room) => (
                 <View key={room.id} style={styles.roomRow}>
                   <GPressable
@@ -219,7 +227,7 @@ export default function SetupRoomsScreen() {
             <View style={styles.section}>
               <InkTitle level={3}>{t('setupRooms.devices.title')}</InkTitle>
               {data.loading && data.devices.length === 0 ? <InkSpinner label={t('setupRooms.devices.loading')} /> : null}
-              {!data.loading && data.devices.length === 0 ? (
+              {!data.loading && !setup.failed && data.devices.length === 0 ? (
                 <InkText tone="tertiary">{t('setupRooms.devices.none')}</InkText>
               ) : null}
               {data.devices.map((d) => (
@@ -237,7 +245,7 @@ export default function SetupRoomsScreen() {
                 </InkButton>
               </View>
               {data.foundState === 'loading' ? <InkSpinner label={t('setupRooms.found.looking')} /> : null}
-              {data.foundState === 'unavailable' ? (
+              {data.foundState === 'unavailable' && !isUnavailable(state) ? (
                 <InkText tone="tertiary">{t('setupRooms.found.unavailable')}</InkText>
               ) : null}
               {data.foundState === 'ready' && data.found.length === 0 ? (

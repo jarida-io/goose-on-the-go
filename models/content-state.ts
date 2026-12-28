@@ -63,3 +63,18 @@ export function contentState({ refused, loading, failed, hasContent, disconnecte
 export function isUnavailable(state: ContentState): state is 'refused' | 'unreachable' | 'failed' {
   return state === 'refused' || state === 'unreachable' || state === 'failed';
 }
+
+/** Whether the list was read, so how many it holds is a fact. Otherwise its count is left out, never 0. */
+export function isKnown(state: ContentState): boolean {
+  return state === 'ready' || state === 'empty';
+}
+
+/**
+ * Several reads drawn as one list. Anything to show wins, then a read still out. One that did not
+ * arrive comes before `empty`, which is said only when every read came back with nothing.
+ */
+export function combinedState(states: readonly ContentState[]): ContentState {
+  if (states.includes('ready')) return 'ready';
+  if (states.includes('loading')) return 'loading';
+  return states.find(isUnavailable) ?? 'empty';
+}

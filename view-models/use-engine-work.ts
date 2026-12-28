@@ -49,7 +49,6 @@ export function useEngineWork(parts: { log: boolean; intentions: boolean }) {
   return {
     jobs,
     waiting,
-    loading: jobs.loading || waiting.loading,
     actions: {
       reload: async () => {
         await Promise.all([parts.log ? jobs.reload() : undefined, parts.intentions ? waiting.reload() : undefined]);

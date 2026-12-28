@@ -11,7 +11,10 @@ import { InkEmptyState, InkSpinner } from '@/components/ui/ink';
 
 import { ScreenScroll } from '@/components/goose/hub-parts';
 import { IdeaPanel } from '@/components/goose/idea-card';
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { cardParams } from '@/models/cards';
+import { isUnavailable } from '@/models/content-state';
+import { useContentState } from '@/view-models/use-content-state';
 import { useIdea } from '@/view-models/use-ideas';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 
@@ -20,10 +23,12 @@ export default function GooseIdeaScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { idea, ideas } = useIdea(id);
   const pull = usePullToRefresh(ideas.reload);
+  const state = useContentState({ refused: ideas.refused, loading: ideas.loading, failed: ideas.failed, hasContent: idea !== null });
   return (
     <ScreenScroll pull={pull}>
-      {!idea && ideas.loading ? <InkSpinner label={t('goose.ideas.loading')} /> : null}
-      {!idea && !ideas.loading ? <InkEmptyState icon="light" title={t('goose.ideas.missing')} /> : null}
+      {state === 'loading' ? <InkSpinner label={t('goose.ideas.loading')} /> : null}
+      {isUnavailable(state) ? <ContentUnavailable state={state} reason={ideas.error} onRetry={ideas.reload} /> : null}
+      {state === 'empty' ? <InkEmptyState icon="light" title={t('goose.ideas.missing')} /> : null}
       {idea ? (
         <IdeaPanel
           idea={idea}

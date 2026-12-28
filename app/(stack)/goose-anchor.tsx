@@ -18,7 +18,7 @@ import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { DangerQuietButton } from '@/components/pond/danger-quiet-button';
 import { Spacing } from '@/constants/spacing';
 import { anchorKindKey, type Anchor } from '@/models/anchors';
-import { isUnavailable } from '@/models/content-state';
+import { isKnown, isUnavailable } from '@/models/content-state';
 import { routeId } from '@/models/me-read';
 import { useAnchor } from '@/view-models/use-anchors';
 import { useContentState } from '@/view-models/use-content-state';
@@ -42,13 +42,16 @@ function useWhenWhere(): (anchor: Anchor) => string | null {
 function ShareSheet({ open, anchor, busy, onClose, onSave }: { open: boolean; anchor: Anchor; busy: boolean; onClose: () => void; onSave: (ids: string[]) => Promise<boolean> }) {
   const { t } = useTranslation();
   const me = useMember();
-  const { data } = useProfiles();
+  const { data, loading, failed, error, actions } = useProfiles();
+  const state = useContentState({ loading, failed, hasContent: data.profiles.length > 0 });
   const others = data.profiles.filter((p) => p.id !== me?.id);
   const [chosen, setChosen] = useState<string[]>(anchor.shares);
   return (
     <InkSheet open={open} onClose={onClose} title={t('goose.anchor.share')} description={t('goose.anchor.shareBody')} scroll>
       <View style={styles.sheet}>
-        {others.length === 0 ? <InkText tone="secondary">{t('goose.anchor.shareNobody')}</InkText> : null}
+        {state === 'loading' ? <InkSpinner label={t('people.loading')} /> : null}
+        {isUnavailable(state) ? <ContentUnavailable compact inSheet state={state} reason={error} onRetry={actions.refresh} /> : null}
+        {isKnown(state) && others.length === 0 ? <InkText tone="secondary">{t('goose.anchor.shareNobody')}</InkText> : null}
         {others.map((p) => (
           <InkCheckbox
             key={p.id}

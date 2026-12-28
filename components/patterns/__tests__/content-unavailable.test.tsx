@@ -156,3 +156,13 @@ it('says a refusal is one, in the Pond’s words, with nothing to pull for', () 
   expect(hints(tree)).toHaveLength(0);
   expect(buttons(tree)).toHaveLength(0);
 });
+
+it('has a button to try again in a sheet, which cannot be pulled', () => {
+  const onRetry = jest.fn();
+  const tree = render({ state: 'failed', onRetry, inSheet: true });
+  expect(words(tree)).not.toContain('Pull down to try again');
+  act(() => buttons(tree)[0].props.onPress());
+  expect(onRetry).toHaveBeenCalledTimes(1);
+  // While waiting it reads again by itself.
+  expect(buttons(render({ state: 'unreachable', onRetry, inSheet: true }))).toHaveLength(0);
+});

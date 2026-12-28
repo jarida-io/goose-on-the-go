@@ -9,6 +9,7 @@ import { RefreshControl } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { askToDownload, DownloadRow, helperPhrases } from '@/components/settings/model-rows';
 import { SettingsGroup, SettingsHeader, SettingsMessage, SettingsRow } from '@/components/settings/settings-list';
 import { SettingsScroll } from '@/components/settings/settings-scroll';
@@ -26,10 +27,12 @@ import {
   tooBig,
   usesOf,
 } from '@/models/model-library';
+import { isUnavailable } from '@/models/content-state';
 import { useChoice, useConfirm } from '@/providers/confirm-provider';
 import { tap } from '@/services/haptics';
 import { useRefusal } from '@/view-models/use-caller';
 import { formatContextWindow } from '@/view-models/use-models';
+import { useContentState } from '@/view-models/use-content-state';
 import { roleLabelKey, useModelLibrary } from '@/view-models/use-model-library';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 
@@ -40,6 +43,7 @@ export default function ModelScreen() {
   const choose = useChoice();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const lib = useModelLibrary();
+  const state = useContentState({ loading: !lib.readFailed, failed: lib.readFailed, hasContent: lib.loaded });
   const refusal = useRefusal();
   const cannotChoose = refusal('owner');
   const cannotKeep = refusal('member');
@@ -49,7 +53,11 @@ export default function ModelScreen() {
   if (!model) {
     return (
       <SettingsScroll refreshControl={<RefreshControl {...pull} />}>
-        <SettingsMessage>{lib.loaded ? t('models.library.empty') : t('settings.loading')}</SettingsMessage>
+        {isUnavailable(state) ? (
+          <ContentUnavailable state={state} reason={lib.error} onRetry={lib.actions.refresh} />
+        ) : (
+          <SettingsMessage>{lib.loaded ? t('models.library.empty') : t('settings.loading')}</SettingsMessage>
+        )}
       </SettingsScroll>
     );
   }

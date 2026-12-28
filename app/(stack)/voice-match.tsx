@@ -104,7 +104,7 @@ export default function VoiceMatchScreen() {
         </SettingsGroup>
       ) : null}
 
-      {!loading && !failed && !missing && data.members.length === 0 ? (
+      {state === 'empty' && !missing ? (
         <InkEmptyState
           icon="users"
           title={t('voiceMatch.emptyTitle')}
@@ -142,7 +142,7 @@ export default function VoiceMatchScreen() {
       ) : null}
 
       {ready && model.credit ? <InkText size="sm" tone="secondary">{model.credit}</InkText> : null}
-      {error && !failed ? <InkNotice tone="danger">{error}</InkNotice> : null}
+      {error && !isUnavailable(state) ? <InkNotice tone="danger">{error}</InkNotice> : null}
 
       <VoicePrintSheet member={open} onClose={() => setOpenId(null)} onTeach={teach} onForget={actions.forget} />
     </SettingsScroll>

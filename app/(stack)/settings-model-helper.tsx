@@ -9,10 +9,13 @@ import { RefreshControl } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { helperTitle } from '@/components/settings/model-rows';
 import { SettingsGroup, SettingsHeader, SettingsMessage, SettingsRow } from '@/components/settings/settings-list';
 import { SettingsScroll } from '@/components/settings/settings-scroll';
+import { isUnavailable } from '@/models/content-state';
 import { knownUses, pondModelId, titleOf } from '@/models/model-library';
+import { useContentState } from '@/view-models/use-content-state';
 import { helperAboutKey, helperUsedByKey, roleLabelKey, useModelLibrary } from '@/view-models/use-model-library';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 
@@ -20,13 +23,18 @@ export default function ModelHelperScreen() {
   const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const lib = useModelLibrary();
+  const state = useContentState({ loading: !lib.readFailed, failed: lib.readFailed, hasContent: lib.loaded });
   const pull = usePullToRefresh(lib.actions.refresh);
   const helper = lib.helpers.find((h) => h.id === id);
 
   if (!helper) {
     return (
       <SettingsScroll refreshControl={<RefreshControl {...pull} />}>
-        <SettingsMessage>{lib.loaded ? t('models.library.empty') : t('settings.loading')}</SettingsMessage>
+        {isUnavailable(state) ? (
+          <ContentUnavailable state={state} reason={lib.error} onRetry={lib.actions.refresh} />
+        ) : (
+          <SettingsMessage>{lib.loaded ? t('models.library.empty') : t('settings.loading')}</SettingsMessage>
+        )}
       </SettingsScroll>
     );
   }

@@ -535,7 +535,18 @@ pull. Where it is the whole screen, put it in a `ScrollView` whose
 is too old for), and the shared one otherwise. When the connection comes back
 it reads again by itself, and keeps its waiting form until that read settles,
 so nobody sees "did not load" for content already on its way. `compact` fits it
-into one section of a longer screen.
+into one section of a longer screen. A sheet cannot be pulled, so there
+`inSheet` puts a Try again button in place of the hint (the devices of a
+routine, the people a plan is shared with).
+
+**"None" and a number are claims about a read.** The empty words are drawn only
+for `state === 'empty'`, never from `!loading && length === 0`, and a count is
+left out until `isKnown(state)`: "Clock", not "Clock (0)". Where several reads
+are drawn as one list (schedules and automations, the jobs and what they left
+waiting, My Goose's sentence), `combinedState`, or one `useContentState` over
+all of them, says "none" only when every read worked. If one arrived and
+another did not, what arrived stays and a `compact` block says which is
+missing.
 
 **A view-model reports a failed read as a flag** (`failed`, or `readFailed` in
 a store), never by whether it has a sentence for it. `describeApiError` returns

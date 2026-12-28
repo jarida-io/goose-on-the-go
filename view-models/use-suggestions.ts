@@ -12,13 +12,15 @@
  * fetched again when the conversation changes.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useServer } from '@/providers/server-provider';
 import { api } from '@/services/api-client';
 import type { TranslationKey } from '@/services/i18n';
 import type { Suggestion } from '@/services/types';
+import { isMissingRoute } from './agents-source';
+import { logFailure } from './describe-error';
 
 const STARTERS: TranslationKey[] = [
   'chat.starters.capabilities',
@@ -40,7 +42,12 @@ export interface OfferedPrompt {
 
 export interface UseSuggestions {
   data: { prompts: OfferedPrompt[] };
+  /** The Pond has not answered yet. */
+  loading: boolean;
+  /** The last read failed and none has worked: what the Pond would offer is unknown. */
+  failed: boolean;
   actions: {
+    refresh: () => Promise<void>;
     /** Tell the Pond one was used, so it stops offering it. Fire and forget. */
     taken: (prompt: OfferedPrompt) => void;
   };
@@ -50,22 +57,41 @@ export function useSuggestions(sessionId: string | null): UseSuggestions {
   const { t } = useTranslation();
   const { hydrated } = useServer();
   const [offered, setOffered] = useState<Suggestion[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const loaded = useRef(false);
+  // Only the newest read lands: one for the conversation before, or after leaving, is dropped.
+  const latest = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const mine = ++latest.current;
+    try {
+      const list = await api.listSuggestions(sessionId);
+      if (mine !== latest.current) return;
+      loaded.current = true;
+      setOffered(list.suggestions ?? []);
+      setFailed(false);
+    } catch (e) {
+      if (mine !== latest.current) return;
+      // Keep whatever is on screen: the starters, or the last answer. A Pond without the route offers none.
+      logFailure('suggestions', 'read failed', e);
+      setFailed(!loaded.current && !isMissingRoute(e));
+    }
+    setLoading(false);
+  }, [sessionId]);
 
   useEffect(() => {
     if (!hydrated) return;
     let live = true;
-    void (async () => {
-      try {
-        const list = await api.listSuggestions(sessionId);
-        if (live) setOffered(list.suggestions ?? []);
-      } catch {
-        // Keep whatever is on screen: the starters, or the last answer.
-      }
-    })();
+    // After this render, not inside it: the read sets state.
+    void Promise.resolve().then(() => {
+      if (live) void refresh();
+    });
     return () => {
       live = false;
+      latest.current++;
     };
-  }, [hydrated, sessionId]);
+  }, [hydrated, refresh]);
 
   const taken = useCallback((prompt: OfferedPrompt) => {
     if (!prompt.composed || !prompt.id) return;
@@ -83,5 +109,5 @@ export function useSuggestions(sessionId: string | null): UseSuggestions {
         }))
       : STARTERS.map((key) => ({ id: null, prompt: t(key), composed: false }));
 
-  return { data: { prompts }, actions: { taken } };
+  return { data: { prompts }, loading, failed, actions: { refresh, taken } };
 }
