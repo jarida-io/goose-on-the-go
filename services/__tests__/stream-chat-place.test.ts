@@ -1,6 +1,7 @@
 /** `streamChat` sends the phone's place with a turn only when the place source gives one. */
 
 import { PondApiClient } from '@/services/api-client';
+import type { TurnPlace } from '@/services/types';
 
 jest.mock('@/services/pond-trust', () => ({ assertPondTrust: jest.fn().mockResolvedValue(undefined) }));
 
@@ -24,7 +25,7 @@ afterEach(() => {
   else delete (globalThis as { fetch?: unknown }).fetch;
 });
 
-async function send(place: string | undefined) {
+async function send(place: TurnPlace | undefined) {
   const client = new PondApiClient('https://pond.test:4000');
   client.setToken('t');
   client.setTurnPlace(async () => place);
@@ -32,8 +33,13 @@ async function send(place: string | undefined) {
 }
 
 it('adds the place while it is shared, and nothing otherwise', async () => {
-  await send('Westlands, Nairobi');
+  const at = { lat: -1.26, lon: 36.8 };
+  await send({ name: 'Westlands, Nairobi', at });
+  await send({ at });
   await send(undefined);
-  expect(bodies[0]).toEqual({ message: 'where am I', device_place: 'Westlands, Nairobi' });
-  expect(bodies[1]).toEqual({ message: 'where am I' });
+  expect(bodies).toEqual([
+    { message: 'where am I', device_place: 'Westlands, Nairobi', device_place_at: at },
+    { message: 'where am I', device_place_at: at },
+    { message: 'where am I' },
+  ]);
 });

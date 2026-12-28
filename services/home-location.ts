@@ -31,13 +31,9 @@ export function placeName(address: Location.LocationGeocodedAddress | undefined)
 
 /**
  * The phone's position now. With `ask`, the person is asked for location permission if they have
- * not answered; without it, only an existing grant is used, so nothing prompts unasked. `namer`
- * words the geocoder's answer, so every reader of the phone's place shares this one path.
+ * not answered; without it, only an existing grant is used, so nothing prompts unasked.
  */
-export async function readPhoneFix(
-  ask: boolean,
-  namer: (address: Location.LocationGeocodedAddress | undefined) => string | null = placeName,
-): Promise<PhoneFix> {
+export async function readPhoneFix(ask: boolean): Promise<PhoneFix> {
   try {
     const held = await Location.getForegroundPermissionsAsync();
     const permission = held.granted || !ask ? held : await Location.requestForegroundPermissionsAsync();
@@ -46,7 +42,7 @@ export async function readPhoneFix(
     const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
     let name: string | null = null;
     try {
-      name = namer((await Location.reverseGeocodeAsync(coords))[0]);
+      name = placeName((await Location.reverseGeocodeAsync(coords))[0]);
     } catch (e) {
       // The Pond keeps the name it had; the coordinates are what the weather needs.
       console.warn('[home-location] the phone could not name the place', { kind: 'home_location', error: String(e) });

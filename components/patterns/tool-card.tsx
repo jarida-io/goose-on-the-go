@@ -25,6 +25,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { InkEdge, InkEyebrow, inkText, useInkTheme } from '@/components/ui/ink';
 
 import { AskCard } from '@/components/patterns/ask-card';
+import { useLastSeen } from '@/components/patterns/device-last-seen';
 import { LongTaskCard } from '@/components/patterns/long-task-card';
 import { GIcon } from '@/components/ui/g-icon';
 import { GPressable } from '@/components/ui/g-pressable';
@@ -45,6 +46,7 @@ import {
   rangeEnd,
   readWeatherCard,
   type CurrentWeather,
+  type WeatherCard,
   type WeatherForecast,
 } from '@/models/weather-card';
 import { selectionTick } from '@/services/haptics';
@@ -61,6 +63,14 @@ function bodyOf(result: string | undefined): string {
   return (result ?? '').replace(/\n+Source:\s*\S+\s*$/i, '').trim();
 }
 
+/** The place a weather card is for and, when the Pond said, whether that is home or where the phone is. */
+function WeatherPlace({ weather, fallback }: { weather: WeatherCard; fallback: string }) {
+  const { t } = useTranslation();
+  const kind = weather.placeKind;
+  const whose = kind ? t(kind === 'home' ? 'chat.tools.placeHome' : 'chat.tools.placePhone') : '';
+  return <InkEyebrow>{[weather.location || fallback, whose].filter(Boolean).join(' · ')}</InkEyebrow>;
+}
+
 function CurrentWeatherCard({ weather }: { weather: CurrentWeather }) {
   const theme = useInkTheme();
   const { t } = useTranslation();
@@ -74,7 +84,7 @@ function CurrentWeatherCard({ weather }: { weather: CurrentWeather }) {
   ].filter(Boolean);
   return (
     <View style={styles.cardBody}>
-      <InkEyebrow>{weather.location || t('chat.tools.weather')}</InkEyebrow>
+      <WeatherPlace weather={weather} fallback={t('chat.tools.weather')} />
       <View style={styles.row}>
         <GIcon name={conditionIcon(weather.condition, weather.isDay)} size={28} color={theme.color.text} />
         {weather.temperature !== null ? <Text style={big.style}>{`${Math.round(weather.temperature)}°`}</Text> : null}
@@ -108,7 +118,7 @@ function ForecastCard({ forecast }: { forecast: WeatherForecast }) {
   const rule = { borderTopWidth: theme.edge.hairlineWidth, borderTopColor: theme.color.line };
   return (
     <View style={styles.cardBody}>
-      <InkEyebrow>{forecast.location || t('chat.tools.forecast')}</InkEyebrow>
+      <WeatherPlace weather={forecast} fallback={t('chat.tools.forecast')} />
       <Text style={meta.style}>{range}</Text>
       <View>
         {shown.map((d, i) => {
@@ -159,12 +169,37 @@ function Weather({ data }: { data: Data }) {
   return weather.kind === 'forecast' ? <ForecastCard forecast={weather} /> : <CurrentWeatherCard weather={weather} />;
 }
 
+/** One device. An offline one says when it was last seen, worked out as it is drawn, so an old card stays right. */
+function DeviceRow({ device }: { device: Data }) {
+  const theme = useInkTheme();
+  const lastSeen = useLastSeen();
+  const name = inkText(theme, { size: 'base', weight: theme.weight.semibold });
+  const meta = inkText(theme, { role: 'mono', size: 'xs', color: theme.color.textTertiary });
+  const online = device.is_online === true;
+  const seen = online
+    ? null
+    : lastSeen({ device_type: str(device.device_type), last_seen: str(device.last_seen), registered_at: str(device.registered_at) });
+  return (
+    <View style={styles.row}>
+      <View style={[styles.dot, { backgroundColor: online ? theme.color.success : theme.color.textDisabled }]} />
+      <View style={styles.shrink}>
+        <Text style={name.style} numberOfLines={1}>
+          {str(device.name)}
+        </Text>
+        {seen ? <Text style={meta.style}>{seen.line}</Text> : null}
+      </View>
+      <Text style={meta.style} numberOfLines={1}>
+        {str(device.room)}
+      </Text>
+    </View>
+  );
+}
+
 function Devices({ data }: { data: Data }) {
   const theme = useInkTheme();
   const { t } = useTranslation();
   const devices = (Array.isArray(data.devices) ? data.devices : []) as Data[];
   const online = devices.filter((d) => d.is_online === true).length;
-  const name = inkText(theme, { size: 'base', weight: theme.weight.semibold });
   const meta = inkText(theme, { role: 'mono', size: 'xs', color: theme.color.textTertiary });
   return (
     <View style={styles.cardBody}>
@@ -172,20 +207,7 @@ function Devices({ data }: { data: Data }) {
         {t('chat.tools.devicesSummary', { online, offline: devices.length - online })}
       </InkEyebrow>
       {devices.slice(0, 4).map((d, i) => (
-        <View key={`${str(d.name)}-${i}`} style={styles.row}>
-          <View
-            style={[
-              styles.dot,
-              { backgroundColor: d.is_online === true ? theme.color.success : theme.color.textDisabled },
-            ]}
-          />
-          <Text style={[name.style, styles.shrink]} numberOfLines={1}>
-            {str(d.name)}
-          </Text>
-          <Text style={meta.style} numberOfLines={1}>
-            {str(d.room)}
-          </Text>
-        </View>
+        <DeviceRow key={`${str(d.name)}-${i}`} device={d} />
       ))}
       {devices.length > 4 ? (
         <Text style={meta.style}>{t('chat.tools.more', { count: devices.length - 4 })}</Text>

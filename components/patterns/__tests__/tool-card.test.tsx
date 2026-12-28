@@ -135,6 +135,16 @@ describe('the forecast card', () => {
     expect(texts(tree)).toEqual(['Nairobi, Kenya', '19°', 'Mainly clear', 'Feels like 20° · Humidity 78% · Wind 8 km/h']);
   });
 
+  it.each([
+    ['home', 'Nairobi, Kenya · Home'],
+    ['phone', 'Nairobi, Kenya · Where your phone is'],
+  ])('says beside the place that the weather is for %s, now and for the week', (place_kind, words) => {
+    const now = render([tool('get_current_weather', { location: 'Nairobi, Kenya', temperature: 19, place_kind })]);
+    expect(texts(now)[0]).toBe(words);
+    const week = render([tool('get_weather_forecast', { location: 'Nairobi, Kenya', forecast: forecastDays(2), place_kind })]);
+    expect(texts(week)[0]).toBe(words);
+  });
+
   it('folds a payload with nothing to draw into the chip, never an empty card', () => {
     const empty = tool('get_weather_forecast', { location: 'Nairobi, Kenya', forecast: [] });
     const tree = render([empty]);
@@ -163,5 +173,23 @@ describe('the forecast card', () => {
     expect(colours[0]).toEqual(expect.any(String));
     expect(colours[1]).toEqual(expect.any(String));
     expect(colours[0]).not.toBe(colours[1]);
+  });
+});
+
+describe('the devices card', () => {
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const devices = (rows: Record<string, unknown>[]) =>
+    texts(render([{ ...tool('list_registered_devices', {}), card: { type: 'devices', data: { devices: rows } } }]));
+
+  it('says when an offline device was last seen, and nothing extra for an online one', () => {
+    const drawn = devices([
+      { name: 'Door', room: 'Hall', device_type: 'lock', is_online: false, last_seen: hoursAgo(3), registered_at: hoursAgo(99) },
+      { name: 'Lamp', room: 'Desk', device_type: 'light', is_online: true, last_seen: hoursAgo(0), registered_at: hoursAgo(99) },
+    ]);
+    expect(drawn.slice(1)).toEqual(['Door', 'Last seen 3h ago', 'Hall', 'Lamp', 'Desk']);
+  });
+
+  it('draws a card from a Pond that sends no times as it did', () => {
+    expect(devices([{ name: 'Door', room: 'Hall', device_type: 'lock', is_online: false }]).slice(1)).toEqual(['Door', 'Hall']);
   });
 });

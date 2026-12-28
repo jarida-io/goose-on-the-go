@@ -21,10 +21,15 @@ type Data = Record<string, unknown>;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
+/** Whose weather it is: the home's, or that of where the phone is. */
+export type PlaceKind = 'home' | 'phone';
+
 /** One reading, as `get_current_weather` sends it. */
 export interface CurrentWeather {
   kind: 'current';
   location: string;
+  /** `null` for a place asked for by name, and from a Pond that does not say. */
+  placeKind: PlaceKind | null;
   temperature: number | null;
   condition: string;
   feelsLike: number | null;
@@ -51,6 +56,8 @@ export interface ForecastDay {
 export interface WeatherForecast {
   kind: 'forecast';
   location: string;
+  /** As on a current reading. */
+  placeKind: PlaceKind | null;
   days: ForecastDay[];
 }
 
@@ -97,6 +104,7 @@ function forecastDay(raw: unknown): ForecastDay | null {
  */
 export function readWeatherCard(data: Data): WeatherCard | null {
   const location = str(data.location);
+  const placeKind = data.place_kind === 'home' || data.place_kind === 'phone' ? data.place_kind : null;
   if (Array.isArray(data.forecast)) {
     const seen = new Set<string>();
     const days: ForecastDay[] = [];
@@ -106,7 +114,7 @@ export function readWeatherCard(data: Data): WeatherCard | null {
       seen.add(day.iso);
       days.push(day);
     }
-    return days.length > 0 ? { kind: 'forecast', location, days } : null;
+    return days.length > 0 ? { kind: 'forecast', location, placeKind, days } : null;
   }
   const temperature = num(data.temperature);
   const condition = str(data.condition);
@@ -114,6 +122,7 @@ export function readWeatherCard(data: Data): WeatherCard | null {
   return {
     kind: 'current',
     location,
+    placeKind,
     temperature,
     condition,
     feelsLike: num(data.feels_like),
