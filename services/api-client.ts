@@ -138,9 +138,9 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 
 import { confirmationMatches, NONCE_BYTES, respond, type PakeCredential } from './cpace';
 import { randomBytes } from './secure-random';
-import { timeoutSignal } from './http';
+import { headersDeadline, timeoutSignal } from './http';
 import { readMjpeg } from './mjpeg';
-import { readSse, type SseEvent } from './sse';
+import { readSse, StreamStalledError, type SseEvent } from './sse';
 import type { ServerNotification } from './notification-stream';
 import type {
   RoomVoiceEvent,
@@ -223,6 +223,7 @@ import type {
   SecretSaveResult,
   TelemetrySummary,
   TurnMetrics,
+  TurnPlace,
   MarketplaceExtension,
   ChatFrame,
   ActiveRun,
@@ -274,6 +275,7 @@ import type {
   WebSearchState,
   DetectedPlace,
   PondSettings,
+  PondSettingsPatch,
   RetitleResult,
   RetitleOneResult,
   TtsApplyResult,
@@ -535,6 +537,25 @@ const CHAT_TIMEOUT_MS = 180_000;
  * for long, and a minute of nothing means the connection has gone.
  */
 const STREAM_IDLE_MS = 60_000;
+
+/**
+ * How long a stream's headers may take. The Pond sends them before any model work: every event
+ * stream, a reattached turn and a plain chat turn do database reads first and nothing else.
+ */
+const STREAM_HEADERS_MS = 60_000;
+/**
+ * More for a turn with attachments, which the Pond reads before its headers: pictures re-encoded,
+ * PDFs' text extracted, and up to three minutes of speech put through Whisper on its CPU.
+ */
+const ATTACHMENTS_HEADERS_MS = 10 * 60_000;
+/** The slowest upload allowed for, 128 kbit/s, since the headers cannot come before the body is in. */
+const SLOWEST_UPLOAD_BYTES_PER_MS = 16;
+
+/** How long the headers of a chat turn may take, from what it carries. */
+function chatHeadersMs(turn: ChatStreamRequest, body: string): number {
+  const attached = Boolean(turn.images?.length || turn.audio?.length || turn.documents?.length);
+  return STREAM_HEADERS_MS + (attached ? ATTACHMENTS_HEADERS_MS : 0) + Math.ceil(body.length / SLOWEST_UPLOAD_BYTES_PER_MS);
+}
 /** A camera stream with no frame for this long has stalled; it is reopened. */
 const CAMERA_STREAM_IDLE_MS = 10_000;
 
@@ -762,10 +783,10 @@ export class PondApiClient {
   }
 
   /** Where this phone is, for each turn, while the person shares it (`services/phone-place.ts`). */
-  private turnPlace: (() => Promise<string | undefined>) | null = null;
+  private turnPlace: (() => Promise<TurnPlace | undefined>) | null = null;
 
   /** Installed at launch by `loadPhonePlacePreference`, which keeps location out of this client. */
-  setTurnPlace(source: () => Promise<string | undefined>) {
+  setTurnPlace(source: () => Promise<TurnPlace | undefined>) {
     this.turnPlace = source;
   }
 
@@ -803,10 +824,9 @@ export class PondApiClient {
   /**
    * Every request to the Pond goes through here: the pin is checked, redirects
    * are refused, and a request is cut off at `timeoutMs` unless the caller
-   * passes its own `signal`. A stream passes `null`, since silence there is
-   * the stream's to judge.
+   * passes its own `signal`, as `open` does for a stream.
    */
-  private async send(url: string, init: RequestInit, timeoutMs: number | null = REQUEST_TIMEOUT_MS): Promise<Response> {
+  private async send(url: string, init: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
     const epoch = this.identityEpoch;
     const origin = new URL(url).origin;
     await assertPondTrust(origin);
@@ -816,7 +836,7 @@ export class PondApiClient {
     // A plaintext development origin has no pin, so it goes out as an ordinary fetch.
     if (!isInsecureDevOrigin(origin)) headers.set('X-Pond-Transport', '1');
     const response = await fetch(url, { ...init, headers, redirect: 'error',
-      signal: init.signal ?? (timeoutMs === null ? undefined : timeoutSignal(timeoutMs)) });
+      signal: init.signal ?? timeoutSignal(timeoutMs) });
     if (epoch !== this.identityEpoch) throw new Error('Pond profile changed');
     if (response.status >= 300 && response.status < 400) throw new Error('Pond redirect rejected');
     return response;
@@ -832,9 +852,10 @@ export class PondApiClient {
    * Probe the server's unauthenticated /health route.
    *
    * Never throws: an unreachable Pond is an expected state here, not an error,
-   * so callers get `ok: false` rather than a rejection to handle.
+   * so callers get `ok: false` rather than a rejection to handle. `rateLimited` marks a 429,
+   * which only the Pond holding the pinned key can have sent: busy with this phone, not gone.
    */
-  async health(): Promise<{ ok: boolean; latencyMs: number; trustFailure?: boolean }> {
+  async health(): Promise<{ ok: boolean; latencyMs: number; trustFailure?: boolean; rateLimited?: boolean }> {
     const start = Date.now();
     const limit = timeoutSignal(isLocalPairingUrl(this.baseUrl) ? HEALTH_TIMEOUT_MS : REMOTE_HEALTH_TIMEOUT_MS);
     try {
@@ -843,9 +864,9 @@ export class PondApiClient {
         signal: limit,
       });
       if (!res.ok) logProbeFailure(this.baseUrl, `http_${res.status}`, Date.now() - start);
-      return { ok: res.ok, latencyMs: Date.now() - start };
+      return { ok: res.ok, latencyMs: Date.now() - start, ...(res.status === 429 ? { rateLimited: true } : {}) };
     } catch (error) {
-      const trustFailure = await pondTrustFailed(this.baseUrl).catch(() => true);
+      const trustFailure = await pondTrustFailed(this.baseUrl, start).catch(() => true);
       logProbeFailure(this.baseUrl, trustFailure ? 'trust' : probeFailureReason(error, limit), Date.now() - start);
       return { ok: false, latencyMs: Date.now() - start, trustFailure };
     }
@@ -1188,16 +1209,26 @@ export class PondApiClient {
    * `request` without the JSON: the authenticated `Response` itself, for a body
    * that is a stream of events or a run of audio bytes rather than a document.
    *
-   * Same bearer, same single refresh on 401, same `ApiError` on refusal. No
-   * default timeout: a stream decides for itself when silence means dead, and
-   * a caller that wants a ceiling passes its own `signal`.
+   * Same bearer, same single refresh on 401, same `ApiError` on refusal. Only
+   * the headers have a ceiling, `headersMs`, and passing it is a
+   * `StreamStalledError`: once they are in, a stream decides for itself when
+   * silence means dead. A caller that wants a ceiling on it all passes a `signal`.
    */
-  async open(path: string, init: RequestInit = {}): Promise<Response> {
+  async open(path: string, init: RequestInit = {}, headersMs = STREAM_HEADERS_MS): Promise<Response> {
     const url = `${this.baseUrl}${path}`;
     let sentWith = this.token;
-    const doFetch = () => {
+    const doFetch = async () => {
       sentWith = this.token;
-      return this.send(url, { ...init, headers: { ...this.headers(), ...(init.headers ?? {}) } }, null);
+      const deadline = headersDeadline(headersMs, init.signal);
+      try {
+        return await this.send(url, { ...init, headers: { ...this.headers(), ...(init.headers ?? {}) }, signal: deadline.signal });
+      } catch (error) {
+        if (!deadline.expired()) throw error;
+        console.warn('[api] a stream sent no headers in time', { kind: 'stream_headers_timeout', path: path.split('?')[0], headersMs });
+        throw new StreamStalledError(headersMs);
+      } finally {
+        deadline.clear();
+      }
     };
 
     let res = await doFetch();
@@ -1476,12 +1507,16 @@ export class PondApiClient {
     signal?: AbortSignal,
   ): Promise<void> {
     const place = this.turnPlace ? await within(this.turnPlace(), PLACE_WAIT_MS, signal) : undefined;
-    const res = await this.open('/api/v1/chat/stream', {
-      method: 'POST',
-      headers: { Accept: 'text/event-stream' },
-      body: JSON.stringify(place ? { ...body, device_place: place } : body),
-      signal,
+    const sent = JSON.stringify({
+      ...body,
+      ...(place?.name ? { device_place: place.name } : {}),
+      ...(place ? { device_place_at: place.at } : {}),
     });
+    const res = await this.open(
+      '/api/v1/chat/stream',
+      { method: 'POST', headers: { Accept: 'text/event-stream' }, body: sent, signal },
+      chatHeadersMs(body, sent),
+    );
     const stream = askAwareStream(onFrame);
     await readSse(res, (event) => deliver(event, stream.onFrame), { idleMs: stream.idleMs });
   }
@@ -2755,7 +2790,7 @@ export class PondApiClient {
    * Send only what changed: every key sent is marked as the household's choice for good. Keep the
    * answer, not the patch, since the Pond canonicalises, geocodes and widens what it is sent.
    */
-  updateSettings(patch: Partial<PondSettings>): Promise<PondSettings> {
+  updateSettings(patch: PondSettingsPatch): Promise<PondSettings> {
     return this.put<PondSettings>('/api/v1/settings', patch);
   }
 

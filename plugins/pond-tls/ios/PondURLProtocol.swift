@@ -5,7 +5,7 @@ import Security
 final class PondURLProtocol: URLProtocol, URLSessionDataDelegate, @unchecked Sendable {
   private static let lock = NSRecursiveLock()
   private static var pins: [String: String] = [:]
-  private static var failures: Set<String> = []
+  private static var failures: [String: Double] = [:]
   private static var generation: UInt64 = 0
   private static let active = NSHashTable<PondURLProtocol>.weakObjects()
   private static let marker = "X-Pond-Transport"
@@ -44,16 +44,24 @@ final class PondURLProtocol: URLProtocol, URLSessionDataDelegate, @unchecked Sen
     for request in active.allObjects { request.fail(URLError(.cancelled)) }
   }
 
-  static func invalidateConnections() {
+  /// Drop what goes through this phone's own node, whose proxy has stopped or restarted. A request
+  /// to the Pond on the home network, or through its public tunnel, does not use the node and
+  /// carries on. Pins are unchanged, so the generation is too; `configure` moves it on when they are not.
+  static func invalidateRemoteConnections() {
     lock.lock(); defer { lock.unlock() }
-    generation &+= 1
-    for request in active.allObjects { request.fail(URLError(.cancelled)) }
+    let remote = active.allObjects.filter { $0.request.url?.host.map(PondNetwork.remote) == true }
+    for request in remote { request.fail(URLError(.cancelled)) }
+    if !remote.isEmpty { NSLog("PondTls: kind=remote_requests_cancelled count=%d", remote.count) }
   }
 
-  static func trustFailed(_ url: URL) -> Bool {
+  /// Whether this origin was refused for its certificate at or after `since`, in wall-clock
+  /// milliseconds. The caller passes when its own attempt began, so an older refusal is not taken
+  /// for the reason a later one timed out.
+  static func trustFailed(_ url: URL, since: Double) -> Bool {
     lock.lock()
     defer { lock.unlock() }
-    return origin(url).map { failures.contains($0) } ?? true
+    guard let name = origin(url) else { return true }
+    return failures[name].map { $0 >= since && $0 <= Date().timeIntervalSince1970 * 1000 } ?? false
   }
 
   static func configuration() -> URLSessionConfiguration {
@@ -131,12 +139,17 @@ final class PondURLProtocol: URLProtocol, URLSessionDataDelegate, @unchecked Sen
       let credential = PondNetwork.proxyCredential(challenge.protectionSpace) {
       completionHandler(.useCredential, credential); return
     }
+    // A request that has ended, or a challenge that is not about the certificate, is refused
+    // without being recorded as the wrong key.
     guard !ended, epoch == Self.generation,
       challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-      let host = request.url?.host, let trust = challenge.protectionSpace.serverTrust,
-      PondCertificate.verify(trust, host: host, pin: expected)
+      let host = request.url?.host, let trust = challenge.protectionSpace.serverTrust
     else {
-      if let name = request.url.flatMap(Self.origin) { Self.failures.insert(name) }
+      completionHandler(.cancelAuthenticationChallenge, nil)
+      return
+    }
+    guard PondCertificate.verify(trust, host: host, pin: expected) else {
+      if let name = request.url.flatMap(Self.origin) { Self.failures[name] = Date().timeIntervalSince1970 * 1000 }
       completionHandler(.cancelAuthenticationChallenge, nil)
       return
     }
@@ -167,7 +180,7 @@ final class PondURLProtocol: URLProtocol, URLSessionDataDelegate, @unchecked Sen
       fail(URLError(.redirectToNonExistentLocation))
       return
     }
-    if let name = request.url.flatMap(Self.origin) { Self.failures.remove(name) }
+    if let name = request.url.flatMap(Self.origin) { Self.failures[name] = nil }
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
     completionHandler(.allow)
   }

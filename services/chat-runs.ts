@@ -169,6 +169,8 @@ export interface TurnEnd {
   stale: boolean;
   /** The saved row of a voice note whose note holds the words heard in it, or null. */
   hearing: string | null;
+  /** The Pond showed it has the question: it named a run, wrote something, or finished. */
+  taken: boolean;
   /** The Pond had forgotten the run, which it does only once it has ended (404). */
   gone: boolean;
 }
@@ -288,7 +290,11 @@ export class ChatRuns {
     // Another screen may have started following it while this one asked.
     const raced = this.forSession(sessionId);
     if (raced) return raced;
-    const { run_id: runId, epoch } = run;
+    return this.followRun(sessionId, run.run_id, run.epoch, title);
+  }
+
+  /** Follow a run the Pond has already named, from its first frame. Asks nothing again. */
+  followRun(sessionId: string, runId: string, epoch: number | string | undefined, title?: string | null): TurnHandle {
     return this.hold(sessionId, title ?? null, { runId, epoch }, undefined, (onFrame, signal) =>
       this.deps.api.reattachRun(runId, 0, epoch, onFrame, signal),
     );
@@ -341,7 +347,7 @@ export class ChatRuns {
   private hold(
     sessionId: string | null,
     title: string | null,
-    run: { runId: string; epoch: string } | null,
+    run: { runId: string; epoch: number | string | undefined } | null,
     onText: ((text: string) => void) | undefined,
     open: Open,
   ): TurnHandle {
@@ -501,7 +507,8 @@ export class ChatRuns {
     this.turns.delete(key);
     if (sessionId && this.bySession.get(sessionId) === key) this.bySession.delete(sessionId);
     this.recount();
-    const end: TurnEnd = { key, outcome, sessionId, reply, error, errorText, stale: held.stale, hearing: held.hearing, gone };
+    const taken = held.done || held.runId !== null || reply.content !== '';
+    const end: TurnEnd = { key, outcome, sessionId, reply, error, errorText, stale: held.stale, hearing: held.hearing, taken, gone };
     void this.tell(held, end);
     return end;
   }

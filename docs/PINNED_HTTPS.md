@@ -233,13 +233,21 @@ for discovery.
 
 A home address gets 3 s to answer and one away from home 10 s: mobile data stalls for longer than
 that now and then, and the 3 s both had until 2026-12-23 reported each stall as a lost Pond. A
-working route that drops is checked once more a second later before the change is shown, unless the
-first check already waited 5 s or more. A check that runs out of time is logged as `reason:
-'timeout'` in `route_probe_failed`.
+working route that drops is probed once more a second later before the change is shown, unless its
+first probe already waited 5 s or more. A probe that runs out of time is logged as `reason:
+'timeout'` in `route_probe_failed`. A 429 from `/health` counts as an answer, because only the Pond
+holding the pinned key can have sent it; any other refusal does not.
 
 Foreground resume and network changes restart selection. When the phone already
-has a working route, it stays on screen while it is re-checked; only a failed
-check changes the state. A saved pairing starts as `reconnecting`, never
+has a working route, it stays on screen while it is re-checked, whoever asked for
+the check; only a failed check changes the state. Until 2026-12-28 that held only
+for resume and network changes: any request that failed or passed its 15 s limit
+published `reconnecting` first, so one slow answer from a busy Pond showed an
+outage and restarted the notification stream. With no working route -- the first
+connection, a new pairing, Try now during an outage -- the search is announced at
+once. Each check of a working route logs `route_check_started`, then
+`route_check_finished` with its `result` and `latencyMs`; an outage logged between
+the two is a false banner. A saved pairing starts as `reconnecting`, never
 `unpaired`, and the last working route outlives the provider: Android recreates
 the activity on a return to the app, and React builds a new manager with it, which
 used to show `unpaired`, then `reconnecting`, on every return. The remembered
@@ -248,9 +256,14 @@ refuses the phone. The banner waits 1.5 s before reporting `reconnecting`, and
 says nothing until the saved pairing has loaded, because it pushes every screen
 down.
 
-A route that was working and then fails gets one more pass a second later, inside
+A route that was working and then fails is probed once more a second later, inside
 the same recovery, before the failure is announced; the read that asked for it is
-retried against whatever that pass finds. On cellular the tailnet path drops for
+retried against whatever is found. The other routes and the network search go on
+meanwhile. Until 2026-12-28 the second look waited for them, and on Wi-Fi the
+search takes 6 s to find nothing, so it usually came too late to be taken. A
+network change while the app is in front hands whoever was waiting to the check
+that replaces theirs; a new pairing, a refusal or leaving the app ends the wait
+with nothing. On cellular the tailnet path drops for
 about a second now and then, and each drop used to show `disconnected` and fail a
 refresh. A network event that reports no connection at all is ignored: Android
 sends one between Wi-Fi and cellular, probing then could only fail, and the
@@ -276,6 +289,37 @@ NetInfo uses native reachability, never an external internet check or SSID
 collection. While connected remotely on Wi-Fi, six bounded LAN
 rechecks can return to a local endpoint after a temporary outage without requiring
 another network event.
+
+The phone's own node stops in the background and restarts on return. Requests
+through it are cancelled then, and idle connections closed, but a request to the
+Pond on the home network or through its public tunnel carries on. Until 2026-12-28
+all of them were cancelled. A change of pins still cancels everything.
+
+`trust` means the certificate was refused: the wrong key, host or dates. A
+handshake that was cut off or cancelled fails its request without being recorded
+as a trust failure. The native side keeps the time of the last refusal at each
+address, and a probe asks only for one since it began, so a refusal on one Wi-Fi does
+not turn a later timeout into `trust`, and another request starting at the same moment
+cannot hide the probe's own refusal. A refusal is forgotten when the Pond answers there
+or the pins change. The times are the phone's clock, in milliseconds.
+
+A route refused on trust gets no second look. When another route answers after a
+refusal, the connection works and the log says so with `route_trust_rejected`.
+
+A stream read with `fetch` has a limit on its headers, since a Pond that lost power leaves its sockets
+open: 60 s, which covers the database reads the Pond does first. A chat turn gets
+time for its upload too, and 10 minutes more with attachments, which the Pond
+decodes or transcribes before it answers. Passing it logs `stream_headers_timeout`
+and counts as a dropped stream. The message is not sent again by itself, because
+the Pond may have taken it.
+
+The notification stream has its own `XMLHttpRequest` and its own limits: 60 s for the
+headers, then 60 s of silence, which is four of the keep-alives the Pond sends every
+15 s. Passing either logs `notification_stream_headers_timeout` or
+`notification_stream_silent`, and the stream reconnects with its usual backoff.
+Android pauses JavaScript timers while the app is in the background, so there these
+limits, and the wait before a reconnect, run only once the app is in front again. A
+push still wakes the phone meanwhile.
 
 Reads retry once after successful recovery. Ambiguous writes and refresh-token
 rotations are not replayed. SSE reconnects using the newly selected endpoint and

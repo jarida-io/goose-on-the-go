@@ -7,6 +7,7 @@ import base64
 import hashlib
 import os
 import platform
+import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import ssl
@@ -66,6 +67,23 @@ def main():
         server.socket = context.wrap_socket(server.socket, server_side=True)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
+
+        vanishing = socket.create_server(("127.0.0.1", 0))
+
+        def vanish():
+            # One TLS handshake, then connections that are accepted and never answered.
+            held = []
+            try:
+                held.append(context.wrap_socket(vanishing.accept()[0], server_side=True))
+            except OSError:
+                pass
+            while True:
+                try:
+                    held.append(vanishing.accept()[0])
+                except OSError:
+                    return
+
+        threading.Thread(target=vanish, daemon=True).start()
         try:
             framework = Path(os.environ.get("PONDNET_TEST_FRAMEWORK", "/tmp/Pondnet.xcframework/macos-arm64_x86_64"))
             if not (framework / "Pondnet.framework").exists():
@@ -75,12 +93,13 @@ def main():
                             str(ROOT / "plugins/pond-tls/ios/PondURLProtocol.swift"),
                             str(ROOT / "plugins/pond-tls/ios/PondNetwork.swift"),
                             str(ROOT / "tests/native-ios/TransportTests.swift"), "-o", str(scratch / "test")], check=True)
-            subprocess.run([str(scratch / "test"), directory, f"https://127.0.0.1:{server.server_port}"], check=True, timeout=60)
+            subprocess.run([str(scratch / "test"), directory, f"https://127.0.0.1:{server.server_port}", f"https://127.0.0.1:{vanishing.getsockname()[1]}"], check=True, timeout=60)
             assert received == ["/fetch", "/xhr", "/sse", "/redirect", "/hold"], received
             print("PASS rejected requests sent no HTTP headers; redirect destination was not contacted")
         finally:
             server.shutdown()
             server.server_close()
+            vanishing.close()
 
 
 if __name__ == "__main__":

@@ -23,3 +23,21 @@ export function timeoutSignal(ms: number, parent?: AbortSignal): AbortSignal {
   else parent?.addEventListener('abort', () => controller.abort(), { once: true });
   return controller.signal;
 }
+
+/**
+ * A ceiling on the wait for a response's headers, for a request whose body is a stream. `clear`
+ * lifts it once they are in; `parent` still cancels the body after that.
+ */
+export function headersDeadline(ms: number, parent?: AbortSignal | null): { signal: AbortSignal; expired: () => boolean; clear: () => void } {
+  const controller = new AbortController();
+  let expired = false;
+  const timer = setTimeout(() => {
+    expired = true;
+    controller.abort();
+  }, ms);
+  // As in `timeoutSignal`: a Node test need not wait for it.
+  (timer as unknown as { unref?: () => void }).unref?.();
+  if (parent?.aborted) controller.abort();
+  else parent?.addEventListener('abort', () => controller.abort(), { once: true });
+  return { signal: controller.signal, expired: () => expired, clear: () => clearTimeout(timer) };
+}

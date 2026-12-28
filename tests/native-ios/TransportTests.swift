@@ -85,11 +85,35 @@ final class StreamReceiver: NSObject, URLSessionDataDelegate, @unchecked Sendabl
     try PondURLProtocol.configure([
       ["url": base, "pin": "sha256/" + Data(repeating: 0, count: 32).base64EncodedString()]
     ])
+    let wrongPinStart = Date().timeIntervalSince1970 * 1000
     do {
       _ = try await request("/wrong-pin")
       fatalError("wrong pin accepted")
     } catch {}
-    precondition(PondURLProtocol.trustFailed(URL(string: base)!))
+    precondition(PondURLProtocol.trustFailed(URL(string: base)!, since: wrongPinStart))
+    // The wrong key once, then silence at the same address: the timeout is not a certificate failure.
+    let vanishing = CommandLine.arguments[3]
+    try PondURLProtocol.configure([
+      ["url": vanishing, "pin": "sha256/" + Data(repeating: 0, count: 32).base64EncodedString()]
+    ])
+    let vanishingURL = URL(string: vanishing)!
+    let refusedStart = Date().timeIntervalSince1970 * 1000
+    do {
+      _ = try await request("/vanishing", origin: vanishing)
+      fatalError("vanishing Pond answered")
+    } catch {}
+    precondition(PondURLProtocol.trustFailed(vanishingURL, since: refusedStart))
+    let silentStart = Date().timeIntervalSince1970 * 1000
+    let silent = Task { try await request("/vanishing", origin: vanishing) }
+    try await Task.sleep(nanoseconds: 500_000_000)
+    precondition(
+      PondURLProtocol.trustFailed(vanishingURL, since: refusedStart),
+      "A request that started later hid an earlier refusal")
+    do {
+      _ = try await silent.value
+      fatalError("vanishing Pond answered")
+    } catch {}
+    precondition(!PondURLProtocol.trustFailed(vanishingURL, since: silentStart))
     try PondURLProtocol.configure([["url": base, "pin": pin]])
     do {
       _ = try await request("/redirect")
@@ -108,6 +132,10 @@ final class StreamReceiver: NSObject, URLSessionDataDelegate, @unchecked Sendabl
     streaming.dataTask(with: streamRequest).resume()
     precondition(
       receiver.first.wait(timeout: .now() + 5) == .success, "SSE data was buffered until EOF")
+    PondURLProtocol.invalidateRemoteConnections()
+    precondition(
+      receiver.done.wait(timeout: .now() + 0.5) == .timedOut,
+      "A change of the remote node ended a stream that does not use it")
     try PondURLProtocol.configure([])
     precondition(
       receiver.done.wait(timeout: .now() + 5) == .success && receiver.wasCancelled,
@@ -124,7 +152,7 @@ final class StreamReceiver: NSObject, URLSessionDataDelegate, @unchecked Sendabl
       fatalError("unrelated self-signed certificate accepted")
     } catch {}
     print(
-      "PASS Apple transport: SPKI, renewal, validity, bounded DER, two clients, incremental SSE, hostname, wrong pin, redirect, plaintext, active-stream cancellation, cleared trust, unrelated traffic"
+      "PASS Apple transport: SPKI, renewal, validity, bounded DER, two clients, incremental SSE, hostname, wrong pin, redirect, plaintext, stream kept through a remote node change, active-stream cancellation, cleared trust, unrelated traffic"
     )
   }
 }

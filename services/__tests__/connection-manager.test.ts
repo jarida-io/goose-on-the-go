@@ -1,4 +1,5 @@
 import { ConnectionManager } from '../connection-manager';
+import { PondTrustError } from '../pond-trust';
 import { ConnectionProfile } from '@/models/connection';
 const profile: ConnectionProfile = { version: 2, host: 'pond.local', port: 4443,
   localUrls: ['https://192.168.1.2:4443'], remoteUrl: 'https://100.64.0.2:4443', remoteAccess: { mode: 'embedded', controlUrl: 'https://coord.example' } };
@@ -275,7 +276,7 @@ it('rides out a working route that drops for a moment, without announcing it', a
   await manager.configure(profile, pin); await manager.recover();
   expect(manager.current.state).toBe('local');
   deps.changed.mockClear();
-  // The first pass finds nothing; the route is back by the second.
+  // Neither address answers at first; the working one is back a second later.
   deps.probe.mockResolvedValueOnce(false).mockResolvedValueOnce(false);
   const recovery = manager.recover(true);
   await jest.advanceTimersByTimeAsync(1_000);
@@ -298,6 +299,94 @@ it('waits out a remote address once, not twice, before saying the Pond is unavai
   expect(await recovery).toBeNull();
   expect(manager.current.state).toBe('disconnected');
   expect(deps.probe).toHaveBeenCalledTimes(1);
+  manager.environment(false, false);
+});
+
+const statesOf = (deps: { changed: jest.Mock }) =>
+  deps.changed.mock.calls.map(([snapshot]: [{ state: string }]) => snapshot.state);
+
+/**
+ * One slow or failed request starts a check of a Pond that is answering everything else. Whoever
+ * asks for it, the route stays on screen until the check says it is gone.
+ */
+it.each(['recover', 'retryNow'] as const)('keeps a working route on screen while %s checks it', async (ask) => {
+  jest.useFakeTimers();
+  const info = jest.spyOn(console, 'info').mockImplementation(() => {});
+  const { deps, manager } = fixture();
+  await manager.configure(profile, pin); await manager.recover();
+  deps.changed.mockClear(); info.mockClear();
+  deps.probe.mockImplementation(() => new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 2_000)));
+  const check = manager[ask]();
+  await jest.advanceTimersByTimeAsync(1_900);
+  expect(manager.current).toEqual({ state: 'local', url: profile.localUrls[0] });
+  expect(info).toHaveBeenCalledWith('[connection] checking a working route', { kind: 'route_check_started', route: 'local' });
+  await jest.advanceTimersByTimeAsync(100);
+  expect(await check).toBe(profile.localUrls[0]);
+  expect(statesOf(deps)).toEqual(['local']);
+  expect(info).toHaveBeenCalledWith('[connection] working route checked',
+    { kind: 'route_check_finished', route: 'local', result: 'local', latencyMs: 2_000 });
+  manager.environment(false, false);
+});
+
+it('announces a working route once its check has failed, and the next check asked for at once', async () => {
+  const info = jest.spyOn(console, 'info').mockImplementation(() => {});
+  jest.useFakeTimers();
+  const { deps, manager } = fixture();
+  await manager.configure(profile, pin); await manager.recover();
+  deps.changed.mockClear(); info.mockClear();
+  deps.probe.mockResolvedValue(false);
+  const check = manager.recover();
+  await jest.advanceTimersByTimeAsync(1_000);
+  expect(await check).toBeNull();
+  expect(statesOf(deps)).toEqual(['disconnected']);
+  expect(info).toHaveBeenCalledWith('[connection] working route checked', expect.objectContaining({ result: 'disconnected' }));
+  void manager.retryNow();
+  expect(manager.current.state).toBe('reconnecting');
+  manager.environment(false, false);
+});
+
+/**
+ * The search of the network takes six seconds to find nothing, and the second look at the working
+ * address used to wait for it, by which time it was judged too late to take.
+ */
+it('looks again at the working address after a second, without waiting for the network search', async () => {
+  jest.useFakeTimers();
+  const { deps, manager } = fixture();
+  await manager.configure(profile, pin); await manager.recover();
+  deps.changed.mockClear();
+  deps.discover.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(null), 6_000)));
+  let local = 0;
+  deps.probe.mockImplementation(async (url: string) => url === profile.localUrls[0] && ++local > 1);
+  const check = manager.recover();
+  await jest.advanceTimersByTimeAsync(1_000);
+  expect(await check).toBe(profile.localUrls[0]);
+  expect(statesOf(deps)).toEqual(['local']);
+  expect(jest.getTimerCount()).toBe(1); // The search itself, which nothing waits for now.
+  manager.environment(false, false);
+});
+
+it('gives whoever was waiting the route found after the network changed', async () => {
+  const { deps, manager } = fixture();
+  await manager.configure(profile, pin);
+  deps.probe.mockImplementation((url: string) => url === profile.remoteUrl ? Promise.resolve(true) : new Promise<boolean>(() => undefined));
+  const waiting = manager.recover();
+  manager.environment(true, true);
+  expect(await waiting).toBe(profile.remoteUrl);
+  manager.environment(false, false);
+});
+
+it('gives whoever was waiting nothing once the pairing changed or the app left the front', async () => {
+  const { deps, manager } = fixture();
+  await manager.configure(profile, pin);
+  deps.probe.mockImplementation(() => new Promise<boolean>(() => undefined));
+  const beforePairing = manager.recover();
+  await manager.configure({ ...profile, localUrls: ['https://192.168.1.9:4443'] }, pin);
+  const beforeLeaving = manager.recover();
+  manager.environment(false, false);
+  deps.probe.mockResolvedValue(true);
+  manager.environment(false, true);
+  expect(await beforePairing).toBeNull();
+  expect(await beforeLeaving).toBeNull();
   manager.environment(false, false);
 });
 
@@ -471,5 +560,33 @@ describe('a phone sharing its own hotspot', () => {
     expect(probe).not.toHaveBeenCalled();
     expect(await manager.tryAddress(hosted)).toBe(hosted);
     expect(probe.mock.calls).toEqual([[hosted]]);
+  });
+});
+
+describe('a working route that starts answering with another key', () => {
+  it('is not asked again a second later, and is reported as trust', async () => {
+    jest.useFakeTimers();
+    const { deps, manager } = fixture();
+    const homeOnly: ConnectionProfile = { ...profile, remoteUrl: undefined, remoteAccess: undefined };
+    await manager.configure(homeOnly, pin); await manager.recover();
+    deps.probe.mockClear();
+    deps.probe.mockRejectedValueOnce(new PondTrustError());
+    const check = manager.recover();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(await check).toBeNull();
+    expect(deps.probe).toHaveBeenCalledTimes(1);
+    expect(manager.current.state).toBe('trust');
+    manager.environment(false, false);
+  });
+
+  it('is logged as a warning when another route answers instead', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { deps, manager } = fixture();
+    await manager.configure(profile, pin); await manager.recover();
+    expect(warn).not.toHaveBeenCalled();
+    deps.probe.mockRejectedValueOnce(new PondTrustError());
+    expect(await manager.recover()).toBe(profile.remoteUrl);
+    expect(warn).toHaveBeenCalledWith(expect.any(String), { kind: 'route_trust_rejected', using: 'remote', discovered: false });
+    manager.environment(false, false);
   });
 });

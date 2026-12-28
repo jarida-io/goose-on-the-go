@@ -11,6 +11,7 @@
 import { ApiError } from '@/services/api-client';
 import { ChatRuns, questionAnswered, type ChatRunsDeps } from '@/services/chat-runs';
 import type { TurnNotice } from '@/services/reply-notices';
+import { StreamStalledError } from '@/services/sse';
 import type { ActiveRun, ChatFrame, SessionMessage } from '@/services/types';
 
 interface Opened {
@@ -188,6 +189,16 @@ describe('reattaching after a drop', () => {
     expect(end.reply.content).toBe('Sun all day.');
     expect(runs.get(key)).toBeUndefined();
     expect(api.streamChat).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask again when the Pond never sent headers, since it may have the question', async () => {
+    const { runs, api, stream } = harness();
+    const { ended } = runs.start(ask);
+    await settle();
+    stream.last().reject(new StreamStalledError(60_000));
+    expect((await ended).outcome).toBe('lost');
+    expect(api.streamChat).toHaveBeenCalledTimes(1);
+    expect(api.reattachRun).not.toHaveBeenCalled();
   });
 
   it('spends no attempt while the app is in the background', async () => {

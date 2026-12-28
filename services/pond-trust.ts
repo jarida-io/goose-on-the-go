@@ -39,8 +39,12 @@ export async function assertPondTrust(url: string): Promise<void> {
 export class PondTrustError extends Error {
   constructor() { super(i18n.t('connection.trust')); this.name = 'PondTrustError'; }
 }
-export async function pondTrustFailed(url: string): Promise<boolean> {
+/**
+ * Whether the certificate at `url` was refused at or after `since` (`Date.now()`), which is when the
+ * caller's own attempt began: other requests share the address, and an old refusal explains nothing now.
+ */
+export async function pondTrustFailed(url: string, since: number): Promise<boolean> {
   // No pin, so no pin can have failed: an unreachable plaintext Pond is only unreachable.
   if (isInsecureDevOrigin(url)) return false;
-  return !!await NativeModules.PondTls?.trustFailed?.(normalizeHttpsUrl(url));
+  return !!await NativeModules.PondTls?.trustFailed?.(normalizeHttpsUrl(url), since);
 }

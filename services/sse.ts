@@ -78,7 +78,10 @@ export function createSseParser(onEvent: (event: SseEvent) => void): SseParser {
   };
 }
 
-/** A stream that went quiet for longer than `idleMs`: a dropped connection, not an answer. */
+/**
+ * A stream that went quiet for longer than `idleMs`, before its headers or after: a dropped
+ * connection, not an answer. The Pond may still have taken the request.
+ */
 export class StreamStalledError extends Error {
   constructor(idleMs: number) {
     super(`stream silent for ${idleMs}ms`);

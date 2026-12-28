@@ -16,7 +16,7 @@ final class PondTls: NSObject {
   private let remoteQueue = DispatchQueue(label: "io.jarida.pond.remote")
   private func remote(_ resolve: @escaping RCTPromiseResolveBlock, _ reject: @escaping RCTPromiseRejectBlock, _ action: @escaping () throws -> Any?) {
     remoteQueue.async {
-      defer { PondURLProtocol.invalidateConnections() }
+      defer { PondURLProtocol.invalidateRemoteConnections() }
       do { let result = try action(); resolve(result) }
       catch { reject("pond_remote_unavailable", "Remote access operation failed", nil) }
     }
@@ -54,10 +54,11 @@ final class PondTls: NSObject {
     resolve(PondNetwork.hostsNetwork())
   }
 
-  @objc(trustFailed:resolver:rejecter:)
+  @objc(trustFailed:since:resolver:rejecter:)
   func trustFailed(
-    _ text: String, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock
+    _ text: String, since: Double, resolver resolve: RCTPromiseResolveBlock,
+    rejecter reject: RCTPromiseRejectBlock
   ) {
-    resolve(URL(string: text).map(PondURLProtocol.trustFailed) ?? true)
+    resolve(URL(string: text).map { PondURLProtocol.trustFailed($0, since: since) } ?? true)
   }
 }
