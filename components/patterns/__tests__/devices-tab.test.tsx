@@ -126,6 +126,45 @@ it('still calls an unreachable phone or device offline, muted', async () => {
   }
 });
 
+describe('when a device was last heard from', () => {
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const lock: Device = { id: 'door', name: 'Door', device_type: 'lock', is_online: false, registered_at: '2026-12-01T09:00:00Z' };
+
+  it('is a line of its own under an unreachable device and a closed dashboard', async () => {
+    expect(texts(await open([{ ...lock, last_seen: hoursAgo(3) }]))).toContain('Last seen 3h ago');
+    expect(texts(await open([{ ...lock, device_type: 'desktop', last_seen: hoursAgo(49) }]))).toContain('Last open 2d ago');
+    expect(texts(await open([{ ...lock, last_seen: hoursAgo(0) }]))).toContain('Last seen just now');
+  });
+
+  it('says since when for one never heard from', async () => {
+    expect(texts(await open([{ ...lock, last_seen: null }]))).toContain('Never seen since Dec 1');
+  });
+
+  it('is left out for an online device, and when the Pond sent nothing that can be read', async () => {
+    const quiet: Device[] = [
+      { ...lock, is_online: true, last_seen: hoursAgo(0) },
+      { ...lock, registered_at: undefined },
+      { ...lock, last_seen: 'soon' },
+    ];
+    for (const device of quiet) {
+      expect(texts(await open([device])).filter((words) => /^(Last|Never) /.test(String(words)))).toEqual([]);
+    }
+  });
+
+  it.each([
+    ['the sheet that edits it', 'owner'],
+    ['the sheet that only shows it', 'guest'],
+  ] as const)('is written out in full on %s', async (_sheet, role) => {
+    act(() => setCaller({ memberId: 'amina', role }));
+    const last_seen = '2026-12-20T09:14:00Z';
+    const tree = await open([{ ...lock, last_seen }]);
+    const card = tree.root.findAll((n) => n.props.onEdit && n.props.device?.id === lock.id)[0];
+    await act(async () => card.props.onEdit(card.props.device));
+    const full = new Date(last_seen).toLocaleString('en', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    expect(texts(tree).flat()).toEqual(expect.arrayContaining(['Last seen', full]));
+  });
+});
+
 it('says a device this phone may not use is that, with its switch greyed out', async () => {
   mockNoAccess = new Set(['lamp']);
   const tree = await open([{ id: 'lamp', name: 'Lamp', is_online: true, capabilities: ['power'] }]);

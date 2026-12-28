@@ -4,7 +4,7 @@
  * Those are the two things `PUT /devices/{id}` lets a person set. The room is picked from the
  * household's rooms, or typed, and a name no room has yet becomes a new room on save. No room is a
  * choice too, and it puts the device under Unassigned. A device this phone may not change is shown,
- * not edited, with why.
+ * not edited, with why. Either way it says when the Pond last heard from the device, in full.
  */
 
 import React, { useState } from 'react';
@@ -12,6 +12,7 @@ import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { InkButton, InkChip, InkFormField, InkInput, InkNotice, InkSheet, InkText } from '@/components/ui/ink';
 
+import { useLastSeen } from '@/components/patterns/device-last-seen';
 import { confirm, reject } from '@/services/haptics';
 import type { Device, Room } from '@/services/types';
 import { Spacing } from '@/constants/spacing';
@@ -37,6 +38,7 @@ export interface DeviceEditSheetProps {
 export function DeviceEditSheet({ device, rooms, roomsEditable, refused, onClose, onSave, roomNamed }: DeviceEditSheetProps) {
   const { t } = useTranslation();
   const refusal = useRefusal();
+  const seen = useLastSeen()(device);
   const unlinked = useCaller()?.role === null;
   const [name, setName] = useState(device.name);
   // Typed, or set by a chip: a name, which is matched to a room, or made one, on save.
@@ -74,12 +76,19 @@ export function DeviceEditSheet({ device, rooms, roomsEditable, refused, onClose
     onClose();
   };
 
+  const lastSeen = seen ? (
+    <InkFormField label={seen.label}>
+      <InkText>{seen.full}</InkText>
+    </InkFormField>
+  ) : null;
+
   if (refused) {
     return (
       <InkSheet open onClose={onClose} title={device.name}>
         <InkFormField label={t('deviceEdit.room')}>
           <InkText>{room || t('devices.roomUnassigned')}</InkText>
         </InkFormField>
+        {lastSeen}
         <InkText size="sm" tone="tertiary">{refused}</InkText>
       </InkSheet>
     );
@@ -116,6 +125,8 @@ export function DeviceEditSheet({ device, rooms, roomsEditable, refused, onClose
       ) : (
         <InkText size="sm" tone="tertiary">{t('deviceEdit.roomReadOnly')}</InkText>
       )}
+
+      {lastSeen}
 
       {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
 

@@ -58,7 +58,8 @@ import { useDeviceLinks } from '@/view-models/use-device-links';
 import { DeviceLinkRequests } from '@/components/pond/device-link-requests';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { DeviceEditSheet } from '@/components/patterns/device-edit-sheet';
-import { isUnavailable } from '@/models/content-state';
+import { useLastSeen } from '@/components/patterns/device-last-seen';
+import { isKnown, isUnavailable } from '@/models/content-state';
 import { isPlaceable } from '@/models/setup-rooms';
 import { useContentState } from '@/view-models/use-content-state';
 import type { TranslationKey } from '@/services/i18n';
@@ -96,6 +97,7 @@ const DeviceCard = React.memo(function DeviceCard({
   const canPower = supports(device, 'power');
   const on = power ?? false;
   const lit = on && device.is_online;
+  const seen = useLastSeen()(device);
 
   const handleToggle = useCallback(
     (next: boolean) => {
@@ -144,6 +146,7 @@ const DeviceCard = React.memo(function DeviceCard({
       <Text style={[styles.detail, (offline || noAccess || waiting !== undefined) && styles.detailMuted]}>
         {detail}
       </Text>
+      {!device.is_online && seen ? <Text style={[styles.detail, styles.detailMuted]}>{seen.line}</Text> : null}
     </InkCard>
   );
 });
@@ -314,13 +317,16 @@ export default function DevicesTab() {
 
       {subMenu === 'smart' ? (
         <>
-          <View style={styles.header}>
-            <Text style={styles.subtitle} numberOfLines={1}>
-              {t('devices.count', { count: total })}
-              {total > 0 ? ` · ${t('devices.online', { count: data.onlineCount })}` : ''}
-              {data.staleFor ? ` · ${t('devices.updatedAgo', { ago: data.staleFor })}` : ''}
-            </Text>
-          </View>
+          {/* No count for a list that was not read. */}
+          {isKnown(state) ? (
+            <View style={styles.header}>
+              <Text style={styles.subtitle} numberOfLines={1}>
+                {t('devices.count', { count: total })}
+                {total > 0 ? ` · ${t('devices.online', { count: data.onlineCount })}` : ''}
+                {data.staleFor ? ` · ${t('devices.updatedAgo', { ago: data.staleFor })}` : ''}
+              </Text>
+            </View>
+          ) : null}
 
           {/* Room tabs, derived from the rooms devices are actually in. The
               view-model returns none when there is only one room to show. A tab
