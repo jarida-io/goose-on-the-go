@@ -4,7 +4,7 @@
  * was made discoverable on request; scanning from this app, that screen is never open. So the app
  * asks Android for a short discoverable window first; Android shows its own prompt, and the Pond's
  * scan runs once that prompt is answered. Measured on the Jetson on 2026-12-17: the phone was
- * invisible to the scan until discoverable, then found as "Emmanuel's A57".
+ * invisible to the scan until discoverable, then found as "Brian's A57".
  */
 import { AppState, Linking, PermissionsAndroid, Platform, type AppStateStatus } from 'react-native';
 
