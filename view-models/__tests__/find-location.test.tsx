@@ -25,7 +25,7 @@ jest.mock('@/services/api-client', () => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const fix = { kind: 'fix', latitude: -1.19, longitude: 36.74, accuracy_m: 14, name: 'Ndenderu' };
+const fix = { kind: 'fix', latitude: -0.72, longitude: 36.43, accuracy_m: 14, name: 'Naivasha' };
 const trees: ReactTestRenderer[] = [];
 
 async function mount() {
@@ -48,14 +48,14 @@ afterEach(() => {
 
 it('at home, asks for the phone location and the Pond saves it in place of anything', async () => {
   mockFix.mockResolvedValue(fix);
-  mockSend.mockResolvedValue({ applied: true, name: 'Ndenderu', latitude: -1.19, longitude: 36.74 });
+  mockSend.mockResolvedValue({ applied: true, name: 'Naivasha', latitude: -0.72, longitude: 36.43 });
   const view = await mount();
   let found: unknown;
   await act(async () => { found = await view.vm.run(''); });
   expect(mockFix).toHaveBeenCalledWith(true);
   expect(mockSend).toHaveBeenCalledWith(fix, true);
-  expect(found).toEqual({ kind: 'saved', name: 'Ndenderu' });
-  expect(view.vm.message).toBe(i18n.t('settings.location.fromPhone', { name: 'Ndenderu' }));
+  expect(found).toEqual({ kind: 'saved', name: 'Naivasha' });
+  expect(view.vm.message).toBe(i18n.t('settings.location.fromPhone', { name: 'Naivasha' }));
   expect(mockDetect).not.toHaveBeenCalled();
 });
 
