@@ -2,7 +2,7 @@
  * Telling the Pond where home is, from this phone, at home.
  *
  * A Pond has no GPS: without a typed place it takes its time zone's city, and a typed place is
- * that town's centre, so a household in Ndenderu got Nairobi's weather. This phone has a real fix.
+ * that town's centre, so a household in Naivasha got Nairobi's weather. This phone has a real fix.
  * It sends one (`PUT /location/device`) only while it reaches the Pond on the household network:
  * the caller checks the connection is `local`, and the Pond refuses a fix from anywhere else
  * (`not_on_home_network`), so a phone away from home never moves the household.

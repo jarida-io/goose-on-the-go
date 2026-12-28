@@ -94,7 +94,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const HEARD = { heard: { text: 'how far is Ndenderu', by: 'whisper' as const } };
+const HEARD = { heard: { text: 'how far is Naivasha', by: 'whisper' as const } };
 
 function answers(done: Partial<ChatFrame>) {
   pond.streamChat.mockImplementation(async (_body, onFrame: OnFrame) => {
@@ -121,7 +121,7 @@ describe('the words heard in a voice note', () => {
     pond.listSessionMessages.mockResolvedValue(saved());
     const screen = await mount();
     await ask(screen);
-    expect(screen.vm.data.messages.map((m) => m.note?.heard)).toEqual(['how far is Ndenderu', undefined]);
+    expect(screen.vm.data.messages.map((m) => m.note?.heard)).toEqual(['how far is Naivasha', undefined]);
 
     await pass(60_000);
     expect(pond.listSessionMessages).toHaveBeenCalledTimes(1);
@@ -135,7 +135,7 @@ describe('the words heard in a voice note', () => {
     expect(screen.vm.data.messages[0].note).toBeUndefined();
 
     await pass(3_000);
-    expect(screen.vm.data.messages.map((m) => m.note?.heard)).toEqual(['how far is Ndenderu', undefined]);
+    expect(screen.vm.data.messages.map((m) => m.note?.heard)).toEqual(['how far is Naivasha', undefined]);
   });
 
   it('are given up on when that read fails too', async () => {
@@ -157,7 +157,7 @@ describe('the words heard in a voice note', () => {
     const again = await mount();
     await act(async () => again.vm.actions.open('s1'));
     const shown = [
-      ['m1', 'how far is Ndenderu'],
+      ['m1', 'how far is Naivasha'],
       ['m2', undefined],
     ];
     await pass(100);

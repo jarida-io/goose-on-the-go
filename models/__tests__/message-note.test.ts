@@ -33,7 +33,7 @@ describe('readNote', () => {
 
 describe('what Goose heard', () => {
   it('is read as words, and is nothing without any', () => {
-    expect(readNote({ heard: { text: 'how far is Ndenderu', by: 'whisper' } })).toEqual({ heard: 'how far is Ndenderu' });
+    expect(readNote({ heard: { text: 'how far is Naivasha', by: 'whisper' } })).toEqual({ heard: 'how far is Naivasha' });
     expect(readNote({ heard: { text: ' ', by: 'whisper' } })).toBeNull();
   });
 

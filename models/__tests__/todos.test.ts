@@ -50,7 +50,7 @@ const sources = readHookSources({
     { id: 'bad', label: 'Nowhere', lat: 200, lng: 0 },
   ],
   sources: [
-    { id: 'presence-e', kind: 'presence', label: 'Emmanuel', events: [{ id: 'arrive', label: 'gets home' }] },
+    { id: 'presence-e', kind: 'presence', label: 'Brian', events: [{ id: 'arrive', label: 'gets home' }] },
     { id: 'c-gmail', kind: 'connector', label: 'Gmail', events: [{ id: 'from', label: 'gets an email from someone you name' }] },
     { id: 'z', kind: 'satellite', label: 'Orbit', events: [{ id: 'x', label: 'y' }] },
     { id: 'quiet', kind: 'device', label: 'TV', events: [] },
@@ -175,7 +175,7 @@ describe('hook sources and phrases', () => {
   it('makes a connector’s event a connector hook and anything else an event hook', () => {
     expect(hookOnSource(sources.sources[1], 'from').spec).toEqual({ kind: 'connector', connectorId: 'c-gmail', event: 'from', filter: null });
     expect(hookOnSource(sources.sources[0], 'arrive').spec).toEqual({ kind: 'event', sourceId: 'presence-e', event: 'arrive' });
-    expect(hookPhrase(hookOnSource(sources.sources[0], 'arrive'), sources)).toEqual({ key: 'goose.hook.event', params: { source: 'Emmanuel', event: 'gets home' } });
+    expect(hookPhrase(hookOnSource(sources.sources[0], 'arrive'), sources)).toEqual({ key: 'goose.hook.event', params: { source: 'Brian', event: 'gets home' } });
   });
 
   it('says a repeat by its days', () => {
