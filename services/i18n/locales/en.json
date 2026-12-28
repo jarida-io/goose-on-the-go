@@ -6381,6 +6381,18 @@
       "seeAll": "All ideas"
     }
   },
+  "deviceLinks": {
+    "title": "Asking to be yours",
+    "hint": "Approve only if this is your dashboard: it will show your conversations.",
+    "asked": "Asked {{when}}. Approve only if this is your dashboard.",
+    "unnamed": "A dashboard",
+    "approve": "Approve",
+    "decline": "Decline",
+    "approved": "The dashboard is yours now",
+    "declined": "Declined",
+    "answerFailed": "Could not answer the dashboard",
+    "readFailed": "Could not check for dashboards asking to be yours"
+  },
   "pairingLock": {
     "pinPlaceholder": "6 to 12 digits",
     "loading": "Reading the pairing lock",

@@ -43,6 +43,8 @@ import { selectionTick, toggle } from '@/services/haptics';
 import { deviceStyle } from '@/constants/device-style';
 import { ALL_ROOMS, UNASSIGNED_ROOM, isAppWindow, roomLabel, supports, useDevices } from '@/view-models/use-devices';
 import { lockSummaryWords, usePairingLockSummary } from '@/view-models/use-pairing-lock';
+import { useDeviceLinks } from '@/view-models/use-device-links';
+import { DeviceLinkRequests } from '@/components/pond/device-link-requests';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { DeviceEditSheet } from '@/components/patterns/device-edit-sheet';
 import { isUnavailable } from '@/models/content-state';
@@ -184,6 +186,7 @@ export default function DevicesTab() {
   const router = useRouter();
   const { data, loading, failed, error, actions } = useDevices();
   const pairing = usePairingLockSummary();
+  const deviceLinks = useDeviceLinks();
   // A pull draws its own spinner at the top of the list, so the one in the
   // list body stands down while it runs rather than showing two.
   const [pulling, setPulling] = useState(false);
@@ -206,6 +209,7 @@ export default function DevicesTab() {
   );
 
   const refreshPairing = pairing.actions.refresh;
+  const refreshLinks = deviceLinks.refresh;
   const handleRefresh = useCallback(() => {
     void selectionTick();
     void actions.refresh();
@@ -215,11 +219,11 @@ export default function DevicesTab() {
   const handlePull = useCallback(async () => {
     setPulling(true);
     try {
-      await Promise.all([actions.refresh(), refreshPairing()]);
+      await Promise.all([actions.refresh(), refreshPairing(), refreshLinks()]);
     } finally {
       setPulling(false);
     }
-  }, [actions, refreshPairing]);
+  }, [actions, refreshPairing, refreshLinks]);
 
   const handleEdit = useCallback((device: Device) => {
     void selectionTick();
@@ -468,6 +472,8 @@ export default function DevicesTab() {
             </View>
           </InkCard>
         ) : null}
+
+        <DeviceLinkRequests links={deviceLinks} />
 
         {pairing.data ? (
           <InkCard
