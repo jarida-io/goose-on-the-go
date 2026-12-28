@@ -5,7 +5,7 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import '@/services/i18n';
+import i18n from '@/services/i18n';
 import SchedulesTab from '@/app/(tabs)/schedules';
 import ScheduleDetailScreen from '@/app/(stack)/schedule-detail';
 import VisionAutomationsScreen from '@/app/(stack)/vision-automations';
@@ -73,9 +73,11 @@ const mockPorch: Rule = {
   made_by: 'grace',
 };
 
+let mockShown: Schedule = mockBriefing;
+
 jest.mock('@/view-models/use-schedule-detail', () => ({
   useScheduleDetail: () => ({
-    schedule: mockBriefing,
+    schedule: mockShown,
     loading: false,
     missing: false,
     error: null,
@@ -111,6 +113,7 @@ afterEach(() => {
     setCaller(undefined);
   });
   tree = undefined;
+  mockShown = mockBriefing;
 });
 
 async function shown(caller: Caller | undefined, element: React.ReactElement): Promise<string> {
@@ -170,6 +173,37 @@ describe("a schedule's screen", () => {
     expect(switches()).toBe(1);
     expect(text).toContain('Edit');
     expect(text).toContain('Delete');
+  });
+});
+
+describe('a schedule set by a voice the Pond did not recognise', () => {
+  const setBy = i18n.t('schedule.card.byUnknown');
+  const note = i18n.t('schedule.detail.byUnknownNote');
+  const cardOf = (schedule: Schedule) => (
+    <ScheduleCard schedule={schedule} canRun phoneZone="Africa/Nairobi" onOpen={jest.fn()} onSetPaused={jest.fn()} onRunNow={jest.fn()} />
+  );
+
+  it('says so on its card, and leaves a member the switch', async () => {
+    expect(await shown(MEMBER, cardOf({ ...mockBriefing, made_by: null, by_unknown: true }))).toContain('Set by someone Goose did not recognise');
+    expect(switches()).toBe(1);
+  });
+
+  it('says on its screen what it can use, and lets a member edit it to take it over', async () => {
+    mockShown = { ...mockBriefing, made_by: null, by_unknown: true };
+    const text = await shown(MEMBER, <ScheduleDetailScreen />);
+    expect(text).toContain('Set by someone Goose did not recognise');
+    expect(text).toContain("It can only use what guests can. Edit and save it, changed or not, to make it the home's own.");
+    expect(text).toContain('Edit');
+  });
+
+  it.each([['a Pond that does not mark it', undefined], ['one the home set', false]])('draws nothing for %s', async (_, by_unknown) => {
+    const schedule: Schedule = { ...mockBriefing, made_by: null, by_unknown };
+    expect(await shown(MEMBER, cardOf(schedule))).not.toContain(setBy);
+    await act(async () => tree!.unmount());
+    mockShown = schedule;
+    const text = await shown(MEMBER, <ScheduleDetailScreen />);
+    expect(text).not.toContain(setBy);
+    expect(text).not.toContain(note);
   });
 });
 

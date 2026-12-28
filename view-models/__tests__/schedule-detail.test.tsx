@@ -187,6 +187,22 @@ describe('editing it', () => {
     expect(pond.updateSchedule).not.toHaveBeenCalled();
   });
 
+  /** A routine has no words to send, and the Pond clears its mark on any save. */
+  it('sends an unchanged save of a routine an unknown voice set, which makes it the home\'s own', async () => {
+    const routine: Schedule = { ...BRIEF, kind: { type: 'routine', actions: [{ type: 'device_power', device_id: 'porch-lamp', on: true }] } };
+    pond.listSchedules.mockResolvedValue([{ ...routine, by_unknown: true }]);
+    pond.updateSchedule.mockResolvedValue({ ...routine, by_unknown: false });
+    const m = await mount();
+    let refused: string | null = 'unset';
+    await act(async () => {
+      refused = await m.vm.actions.update({});
+    });
+    expect(pond.updateSchedule).toHaveBeenCalledWith('daily-brief', {});
+    expect(refused).toBeNull();
+    expect(m.vm.schedule?.by_unknown).toBe(false);
+    expect(currentSnackbar()).toMatchObject({ message: i18n.t('schedule.detail.saved'), tone: 'success' });
+  });
+
   /** A 400 names the field the scheduler disliked, so that is what the form shows. */
   it('hands back why the Pond refused, and keeps the schedule as it was', async () => {
     pond.updateSchedule.mockRejectedValue(new ApiError('x', 400, null, 'invalid cron expression'));

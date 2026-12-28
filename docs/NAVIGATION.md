@@ -282,6 +282,10 @@ with the markdown taken out (`runPreview`) and how long it took in words
 (`formatRunDuration`, both in `models/schedule.ts`); a run with more than that
 opens in place to all of it, drawn by the chat's markdown renderer, and each
 run opens and closes on its own (`components/patterns/schedule-run-row.tsx`).
+One set or reworded by a voice the Pond did not recognise (`by_unknown`) says so where the maker's
+name goes, and its screen adds that it can only use what guests can until a member
+saves it, changed or not. Saving a prompt always sends the words the form showed, so nothing reworded
+meanwhile is taken over unseen. An older Pond sends no such mark, and nothing is drawn.
 An automation's card opens its edit sheet,
 which also deletes it. Opened with `?schedule_id=…`, as a schedule notification
 does, the list goes straight on to that schedule's screen, with the list left
