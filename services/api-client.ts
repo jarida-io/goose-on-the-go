@@ -136,6 +136,7 @@ import { timeoutSignal } from './http';
 import { readSse, type SseEvent } from './sse';
 import type { ServerNotification } from './notification-stream';
 import type {
+  TurnPlace,
   RoomVoiceEvent,
   VoiceAgent,
   VoiceAgentPatch,
@@ -744,10 +745,10 @@ export class PondApiClient {
   }
 
   /** Where this phone is, for each turn, while the person shares it (`services/phone-place.ts`). */
-  private turnPlace: (() => Promise<string | undefined>) | null = null;
+  private turnPlace: (() => Promise<TurnPlace | undefined>) | null = null;
 
   /** Installed at launch by `loadPhonePlacePreference`, which keeps location out of this client. */
-  setTurnPlace(source: () => Promise<string | undefined>) {
+  setTurnPlace(source: () => Promise<TurnPlace | undefined>) {
     this.turnPlace = source;
   }
 
@@ -1460,7 +1461,11 @@ export class PondApiClient {
     const res = await this.open('/api/v1/chat/stream', {
       method: 'POST',
       headers: { Accept: 'text/event-stream' },
-      body: JSON.stringify(place ? { ...body, device_place: place } : body),
+      body: JSON.stringify({
+        ...body,
+        ...(place?.name ? { device_place: place.name } : {}),
+        ...(place ? { device_place_at: place.at } : {}),
+      }),
       signal,
     });
     const stream = askAwareStream(onFrame);

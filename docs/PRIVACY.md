@@ -187,9 +187,13 @@ never move your household.
 
 **Telling Goose where you are (off unless you turn it on).** If you turn on Tell Goose where
 this phone is, each message you send carries the name of the place your phone is in, such as
-"Westlands, Nairobi", so Goose can say where you are and not only where home is. Only the name
-is sent, never your coordinates, and only to your Pond, which uses it for that one message. The
-name is looked up at most every five minutes, while you are sending a message.
+"Westlands, Nairobi", and its position rounded to about 1 kilometre, so Goose can answer for
+where you are and not only for home. Your exact position is not sent. Both go to your Pond, which
+uses them for that one message. When you ask for the weather, your Pond asks the weather service
+with the rounded position; that request comes from your Pond and does not say who is asking.
+What Goose answers, which can name the place, stays in the conversation on your Pond. The place
+is looked up at most every five minutes, only while you are sending a message, and can be a
+position your phone already had from the last ten minutes.
 
 **Places you save for reminders.** When you save a place for a reminder, such as home or the
 office, its position goes to your Pond, which keeps it with your reminders. If you then allow the

@@ -311,6 +311,12 @@ export interface DocumentAttachment {
   name: string;
 }
 
+/** Where this phone is, for one turn (`services/phone-place.ts`): rounded to about 1 km, and named if it could be. */
+export interface TurnPlace {
+  name?: string;
+  at: { lat: number; lon: number };
+}
+
 /**
  * `POST /api/v1/chat/stream`. The only chat route that honours `images` and
  * `voice_mode`: `/chat` parses both and then drops them.
@@ -336,6 +342,8 @@ export interface ChatStreamRequest {
   card?: { kind: string; id: string };
   /** Where this phone is, by name, while the person has turned on telling Goose (`phone-place.ts`). */
   device_place?: string;
+  /** The same place's position, rounded to 2 decimals (about 1 km). An older Pond ignores it. */
+  device_place_at?: TurnPlace['at'];
   /** Asked from a locked phone: the Pond runs the turn with no personal data or tools. */
   device_locked?: boolean;
 }

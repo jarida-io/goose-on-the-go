@@ -135,6 +135,16 @@ describe('the forecast card', () => {
     expect(texts(tree)).toEqual(['Nairobi, Kenya', '19°', 'Mainly clear', 'Feels like 20° · Humidity 78% · Wind 8 km/h']);
   });
 
+  it.each([
+    ['home', 'Nairobi, Kenya · Home'],
+    ['phone', 'Nairobi, Kenya · Where your phone is'],
+  ])('says beside the place that the weather is for %s, now and for the week', (place_kind, words) => {
+    const now = render([tool('get_current_weather', { location: 'Nairobi, Kenya', temperature: 19, place_kind })]);
+    expect(texts(now)[0]).toBe(words);
+    const week = render([tool('get_weather_forecast', { location: 'Nairobi, Kenya', forecast: forecastDays(2), place_kind })]);
+    expect(texts(week)[0]).toBe(words);
+  });
+
   it('folds a payload with nothing to draw into the chip, never an empty card', () => {
     const empty = tool('get_weather_forecast', { location: 'Nairobi, Kenya', forecast: [] });
     const tree = render([empty]);

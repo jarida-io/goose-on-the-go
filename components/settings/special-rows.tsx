@@ -179,8 +179,8 @@ export function LocationRows({ settings, vm }: SpecialProps) {
 }
 
 /**
- * "Tell Goose where this phone is": this phone's place, by name, with each message, so Goose can
- * say where the person is and not only where home is. Off until turned on (`usePhonePlace`).
+ * "Tell Goose where this phone is": this phone's place, by name and to about 1 km, with each
+ * message, so Goose can answer for where the person is and not only for home. Off until turned on (`usePhonePlace`).
  */
 export function PhonePlaceRow() {
   const { t } = useTranslation();

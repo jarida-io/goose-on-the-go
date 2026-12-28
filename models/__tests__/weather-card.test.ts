@@ -53,6 +53,7 @@ describe('readWeatherCard', () => {
     expect(readWeatherCard(CURRENT)).toEqual({
       kind: 'current',
       location: 'Nairobi, Kenya',
+      placeKind: null,
       temperature: 19.2,
       condition: 'Mainly clear',
       feelsLike: 20.4,
@@ -60,6 +61,14 @@ describe('readWeatherCard', () => {
       wind: 8.1,
       isDay: true,
     });
+  });
+
+  it('reads whose weather it is on both cards, and only the kinds it knows', () => {
+    for (const payload of [CURRENT, WEEK]) {
+      expect(readWeatherCard({ ...payload, place_kind: 'home' })?.placeKind).toBe('home');
+      expect(readWeatherCard({ ...payload, place_kind: 'phone' })?.placeKind).toBe('phone');
+      expect(readWeatherCard({ ...payload, place_kind: 'office' })?.placeKind).toBeNull();
+    }
   });
 
   it('reads a forecast as the forecast card, every day in order', () => {

@@ -115,7 +115,7 @@ What the app sends it, beyond the control traffic of the screens themselves:
 | Photos and files the user attaches | When the user picks or takes one for a message | `services/media.ts` |
 | The device's location | Once, when the user asks for a ride fare | `view-models/use-ride.ts` (`locateHere`), `services/api-client.ts` (`POST /api/v1/rides/quote`) |
 | The device's location, as the home's | At home only, on the Pond's own network: when the user takes the offer shown once per launch while the Pond's location is a guess and location is already allowed, or taps Find my location | `services/home-location.ts`, `services/api-client.ts` (`PUT /api/v1/location/device`) |
-| The name of the place the device is in | With each message, only while the user has turned on Tell Goose where this phone is | `services/phone-place.ts`, `services/api-client.ts` (`streamChat`, `device_place`) |
+| The name of the place the device is in, and its position rounded to 2 decimals (about 1 km) | With each message, only while the user has turned on Tell Goose where this phone is | `services/phone-place.ts`, `services/api-client.ts` (`streamChat`, `device_place`, `device_place_at`) |
 
 Each is described under its own heading below.
 
@@ -215,7 +215,7 @@ Verified against the dependency list rather than asserted: there is no analytics
 crash reporter, no advertising or attribution SDK, and no tracking library of any kind in
 `package.json`. There is no contacts access and no advertising identifier. Location is read
 only for a ride fare, at home to tell the household's own Pond where home is, if the user turns it on
-to name the place the phone is in, and to watch the places the user saves for reminders, below.
+to say which place the phone is in, and to watch the places the user saves for reminders, below.
 
 The Android build does carry Google code that reports on itself (found 2026-11-09 in the release
 runtime classpath, listed in `assets/legal/open-source.json`): `com.google.mlkit:barcode-scanning`
@@ -283,12 +283,15 @@ for. It is read for three things in the foreground, and one in the background:
   the offer (`app/_layout.tsx`, `HomeLocationSync`). Find my location in Settings
   asks for permission and replaces whatever the Pond had. The Pond stores the place rounded to
   about 110 m. Nothing is kept on the phone.
-- **Where the phone is**, by name. Tell Goose where this phone is (Settings, off until the user
+- **Where the phone is**, by name and to about 1 km. Tell Goose where this phone is (Settings, off until the user
   turns it on, which asks for foreground permission) sends the name of the place the phone is in
-  ("Westlands, Nairobi") with each message, so the assistant can say where the user is.
-  `services/phone-place.ts` takes a balanced-accuracy fix at most every five minutes while a
-  message is being sent, names it with the phone's system geocoder, and drops the coordinates:
-  only the name reaches the household's own Pond, which keeps it for that turn. The switch is
+  ("Westlands, Nairobi") and its position rounded to 2 decimals with each message, so the assistant can say where the user is.
+  `services/phone-place.ts` reads the place at most every five minutes while a message is being
+  sent: the phone's last known position when it is under ten minutes old, otherwise a
+  balanced-accuracy fix. It names it with the phone's system geocoder and rounds the position on
+  the phone, so the exact one is never sent. A position older than 15 minutes is not sent at all.
+  The household's own Pond uses both for that turn, rounds the position again, and passes the
+  rounded position to its weather service when the turn asks for the weather. The switch is
   remembered on the phone; the place is held in memory only.
 - **Places saved for reminders**, in the background. A to-do or reminder can wait on a place the
   user saves, such as home; saving one sends its position to the Pond (`addPlace`,
@@ -330,6 +333,7 @@ the user's own Pond.
 | Does your app collect or share any of the required user data types? | See below; no data is shared with third parties for advertising or analytics | no such SDK exists in the tree |
 | Device or other IDs | Collected, not shared. Sent only to the user's own Pond | `install-id.ts`, `push-token.ts` |
 | Location → Precise location | Collected, for app functionality, optional: one reading when the user asks for a ride fare. Passed by the Pond to Uber for that ride; see open input 8 on whether Play counts that as shared | `use-ride.ts` |
+| Location → Approximate location | Collected, for app functionality, optional: a position rounded to about 1 km with each message, only while Tell Goose where this phone is is on. The Pond passes it to its weather service when asked for the weather, without saying who asks | `phone-place.ts` |
 | Photos and videos → Photos | Collected, for app functionality, optional: only photos the user picks or takes for a message, sent to the user's own Pond | `media.ts` |
 | Files and docs | Collected, for app functionality, optional: only files the user attaches, sent to the user's own Pond | `media.ts` |
 | Audio → Voice or sound recordings | Collected, for app functionality, optional: speech in voice mode, sent to the user's own Pond and deleted from the phone once sent | `use-voice.ts` |
@@ -344,6 +348,8 @@ the user's own Pond.
   not used for tracking.
 - **Location → Precise Location**: App Functionality; one reading for a ride fare the user
   asks for.
+- **Location → Coarse Location**: App Functionality; a position rounded to about 1 km with each
+  message, only while the user has Tell Goose where this phone is on.
 - **User Content → Photos or Videos**, **Audio Data**, **Other User Content** (files, and what
   the user types to Goose): App Functionality; sent only to the user's own Pond.
 - Not used for tracking, in every category above.

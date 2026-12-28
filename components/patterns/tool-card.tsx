@@ -45,6 +45,7 @@ import {
   rangeEnd,
   readWeatherCard,
   type CurrentWeather,
+  type WeatherCard,
   type WeatherForecast,
 } from '@/models/weather-card';
 import { selectionTick } from '@/services/haptics';
@@ -61,6 +62,14 @@ function bodyOf(result: string | undefined): string {
   return (result ?? '').replace(/\n+Source:\s*\S+\s*$/i, '').trim();
 }
 
+/** The place a weather card is for and, when the Pond said, whether that is home or where the phone is. */
+function WeatherPlace({ weather, fallback }: { weather: WeatherCard; fallback: string }) {
+  const { t } = useTranslation();
+  const kind = weather.placeKind;
+  const whose = kind ? t(kind === 'home' ? 'chat.tools.placeHome' : 'chat.tools.placePhone') : '';
+  return <InkEyebrow>{[weather.location || fallback, whose].filter(Boolean).join(' · ')}</InkEyebrow>;
+}
+
 function CurrentWeatherCard({ weather }: { weather: CurrentWeather }) {
   const theme = useInkTheme();
   const { t } = useTranslation();
@@ -74,7 +83,7 @@ function CurrentWeatherCard({ weather }: { weather: CurrentWeather }) {
   ].filter(Boolean);
   return (
     <View style={styles.cardBody}>
-      <InkEyebrow>{weather.location || t('chat.tools.weather')}</InkEyebrow>
+      <WeatherPlace weather={weather} fallback={t('chat.tools.weather')} />
       <View style={styles.row}>
         <GIcon name={conditionIcon(weather.condition, weather.isDay)} size={28} color={theme.color.text} />
         {weather.temperature !== null ? <Text style={big.style}>{`${Math.round(weather.temperature)}°`}</Text> : null}
@@ -108,7 +117,7 @@ function ForecastCard({ forecast }: { forecast: WeatherForecast }) {
   const rule = { borderTopWidth: theme.edge.hairlineWidth, borderTopColor: theme.color.line };
   return (
     <View style={styles.cardBody}>
-      <InkEyebrow>{forecast.location || t('chat.tools.forecast')}</InkEyebrow>
+      <WeatherPlace weather={forecast} fallback={t('chat.tools.forecast')} />
       <Text style={meta.style}>{range}</Text>
       <View>
         {shown.map((d, i) => {
