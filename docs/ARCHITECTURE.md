@@ -263,7 +263,8 @@ happens next depends on the answer:
 | Answer | What the phone does |
 |---|---|
 | Released | Forgets the Pond (`forgetPairing` in `ServerProvider`) and lands on first run. |
-| 401 or 403 | The Pond has already let this phone go: forgets it the same way, with nothing more to ask. |
+| 401 | The session may only have expired, or the answer to its renewal was lost, and the Pond still lists the phone. Renews once and asks again (`handshakeRevoke`). A renewal that gets no answer is one of the last two rows. |
+| 401 with the renewal refused too, or 403 | The Pond accepts nothing this phone holds: forgets it the same way, with nothing more to ask. If the answer to an earlier renewal was lost, the Pond may still list the phone until it is removed from the dashboard. |
 | Any other `ApiError` | The Pond answered and did not release it. Offers Try again, or Remove from this phone. |
 | No answer (network, timeout, a different machine at the address) | Offers the same two, explaining that the Pond may be off, away, reset or gone. |
 
@@ -271,12 +272,28 @@ Remove from this phone (`forgetLocally`) is never a silent fallback: it is offer
 dialog, which says the Pond will still list this phone until it is removed from the Pond's
 dashboard. It clears exactly what a sign-out clears: the identity and both tokens in SecureStorage,
 the saved addresses, the remote transport and the foreground service that carries it, the
-remote-access lapse date, tool cards, owner setup's drafts and checklist, the camera pictures held
-in memory, the chat messages still waiting to be sent, and the record of which push token was registered, so the next Pond paired in the same
-process is sent it. The camera pictures go too when the phone becomes a guest's or nobody's while it
-stays paired. The heartbeat and the notification stream stop with the identity. Until
+remote-access lapse date, and everything in `services/member-data.ts`: conversations and drafts,
+messages still waiting to be sent, tool cards, news being read aloud, sound and shared reports written to the cache
+(`services/member-files.ts`), owner setup's drafts, the camera pictures held in memory, the saved
+places the phone watches, the voices taught on it, the record of which push token was registered,
+and the rest of its `STEPS`. A new store of anything personal is cleared there and nowhere else. The
+camera pictures go too when the phone becomes a guest's or nobody's while it stays paired. The heartbeat and the notification stream stop with the identity. Until
 2026-10-27 a failed revoke was a system alert saying to try again at home, and a phone whose Pond
 had been reset or replaced stayed paired to it for good.
+
+## When the Pond signs the phone out
+
+Removing a member, or this phone, ends its session on the Pond, and the phone learns of it from a
+401 that a refresh cannot rescue. An ordinary request, an `api.open` stream and the notification
+stream all end in `signedOutByPond` in `ServerProvider`. It forgets the pairing as above and stores
+`signedOutByPond`, which `SignedOutNotice` explains on both pairing screens until the next pairing.
+`SignedOutSync` returns a stack screen to the tabs, whose gate leads to pairing.
+
+A 401 alone is not enough. A refresh that is rate limited, answered 5xx or cut off by the network
+proves nothing, so the pairing stays; so does one refused while no token was loaded. Only a refusal
+of the newest token counts, and only with no renewal under way: a request or a stream refused with a
+token since replaced retries with the new one.
+An explicit Unpair never sets the notice.
 
 ## Turns that outlive their screen
 

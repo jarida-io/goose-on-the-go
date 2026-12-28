@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { InkButton, InkCard, InkDots, InkNotice, InkSpinner, InkText, InkTitle } from '@/components/ui/ink';
 
 import { PondList } from '@/components/patterns/pond-list';
+import { SignedOutNotice } from '@/components/patterns/signed-out-notice';
 import { NearbyPonds } from '@/components/setup/nearby-ponds';
 import { PhoneName } from '@/components/setup/phone-name';
 import { GKeyboardScrollView } from '@/components/ui/g-keyboard-view';
@@ -110,6 +111,7 @@ export default function Welcome() {
           style={styles.mark}
           resizeMode="contain"
         />
+        <SignedOutNotice />
         <InkTitle level={1}>{t('bleSetup.find.title')}</InkTitle>
         <View style={styles.lede}>
           <InkText>{t('bleSetup.find.lede')}</InkText>

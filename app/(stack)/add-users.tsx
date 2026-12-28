@@ -92,7 +92,7 @@ const ProfileRow = React.memo(function ProfileRow({
 export default function AddUsersScreen() {
   const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
-  const { data, loading, failed, error, actions } = useProfiles();
+  const { data, loading, failed, error, removed, actions } = useProfiles();
   const state = useContentState({ loading, failed, hasContent: data.profiles.length > 0 });
   const ask = useConfirm();
   const caller = useCaller();
@@ -148,6 +148,11 @@ export default function AddUsersScreen() {
         <ContentUnavailable state={state} reason={error} onRetry={actions.refresh} />
       ) : error ? (
         <InkNotice tone="danger">{error}</InkNotice>
+      ) : null}
+      {removed ? (
+        <View accessibilityLiveRegion="polite">
+          <InkNotice>{removed.join(' ')}</InkNotice>
+        </View>
       ) : null}
 
       {state === 'empty' ? (

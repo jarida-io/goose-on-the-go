@@ -160,6 +160,8 @@ numerical summary of your voice and a score for each sentence you recorded, neve
 itself, so that only voices taught on it can wake it. To make that summary it uses your Pond's
 voice model, which it fetches from your Pond. Forgetting your voice, in Voice Match or by teaching
 it again, deletes it from the phone as well as from your Pond, and uninstalling the app deletes it.
+Every voice taught on a phone is also deleted from it when you unpair it, when you remove the Pond
+from it, and when your Pond signs it out.
 The wake test records you on the phone, scores the recording there, and deletes it; moments it is
 unsure of go to your Pond to be checked, as when it listens.
 

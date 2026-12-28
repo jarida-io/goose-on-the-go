@@ -13,8 +13,10 @@
  */
 
 import { useCallback, useEffect, useRef } from 'react';
-import { File, Paths } from 'expo-file-system';
+import { File } from 'expo-file-system';
 import { useReleasingSharedObjectWithLifecycle } from 'expo-modules-core';
+
+import { memberFile } from './member-files';
 
 type Audio = typeof import('expo-audio');
 type StreamBuffer = import('expo-audio').AudioStreamBuffer;
@@ -289,11 +291,10 @@ export async function endVoiceSession(): Promise<void> {
 
 let written = 0;
 
-/** Bytes to a fresh file in the cache, for an upload or a player. */
+/** Bytes to a fresh file in the cache, for an upload or a player. A sign-out deletes any still there. */
 export function cacheFile(prefix: string, bytes: Uint8Array): string {
   written += 1;
-  const file = new File(Paths.cache, `${prefix}-${Date.now().toString(36)}-${written}.wav`);
-  file.create({ overwrite: true });
+  const file = memberFile(`${prefix}-${Date.now().toString(36)}-${written}.wav`);
   file.write(bytes);
   return file.uri;
 }

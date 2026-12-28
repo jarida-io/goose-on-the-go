@@ -11,6 +11,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useServer } from '@/providers/server-provider';
 import { ApiError, api } from '@/services/api-client';
 import type { Profile } from '@/services/types';
+import type { RemovedMember } from '@/models/removed-member';
 import { describeApiError, logFailure } from './describe-error';
 import { useLive } from './use-live';
 import i18n from '@/services/i18n';
@@ -21,6 +22,8 @@ export interface UseProfiles {
   /** No read has worked yet and the last one failed: who is here is unknown, not nobody. */
   failed: boolean;
   error: string | null;
+  /** What became of the devices of whoever was removed last, a sentence each. Null before that. */
+  removed: string[] | null;
   actions: {
     add: (displayName: string, avatarEmoji?: string) => Promise<boolean>;
     remove: (id: string) => Promise<void>;
@@ -39,6 +42,7 @@ export function useProfiles(): UseProfiles {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [removed, setRemoved] = useState<string[] | null>(null);
 
   // The base URL and bearer token arrive asynchronously; fetching before they
   // land calls the default address unauthenticated and never retries.
@@ -96,13 +100,19 @@ export function useProfiles(): UseProfiles {
     async (id: string) => {
       const previous = profiles;
       setProfiles((current) => current.filter((p) => p.id !== id));
+      setRemoved(null);
+      setError(null);
       try {
-        await api.deleteProfile(id);
+        const answer = await api.deleteProfile(id);
+        console.info('[profiles] removed', { kind: 'member_removed', signedOut: answer.signedOut?.length ?? null, unlinked: answer.unlinked });
+        setRemoved(removedWords(answer));
       } catch (e) {
         logFailure('profiles', 'remove refused', e);
         setProfiles(previous);
         // The one 409 here is the owner, who cannot be removed while the home has no other.
-        setError(e instanceof ApiError && e.status === 409 ? i18n.t('people.makeOwnerFirst') : describeApiError(e));
+        if (e instanceof ApiError && e.status === 409) setError(i18n.t('people.makeOwnerFirst'));
+        else if (e instanceof ApiError && e.detail === 'revocation_unavailable') setError(i18n.t('people.removed.nothing'));
+        else setError(describeApiError(e));
       }
     },
     [profiles],
@@ -112,7 +122,18 @@ export function useProfiles(): UseProfiles {
     setProfiles((current) => current.map((p) => (p.id === id ? { ...p, picture } : p)));
   }, []);
 
-  return { data: { profiles }, loading, failed, error, actions: { add, remove, showPicture, refresh } };
+  return { data: { profiles }, loading, failed, error, removed, actions: { add, remove, showPicture, refresh } };
+}
+
+/** An older Pond names no devices, and must not be said to have signed any out. */
+function removedWords({ signedOut, unlinked }: RemovedMember): string[] {
+  if (!signedOut) return [i18n.t('people.removed.notSignedOut')];
+  return [
+    signedOut.length > 0
+      ? i18n.t('people.removed.signedOut', { devices: signedOut.join(', ') })
+      : i18n.t('people.removed.noDevices'),
+    ...(unlinked > 0 ? [i18n.t('people.removed.unlinked', { count: unlinked })] : []),
+  ];
 }
 
 function describe(e: unknown): string | null {

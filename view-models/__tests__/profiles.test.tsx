@@ -79,3 +79,27 @@ it('says the list is unknown after a first read that failed, until one works', a
   await act(async () => vm.actions.refresh());
   expect(vm.failed).toBe(false);
 });
+
+describe('what became of their phones', () => {
+  it.each([
+    ['names the devices signed out', { signedOut: ['Ada’s phone', 'Kitchen screen'], unlinked: 0 },
+      ['Signed out of your Pond: Ada’s phone, Kitchen screen.']],
+    ['says there were none, and counts those linked to nobody', { signedOut: [], unlinked: 2 },
+      ['No phone or dashboard was linked to them, so none was signed out.',
+        '2 phones or dashboards are linked to no one and are still signed in. If any was theirs, remove it in Devices.']],
+    ['claims nothing for a Pond too old to sign any out', { signedOut: null, unlinked: 0 },
+      ['This Pond did not sign their phones out. Remove them in Devices.']],
+  ])('%s', async (_name, answer, lines) => {
+    pond.deleteProfile.mockResolvedValue(answer);
+    await act(async () => vm.actions.remove('jerry'));
+    expect(vm.data.profiles).toEqual([]);
+    expect(vm.removed).toEqual(lines);
+  });
+
+  it('says nothing was removed when the Pond could not start signing them out', async () => {
+    pond.deleteProfile.mockRejectedValue(new ApiError('x → 503', 503, null, 'revocation_unavailable'));
+    await act(async () => vm.actions.remove('jerry'));
+    expect(vm.data.profiles).toEqual([JERRY]);
+    expect(vm).toMatchObject({ error: 'Nothing was removed. Try again.', removed: null });
+  });
+});

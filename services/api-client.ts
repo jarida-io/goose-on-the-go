@@ -52,6 +52,7 @@ import {
   type Todo,
   type TodoOffer,
 } from '@/models/todos';
+import { readRemovedMember, type RemovedMember } from '@/models/removed-member';
 import { readCart, readCartItem, type CartItem } from '@/models/cart';
 import { readConnector, readConnectors, type Connector } from '@/models/connectors';
 import { readAbout, readArchived, readFact, type AboutFact, type AboutProfile, type ArchivedFact } from '@/models/about';
@@ -1156,14 +1157,31 @@ export class PondApiClient {
     return body;
   }
 
-  /** Revoke the current session token on the server. */
+  /**
+   * Revoke the current session token on the server.
+   *
+   * A 401 may only mean that this token has expired, or that the answer to its renewal was lost;
+   * the Pond then still has the phone signed in. So it is renewed once and the revoke sent again,
+   * and a 401 thrown from here means the renewal was refused too. A renewal that got no answer
+   * throws as itself.
+   */
   async handshakeRevoke(): Promise<void> {
     if (!this.token) return;
-    const response = await this.send(`${this.baseUrl}/api/v1/handshake/revoke`, {
-      method: 'POST',
-      headers: this.headers(),
-      body: JSON.stringify({ token: this.token }),
-    });
+    let sentWith: string | null = this.token;
+    const revoke = () => {
+      sentWith = this.token;
+      return this.send(`${this.baseUrl}/api/v1/handshake/revoke`, {
+        method: 'POST',
+        headers: this.headers(),
+        body: JSON.stringify({ token: this.token }),
+      });
+    };
+    let response = await revoke();
+    if (response.status === 401) {
+      console.info('[unpair] kind=session_refused renewing=true');
+      response = await this.afterUnauthorized(response, revoke, () => sentWith);
+      console.info('[unpair] kind=revoke_after_renewal status=', response.status);
+    }
     if (!response.ok) throw new ApiError('Pond revocation failed', response.status, parseRetryAfter(response));
     const result = await response.json();
     // An ApiError, not a bare Error: the Pond answered, which is what tells unpairing this apart
@@ -1205,11 +1223,7 @@ export class PondApiClient {
       res = await doFetch();
     }
     if (res.status === 401) res = await this.afterUnauthorized(res, doFetch, () => sentWith);
-    // Still refused after the one refresh this client allows itself: the
-    // credentials are dead rather than stale, and no retry will revive them.
-    // Reported once here so the whole app can settle, instead of each screen
-    // discovering it separately and asking the transport to reconnect.
-    if (res.status === 401 && epoch === this.identityEpoch) this.authRevoked?.();
+    this.reportIfRevoked(res, epoch, sentWith);
     if (!res.ok) {
       const body = await errorBody(res);
       const detail = detailOf(body);
@@ -1242,6 +1256,7 @@ export class PondApiClient {
    */
   async open(path: string, init: RequestInit = {}, headersMs = STREAM_HEADERS_MS, mayGo?: () => boolean): Promise<Response> {
     const url = `${this.baseUrl}${path}`;
+    const epoch = this.identityEpoch;
     let sentWith = this.token;
     const doFetch = async () => {
       sentWith = this.token;
@@ -1259,6 +1274,7 @@ export class PondApiClient {
 
     let res = await doFetch();
     if (res.status === 401) res = await this.afterUnauthorized(res, doFetch, () => sentWith);
+    this.reportIfRevoked(res, epoch, sentWith);
     if (!res.ok) {
       const body = await errorBody(res);
       const detail = detailOf(body);
@@ -1320,21 +1336,57 @@ export class PondApiClient {
     doFetch: () => Promise<Response>,
     sentWith: () => string | null,
   ): Promise<Response> {
-    if (this.token && this.token !== sentWith()) {
+    const replaced = () => this.token !== null && this.token !== sentWith();
+    if (replaced()) {
       res = await doFetch();
       if (res.status !== 401) return res;
     }
-    if (!this.refreshToken) return res;
-    const refreshed = await this.refreshOnce();
-    if (!refreshed?.accepted) return res;
+    if (!replaced()) {
+      if (!this.refreshToken) return res;
+      const refreshed = await this.refreshOnce();
+      if (!refreshed?.accepted) return res;
+    }
     res = await doFetch();
-    // A refresh that finished while this retry was out replaced the token it carried.
-    if (res.status === 401 && this.token && this.token !== sentWith()) res = await doFetch();
+    if (res.status === 401) {
+      // A renewal started meanwhile ends the token this retry carried, before its answer is here.
+      await this.refreshInFlight;
+      if (replaced()) res = await doFetch();
+    }
     return res;
   }
 
-  /** Used by SSE without starting a competing token rotation. */
-  async refreshAuthentication(): Promise<boolean> { return !!(await this.refreshOnce())?.accepted; }
+  /**
+   * Report a 401 that outlived `afterUnauthorized`: the credentials are dead rather than stale, and
+   * no retry will revive them. Said here once so the whole app can settle, instead of each screen
+   * discovering it separately and asking the transport to reconnect.
+   *
+   * A refresh that could not complete throws before this, so a Pond restarting or a network that
+   * dropped never gets here. Nor does a request sent with no token, as while the pairing is being
+   * loaded or set up again: the Pond refused an empty hand, not this phone. A refusal of a token
+   * since replaced, or being replaced now, says nothing about the newest one, so it is only logged.
+   */
+  private reportIfRevoked(res: Response, epoch: number, sentWith: string | null): void {
+    if (res.status !== 401 || sentWith === null || epoch !== this.identityEpoch) return;
+    const renewing = this.refreshInFlight !== null;
+    if (renewing || sentWith !== this.token) {
+      console.info('[api] a refusal of replaced credentials was ignored', { kind: 'stale_refusal', renewing });
+      return;
+    }
+    this.authRevoked?.();
+  }
+
+  /**
+   * Used by SSE without starting a competing token rotation. `refused` is the token the stream was
+   * refused with: once that has been replaced there is nothing to refresh, and doing so would end
+   * the token other requests are using. False is the Pond refusing these
+   * credentials for good. Rejects when that is not known: the refresh could not complete, or no
+   * credentials are loaded just now, as while the pairing's connection is being set up again.
+   */
+  async refreshAuthentication(refused: string): Promise<boolean> {
+    if (!this.token) throw new Error('No Pond credentials are loaded');
+    if (this.token !== refused) return true;
+    return !!(await this.refreshOnce())?.accepted;
+  }
 
   /** Coalesce concurrent refreshes into the single in-flight attempt. */
   private refreshOnce(): Promise<HandshakeResponse | null> {
@@ -2905,8 +2957,9 @@ export class PondApiClient {
     });
   }
 
-  deleteProfile(id: string): Promise<void> {
-    return this.del<void>(`/api/v1/profiles/${encodeURIComponent(id)}`);
+  /** Answers what became of their phones and dashboards. */
+  async deleteProfile(id: string): Promise<RemovedMember> {
+    return readRemovedMember(await this.del<unknown>(`/api/v1/profiles/${encodeURIComponent(id)}`));
   }
 
   /** `image` is base64. 403 unless it is this phone's member's own, or that member is the owner. */

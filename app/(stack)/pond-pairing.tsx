@@ -44,6 +44,7 @@ import {
 import { isValidSetupCode, readSetupCode, type SetupCard } from '@/models/setup-card';
 import { defaultPhoneName } from '@/models/ble-setup';
 import { PairingWait } from '@/components/setup/pairing-wait';
+import { SignedOutNotice } from '@/components/patterns/signed-out-notice';
 import { PhoneName } from '@/components/setup/phone-name';
 import type { HeldPairing } from '@/models/pairing-lock';
 import type { PairingWaitDeps } from '@/view-models/use-pairing-wait';
@@ -1048,6 +1049,7 @@ export default function PondPairingScreen() {
         }
       />
       <StepIndicator current={step} />
+      {step === 0 ? <SignedOutNotice /> : null}
       {pairingError ? <Text style={styles.stepError}>{pairingError}</Text> : null}
       {notice && step === 0 && !cardSearch ? <Text style={styles.stepDesc}>{notice}</Text> : null}
       {step === 0 &&

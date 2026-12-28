@@ -132,6 +132,16 @@ describe('the notice follows the stream', () => {
     expect(presence.update).not.toHaveBeenCalled();
   });
 
+  it('tells the owner which token was refused, though a newer one is in use', () => {
+    const onAuthFailure = jest.fn();
+    connection.setLinkOwner({ onDisconnect: jest.fn(), onAuthFailure });
+    connection.connectLink(target);
+    const replaced = last();
+    connection.connectLink({ ...target, token: 'rotated' });
+    replaced.onAuthFailure?.();
+    expect(onAuthFailure).toHaveBeenCalledWith('session');
+  });
+
   it('ignores a replaced stream reporting late', async () => {
     await connection.startPresenceService();
     connection.connectLink(target);

@@ -26,6 +26,7 @@ import { InkProvider, useReduceMotion } from '@/components/ui/ink';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConnectionStatus } from '@/components/patterns/connection-status';
+import { SignedOutSync } from '@/components/patterns/signed-out-sync';
 import { NotificationsProvider } from '@/providers/notifications-provider';
 import { ThemeProvider, useTheme } from '@/providers/theme-provider';
 import { inkTheme } from '@/constants/colors';
@@ -262,6 +263,7 @@ function ThemedApp() {
             <PondSettingsSync />
             <CaptureSync />
             <CallerSync />
+            <SignedOutSync />
             <RootStack />
             <StatusBar style={isDark ? 'light' : 'dark'} />
           </ConfirmProvider>

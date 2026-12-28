@@ -72,7 +72,8 @@ it('clears the stored pairing when the Pond stops recognising this phone', async
 
   jest.mocked(SecureStorage.remove).mockClear();
   jest.mocked(Storage.remove).mockClear();
-  await act(async () => { onRevoked!(); await Promise.resolve(); });
+  // Every store is cleared before the credentials go, each in a turn of its own.
+  await act(async () => { onRevoked!(); await new Promise((resolve) => setTimeout(resolve, 0)); });
 
   const secrets = jest.mocked(SecureStorage.remove).mock.calls.map(([key]) => key);
   expect(secrets).toEqual(expect.arrayContaining(['pondIdentity', 'sessionToken', 'refreshToken']));

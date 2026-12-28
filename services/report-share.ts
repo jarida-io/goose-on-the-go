@@ -1,21 +1,22 @@
 // A long task's report, written to the cache under the Pond's file name and handed to the share sheet,
-// as log export does. The file is overwritten by the next share of the same name and never read back.
+// as log export does. The file is overwritten by the next share of the same name, never
+// read back, and deleted when the phone leaves its Pond.
 
-import { File, Paths } from 'expo-file-system';
+import { File } from 'expo-file-system';
 import { getLocales } from 'expo-localization';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 
 import { SharingUnavailableError } from './log-export';
+import { memberFile } from './member-files';
 
 export { SharingUnavailableError };
 
 /** Resolves when the sheet closes. `name` has already been checked (`reportFileName`). */
 export async function shareReportFile(name: string, body: string, type: { mimeType: string; uti: string }): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) throw new SharingUnavailableError();
-  const file = new File(Paths.cache, name);
-  file.create({ overwrite: true });
+  const file = memberFile(name);
   file.write(body);
   await Sharing.shareAsync(file.uri, { mimeType: type.mimeType, UTI: type.uti });
 }
@@ -51,7 +52,7 @@ export async function shareReportPdf(name: string, html: string): Promise<void> 
     ...pdfPage(getLocales()[0]?.regionCode),
     margins: { top: MARGIN, right: MARGIN, bottom: MARGIN, left: MARGIN },
   });
-  const file = new File(Paths.cache, name);
+  const file = memberFile(name);
   await new File(printed.uri).move(file, { overwrite: true });
   await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
 }

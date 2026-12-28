@@ -20,6 +20,8 @@ interface KokoroEntry {
 const EMPTY: KokoroEntry = { note: null, generating: false };
 const entries = new Map<string, KokoroEntry>();
 const listeners = new Set<() => void>();
+/** Ends every note being made when the phone leaves its Pond. */
+let making = new AbortController();
 
 function emit() {
   listeners.forEach((l) => l());
@@ -75,6 +77,14 @@ function mergeWavs(buffers: ArrayBuffer[]): { bytes: Uint8Array; durationMs: num
   return { bytes: out, durationMs };
 }
 
+/** Drops every note and stops those being made. Their files go with the member's others. */
+export function forgetKokoroVoiceNotes(): void {
+  making.abort();
+  making = new AbortController();
+  entries.clear();
+  emit();
+}
+
 export async function generateKokoroVoiceNote(id: string, text: string): Promise<void> {
   const current = entries.get(id);
   if (current?.generating) return;
@@ -83,20 +93,23 @@ export async function generateKokoroVoiceNote(id: string, text: string): Promise
   if (units.length === 0) return;
 
   setEntry(id, { note: current?.note ?? null, generating: true });
-  const abort = new AbortController();
+  const { signal } = making;
   try {
     const chunks: ArrayBuffer[] = [];
     for (const unit of units) {
-      const wav = await api.speak(unit.text, abort.signal, unit.last);
+      const wav = await api.speak(unit.text, signal, unit.last);
       chunks.push(wav);
     }
+    // Sound that lands after a sign-out would be a file nobody clears.
+    if (signal.aborted) return;
     const { bytes, durationMs } = mergeWavs(chunks);
-    const uri = await cacheFile('kokoro', bytes);
+    const uri = cacheFile('kokoro', bytes);
     setEntry(id, {
       note: { uri, durationMs, name: 'Goose' },
       generating: false,
     });
   } catch {
+    if (signal.aborted) return;
     setEntry(id, { note: current?.note ?? null, generating: false });
     showSnackbar({ message: i18n.t('chat.reply.readFailed'), tone: 'danger' });
   }

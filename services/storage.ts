@@ -50,6 +50,8 @@ const KEYS = {
   interestOrder: '@goose/interest-order',
   /** The paired device that answered as this phone's Pond over classic Bluetooth, tried first next time. */
   classicPond: '@goose/classic-pond',
+  /** Set when the Pond signed this phone out, so pairing can say why; cleared by the next pairing. */
+  signedOutByPond: '@goose/signed-out-by-pond',
   /** Which of My Goose's following groups the member folded away. */
   followingFolded: '@goose/following-folded',
   /** Cameras this phone shows mirrored, by id: a preference of how this phone shows them. */

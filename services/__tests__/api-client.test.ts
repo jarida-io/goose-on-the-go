@@ -207,6 +207,44 @@ describe('handshakeRevoke()', () => {
     client.setToken('test-session');
     await expect(client.handshakeRevoke()).rejects.toThrow('not acknowledged');
   });
+
+  describe('when the session is refused', () => {
+    const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+    let revokedWith: (string | null)[];
+    let renewals: number;
+    /** A Pond that takes only the session "s2", which `renew` may hand out. */
+    const pondThat = (renew: () => Response) => {
+      revokedWith = [];
+      renewals = 0;
+      setFetch(async (url: string, init: RequestInit) => {
+        if (url.endsWith('/handshake/refresh')) { renewals++; return renew(); }
+        const bearer = new Headers(init.headers).get('Authorization');
+        revokedWith.push(bearer);
+        return bearer === 'Bearer s2' ? answer(200, { revoked: true }) : answer(401, { error: 'invalid_token' });
+      });
+      const client = new PondApiClient('https://pond.local:4443');
+      client.setToken('s1');
+      client.setRefreshToken('r1');
+      return client;
+    };
+    beforeEach(() => { jest.spyOn(console, 'info').mockImplementation(() => undefined); });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('renews an expired one once and tells the Pond with the new one', async () => {
+      const client = pondThat(() => answer(200, { accepted: true, session_token: 's2', refresh_token: 'r2' }));
+      await expect(client.handshakeRevoke()).resolves.toBeUndefined();
+      expect(revokedWith).toEqual(['Bearer s1', 'Bearer s2']);
+      expect(renewals).toBe(1);
+      expect(client.signedIn).toBe(false);
+    });
+
+    it('says 401 only once the renewal is refused as well', async () => {
+      const client = pondThat(() => answer(200, { accepted: false, rejection_reason: 'invalid_or_expired_refresh' }));
+      await expect(client.handshakeRevoke()).rejects.toMatchObject({ status: 401 });
+      expect(revokedWith).toEqual(['Bearer s1']);
+      expect(renewals).toBe(1);
+    });
+  });
 });
 
 describe('local enrollment requests', () => {

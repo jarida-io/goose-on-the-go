@@ -28,7 +28,7 @@ export function onAskAnswered(listener: () => void): () => void {
   };
 }
 
-/** For tests: nothing answered. */
+/** Nothing answered: on leaving a Pond, and between tests. */
 export function resetAnsweredAsks(): void {
   bySession.clear();
 }

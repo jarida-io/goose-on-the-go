@@ -58,6 +58,8 @@ describe('the Help & Feedback screen', () => {
 
     await press(tree, "The app can't reach your Pond");
     expect(shownText(tree)).toContain('outside access is set up in Remote access');
+    // Named as the pairing screen says it, so somebody signed out finds this answer.
+    expect(shownText(tree)).toContain(i18n.t('connection.signedOutTitle').replace('Your', 'your'));
 
     await press(tree, 'Open Remote access');
     expect(mockPush).toHaveBeenCalledWith('/(stack)/remote-access');

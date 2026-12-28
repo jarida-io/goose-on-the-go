@@ -211,6 +211,65 @@ describe('concurrent 401s', () => {
     expect(refreshes).toBe(1);
     expect(revoked).not.toHaveBeenCalled();
   });
+
+  /** A Pond that takes only the newest token it issued, and a phone holding one that has run out. */
+  function expired(onRequest: (sent: string, api: PondApiClient) => Promise<unknown> | void) {
+    const pond = { refreshes: 0, current: '', answerRefresh: async () => undefined as unknown };
+    const api = new PondApiClient('https://pond.test:4000');
+    setFetch(async (url: string, init?: { headers?: Headers }) => {
+      if (url.endsWith('/handshake/refresh')) {
+        pond.current = `fresh-${++pond.refreshes}`;
+        const body = `{"accepted":true,"session_token":"${pond.current}","refresh_token":"r${pond.refreshes + 1}"}`;
+        await pond.answerRefresh();
+        return reply(body);
+      }
+      const sent = (init?.headers?.get('Authorization') ?? '').replace('Bearer ', '');
+      await onRequest(sent, api);
+      return sent === pond.current ? reply('{"devices":[]}') : reply('', { status: 401 });
+    });
+    api.setToken('stale');
+    api.setRefreshToken('refresh-1');
+    const revoked = jest.fn();
+    api.setAuthRevoked(revoked);
+    return { api, pond, revoked };
+  }
+
+  it('does not refresh for a stream refused with a token since replaced', async () => {
+    const { api, pond, revoked } = expired(() => undefined);
+    await api.listDevices();
+    await expect(api.refreshAuthentication('stale')).resolves.toBe(true);
+    expect(pond.refreshes).toBe(1);
+    // The token still in use is a different matter.
+    await expect(api.refreshAuthentication('fresh-1')).resolves.toBe(true);
+    expect(pond.refreshes).toBe(2);
+    expect(revoked).not.toHaveBeenCalled();
+  });
+
+  it('waits for a renewal that overtakes its retry, and retries with what that brings', async () => {
+    let second: Promise<boolean> | undefined;
+    const { api, pond, revoked } = expired((sent, client) => {
+      // The Pond has ended this token before it reads the retry, and the phone has not heard yet.
+      if (sent === 'fresh-1') second ??= client.refreshAuthentication('fresh-1');
+      return new Promise((r) => setTimeout(r, 5));
+    });
+    pond.answerRefresh = () => new Promise((r) => setTimeout(r, pond.refreshes > 1 ? 30 : 0));
+    await expect(api.listDevices()).resolves.toEqual([]);
+    expect(await second).toBe(true);
+    expect(revoked).not.toHaveBeenCalled();
+  });
+
+  it('never reports a refusal while a renewal is under way', async () => {
+    const renewals: Promise<boolean>[] = [];
+    const { api, pond, revoked } = expired((sent, client) => {
+      // Every retry is overtaken by one more renewal.
+      if (sent !== 'stale') renewals.push(client.refreshAuthentication(sent));
+      return new Promise((r) => setTimeout(r, 5));
+    });
+    pond.answerRefresh = () => new Promise((r) => setTimeout(r, 30));
+    await expect(api.listDevices()).rejects.toMatchObject({ status: 401 });
+    expect(revoked).not.toHaveBeenCalled();
+    await Promise.all(renewals);
+  });
 });
 
 /**
@@ -397,6 +456,15 @@ describe('a refresh that could not complete', () => {
     const { api, revoked } = expired(401);
     await expect(api.listDevices()).rejects.toMatchObject({ status: 401 });
     expect(revoked).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the same once for a stream, and not for one whose refresh could not complete', async () => {
+    const dead = expired(401);
+    await expect(dead.api.open('/api/v1/chat/stream')).rejects.toMatchObject({ status: 401 });
+    expect(dead.revoked).toHaveBeenCalledTimes(1);
+    const restarting = expired(503);
+    await expect(restarting.api.open('/api/v1/chat/stream')).rejects.toMatchObject({ status: 503 });
+    expect(restarting.revoked).not.toHaveBeenCalled();
   });
 });
 

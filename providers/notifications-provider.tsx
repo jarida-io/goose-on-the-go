@@ -130,12 +130,12 @@ export function NotificationsProvider({ children }: PropsWithChildren) {
       // warn to the console and leave the stream reconnecting into the same
       // 401, which is what made the banner alternate between connected and
       // reconnecting for as long as the app was open.
-      onAuthFailure: () => {
+      onAuthFailure: (refused) => {
         void api
-          .refreshAuthentication()
+          .refreshAuthentication(refused)
           .then((ok) => (ok ? void recover() : revoke()))
           // A refresh that could not complete -- rate limited, Pond restarting,
-          // no network -- is not a refusal. Try the stream again later; a real
+          // no network -- or that had no credentials to send is not a refusal. Try the stream again later; a real
           // refusal on that attempt still ends here as a revoke.
           .catch(() => {
             if (cancelled) return;

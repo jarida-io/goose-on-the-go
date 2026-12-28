@@ -4,14 +4,10 @@ import { loadPairedProfile, commitPairedProfile, type PondIdentity as Identity, 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
-import { forgetAllCards } from '@/services/card-cache';
-import { forgetPondImages } from '@/services/pond-images';
-import { forgetLongTasks } from '@/services/long-task-cache';
-import { forgetKeptAdminKey } from '@/services/kept-admin-key';
-import { forgetPushRegistration } from '@/services/push-token';
 import { chatOutbox } from '@/services/chat-outbox';
 import { forgetAllThreads } from '@/services/chat-threads';
-import { Storage, purgeLegacyStorage, storageFamily } from '@/services/storage';
+import { forgetMemberData } from '@/services/member-data';
+import { Storage, purgeLegacyStorage } from '@/services/storage';
 import { SecureStorage } from '@/services/secure-storage';
 import { ApiError, api, PondApiClient, type HandshakeResponse, type PairingClaim, type PairingRecovery, type SpokenCode } from '@/services/api-client';
 import type { HeldPairing } from '@/models/pairing-lock';
@@ -57,8 +53,14 @@ interface ServerContextValue {
    * if it answers. Resolves to the address now in use, or null when nothing answered.
    */
   tryAddress: (url: string) => Promise<string | null>;
-  /** Announce that the Pond has stopped recognising this phone. Terminal. */
+  /**
+   * The Pond has refused this phone's credentials for good: forget the pairing and all it kept, and
+   * remember why for the pairing screens. The one path for every such refusal. Does nothing while
+   * another pairing is being staged or the phone is already leaving.
+   */
   revoke: () => void;
+  /** This phone has no pairing because the Pond signed it out, rather than by its owner's choice. */
+  signedOut: boolean;
   profileId: string;
   /** Whether a pairing is stored, including while another pairing is being staged over it. */
   paired: boolean;
@@ -234,6 +236,9 @@ export function ServerProvider({ children }: PropsWithChildren) {
   const operation = useRef(0);
   const committing = useRef<Promise<void> | null>(null);
   const mounted = useRef(true);
+  const [signedOut, setSignedOut] = useState(false);
+  // An Unpair or a sign-out under way, whose own refused requests are not the Pond signing it out.
+  const leaving = useRef(false);
   const tokenWrite = useRef<Promise<void>>(Promise.resolve());
   const environment = useRef({ cellular: false, active: AppState.currentState === 'active' });
   const manager = useMemo(() => new ConnectionManager({
@@ -296,6 +301,9 @@ export function ServerProvider({ children }: PropsWithChildren) {
     await restoreRemoteAccess('', '').catch(() => undefined);
     operation.current++; staged.current = null; saved.current = null; setHasPairing(false); setRemoteEnabled(false);
     api.invalidateIdentity(); setIdentity(null);
+    // Before the credentials: an app closed part way through finds the pairing again at its next
+    // launch, is refused again, and finishes. The other way round, the data would stay for good.
+    await forgetMemberData();
     await tokenWrite.current.catch(() => undefined);
     await SecureStorage.remove('pondIdentity');
     await SecureStorage.remove('sessionToken'); await SecureStorage.remove('refreshToken');
@@ -304,24 +312,48 @@ export function ServerProvider({ children }: PropsWithChildren) {
     await Storage.remove('connectionProfile'); await Storage.remove('serverUrl');
     // When this Pond would drop remote access: a date about it, and wrong for the next one.
     await Storage.remove('remoteLapsesAt');
-    // The tool cards kept from its conversations are the household's too.
-    await forgetAllCards().catch(() => undefined);
-    // So are owner setup's unfinished answers and what it left on Home for later.
-    await storageFamily('setupDrafts').clear().catch(() => undefined);
-    await storageFamily('setupChecklist').clear().catch(() => undefined);
-    // So are the pictures its cameras showed, held in memory while their list scrolled.
-    forgetPondImages();
-    forgetLongTasks();
-    // A key to My Pond opens only the Pond this phone has just left.
-    await forgetKeptAdminKey().catch(() => undefined);
-    // The next Pond has never been given this phone's push token, even though it has not changed.
-    forgetPushRegistration();
-    // So are the conversations and drafts held in memory.
-    forgetAllThreads();
-    // And the messages waiting for it, on the phone and in memory. Nobody is left to send them.
-    await chatOutbox.forget();
     await manager.configure(null);
   }, [manager]);
+
+  const signedOutByPond = useCallback(() => {
+    const refused = saved.current?.identity.id;
+    // A pairing being staged owns the identity and has its own cancellation.
+    if (!refused || leaving.current || staged.current) return;
+    leaving.current = true;
+    const started = Date.now();
+    console.info('[connection] the Pond signed this phone out', { kind: 'signed_out_by_pond' });
+    manager.revoke();
+    const before = committing.current;
+    const work = (async () => {
+      await before?.catch(() => undefined);
+      if (staged.current || saved.current?.identity.id !== refused) return;
+      // Together, and before anything slow: the tab layout goes to pairing on the second, and the
+      // pairing screens say why on the first.
+      setSignedOut(true);
+      setHasPairing(false);
+      try { await Storage.setJSON('signedOutByPond', true); } catch {
+        console.warn('[connection] why this phone was signed out could not be saved', { kind: 'signed_out_by_pond' });
+      }
+      await forgetPairing();
+      console.info('[connection] signed out', { kind: 'signed_out_by_pond', ms: Date.now() - started });
+    })().catch(() => {
+      console.warn('[connection] revoked pairing could not be cleared', { kind: 'signed_out_by_pond' });
+    });
+    // A new pairing waits for this, so its credentials are not cleared with the old ones.
+    committing.current = work;
+    void work.then(() => {
+      leaving.current = false;
+      if (committing.current === work) committing.current = null;
+    });
+  }, [manager, forgetPairing]);
+
+  /** A pairing was kept: whatever ended the last one is no longer news. */
+  const clearSignedOut = useCallback(async () => {
+    setSignedOut(false);
+    try { await Storage.remove('signedOutByPond'); } catch {
+      console.warn('[connection] the sign-out notice could not be cleared', { kind: 'signed_out_by_pond' });
+    }
+  }, []);
 
   const cancelPairing = useCallback(async () => {
     await committing.current?.catch(() => undefined);
@@ -376,19 +408,7 @@ export function ServerProvider({ children }: PropsWithChildren) {
       else if (state === 'background' && !stayConnectedEnabled()) void pauseRemoteAccess();
     });
     api.setRecovery(manager.recover);
-    api.setAuthRevoked(() => {
-      manager.revoke();
-      // Unregistering the phone on the Pond should end the session here too. The
-      // tab layout redirects to pairing as soon as there is no profile, so
-      // clearing is all this has to do -- the user lands on a fresh pair rather
-      // than on a screen whose every request will fail.
-      //
-      // Not while a pairing is being staged: that flow owns the identity and has
-      // its own cancellation.
-      if (!staged.current) {
-        void forgetPairing().catch(() => console.warn('[connection] revoked pairing could not be cleared'));
-      }
-    });
+    api.setAuthRevoked(signedOutByPond);
     void (async () => {
       try {
         // Best effort: a store that cannot delete the old plaintext keys must not keep a
@@ -402,7 +422,10 @@ export function ServerProvider({ children }: PropsWithChildren) {
           // Read before any screen is told the pairing is ready, so a conversation opens with what waits in it.
           await chatOutbox.open(loaded.saved.identity.pin);
           await restore();
-        } else await manager.configure(null, '', loaded.upgrade);
+        } else {
+          if (await Storage.getJSON<boolean>('signedOutByPond').catch(() => null)) setSignedOut(true);
+          await manager.configure(null, '', loaded.upgrade);
+        }
       } catch {
         console.warn('[connection] saved profile could not be loaded');
         setSnapshot({ state: 'upgrade', url: null });
@@ -421,7 +444,7 @@ export function ServerProvider({ children }: PropsWithChildren) {
       networkSub(); appSub.remove(); manager.environment(false, false);
       api.setRecovery(null); api.setOnTokensRotated(null); api.setOnCapabilities(null);
     };
-  }, [manager, restore, invalidateOperation, resumeTransport, forgetPairing, keepRotated]);
+  }, [manager, restore, invalidateOperation, resumeTransport, signedOutByPond, keepRotated]);
 
   /**
    * Keep this phone's row in the Pond's device registry fresh while the app is open.
@@ -559,11 +582,12 @@ export function ServerProvider({ children }: PropsWithChildren) {
       setHasPairing(true);
       await turnToPond(previous?.identity.pin, next.pin);
       staged.current = null;
+      await clearSignedOut();
       await restore();
     })();
     committing.current = commit;
     try { await commit; } finally { if (committing.current === commit) committing.current = null; }
-  }, [restore, turnToPond]);
+  }, [restore, turnToPond, clearSignedOut]);
 
   const pair = useCallback(async (opts: PairOptions) => {
     const pending = staged.current;
@@ -628,11 +652,12 @@ export function ServerProvider({ children }: PropsWithChildren) {
       void rememberCapabilities(next.pin, resp.capabilities);
       setHasPairing(true);
       await turnToPond(previous?.identity.pin, next.pin);
+      await clearSignedOut();
       await restore();
     })();
     committing.current = commit;
     try { await commit; } finally { if (committing.current === commit) committing.current = null; }
-  }, [restore, turnToPond]);
+  }, [restore, turnToPond, clearSignedOut]);
 
   const requestSpokenCode = useCallback(async () => {
     const pending = staged.current;
@@ -683,19 +708,24 @@ export function ServerProvider({ children }: PropsWithChildren) {
 
   const unpair = useCallback(async () => {
     await committing.current?.catch(() => undefined);
-    await cancelRemoteAccess();
-    // Preserve the authenticated transport until the Pond has durably accepted revocation.
-    // Failure keeps the pairing available for an explicit retry -- except when the Pond
-    // refuses the session outright, which means it is already gone there and a retry can
-    // only fail the same way.
+    // Its own requests are refused once the Pond lets go, which is not the Pond signing it out.
+    leaving.current = true;
     try {
-      await api.handshakeRevoke();
-      console.info('[unpair] kind=released');
-    } catch (e) {
-      if (!(e instanceof ApiError && (e.status === 401 || e.status === 403))) throw e;
-      console.info('[unpair] kind=already_released status=', e.status);
-    }
-    await forgetPairing();
+      await cancelRemoteAccess();
+      // Preserve the authenticated transport until the Pond has durably accepted revocation.
+      // Failure keeps the pairing available for an explicit retry -- except when the Pond
+      // refuses the session and its renewal (`handshakeRevoke` tries one): this phone then holds
+      // nothing the Pond accepts, so a retry can only fail the same way. The Pond may still list
+      // the phone when the answer to an earlier renewal was lost; it is removed from there.
+      try {
+        await api.handshakeRevoke();
+        console.info('[unpair] kind=released');
+      } catch (e) {
+        if (!(e instanceof ApiError && (e.status === 401 || e.status === 403))) throw e;
+        console.info('[unpair] kind=already_released status=', e.status);
+      }
+      await forgetPairing();
+    } finally { leaving.current = false; }
   }, [forgetPairing]);
   const forgetLocally = useCallback(async () => {
     await committing.current?.catch(() => undefined);
@@ -785,10 +815,10 @@ export function ServerProvider({ children }: PropsWithChildren) {
     refreshToken: identity?.refresh ?? null, pairedPin: identity?.pin ?? null, keepRotatedTokens, connectionState: snapshot.state,
     connectionOutage: snapshot.outage ?? null,
     pondUrls: [...new Set([...(snapshot.url ? [snapshot.url] : []), ...(manager.savedProfile?.localUrls ?? [])])],
-    profileId: identity?.id ?? '', paired: hasPairing, remoteEnabled,
+    signedOut, profileId: identity?.id ?? '', paired: hasPairing, remoteEnabled,
     keepLocalOnly, hydrated, screenModes, isScreenReal, setScreenMode,
-    checkHealth, setRemoteEndpoint, recover: manager.recover, retryNow: manager.retryNow, tryAddress: manager.tryAddress, revoke: manager.revoke.bind(manager), stagePairing, cancelPairing, pair, claimPairing, recoverPairing, adoptPairing, requestSpokenCode, unpair, forgetLocally,
-  }), [snapshot, identity, hasPairing, remoteEnabled, hydrated, screenModes, isScreenReal, setScreenMode, checkHealth, setRemoteEndpoint, keepLocalOnly, keepRotatedTokens, manager, stagePairing, cancelPairing, pair, claimPairing, recoverPairing, adoptPairing, requestSpokenCode, unpair, forgetLocally]);
+    checkHealth, setRemoteEndpoint, recover: manager.recover, retryNow: manager.retryNow, tryAddress: manager.tryAddress, revoke: signedOutByPond, stagePairing, cancelPairing, pair, claimPairing, recoverPairing, adoptPairing, requestSpokenCode, unpair, forgetLocally,
+  }), [snapshot, identity, signedOut, signedOutByPond, hasPairing, remoteEnabled, hydrated, screenModes, isScreenReal, setScreenMode, checkHealth, setRemoteEndpoint, keepLocalOnly, keepRotatedTokens, manager, stagePairing, cancelPairing, pair, claimPairing, recoverPairing, adoptPairing, requestSpokenCode, unpair, forgetLocally]);
   return <ServerContext.Provider value={value}>{children}</ServerContext.Provider>;
 }
 export function useServer(): ServerContextValue {

@@ -229,7 +229,8 @@ export interface LinkTarget { baseUrl: string; token: string; deviceId: string }
 /** The provider that owns the pairing; absent while the React tree is unmounted. */
 export interface LinkOwner {
   onDisconnect: () => void;
-  onAuthFailure: () => void;
+  /** `refused` is the token the stream was refused with, which may no longer be the newest. */
+  onAuthFailure: (refused: string) => void;
 }
 
 let stream: NotificationStream | null = null;
@@ -261,7 +262,7 @@ export function connectLink(target: LinkTarget): void {
     onAuthFailure: () => {
       // The stream has stopped itself; forgetting it lets the same target be connected again.
       if (stream === opened) disconnectLink();
-      if (owner) { owner.onAuthFailure(); return; }
+      if (owner) { owner.onAuthFailure(target.token); return; }
       // Nobody here can refresh the token or clear the pairing.
       console.warn('[presence] stream refused with no app to refresh it', { kind: 'background_connection' });
     },
