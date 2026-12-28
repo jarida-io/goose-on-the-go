@@ -29,7 +29,10 @@ export interface Device {
    */
   room?: string;
   is_online: boolean;
-  last_seen?: string;
+  /** When the Pond last heard from it, RFC 3339. Null when it never has; absent from an older Pond's card. */
+  last_seen?: string | null;
+  /** When it was added to the Pond, RFC 3339. */
+  registered_at?: string;
   /**
    * What the device can be told to do, in `set_device_state`'s verbs — `power`,
    * `brightness`, `fan_speed` and the rest.

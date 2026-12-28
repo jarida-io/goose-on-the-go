@@ -5,7 +5,7 @@
  * already said the Pond was unavailable. Each case below is one of those readings, decided once.
  */
 
-import { contentState, isUnavailable, type ContentStateInputs } from '../content-state';
+import { contentState, isKnown, isUnavailable, type ContentStateInputs } from '../content-state';
 
 const base: ContentStateInputs = { loading: false, failed: false, hasContent: false, disconnected: false };
 const state = (over: Partial<ContentStateInputs>) => contentState({ ...base, ...over });
@@ -53,5 +53,11 @@ describe('contentState', () => {
     expect(isUnavailable('unreachable')).toBe(true);
     expect(isUnavailable('failed')).toBe(true);
     for (const own of ['loading', 'empty', 'ready'] as const) expect(isUnavailable(own)).toBe(false);
+  });
+
+  it('counts only a list that was read', () => {
+    expect(isKnown('ready')).toBe(true);
+    expect(isKnown('empty')).toBe(true);
+    for (const unread of ['refused', 'loading', 'unreachable', 'failed'] as const) expect(isKnown(unread)).toBe(false);
   });
 });

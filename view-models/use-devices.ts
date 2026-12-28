@@ -124,7 +124,7 @@ export function supports(device: Device, verb: string): boolean {
  * Its `is_online` says whether a window is open, so unreachable means nobody has
  * one open, not that something failed.
  */
-export function isAppWindow(device: Device): boolean {
+export function isAppWindow(device: Pick<Device, 'device_type'>): boolean {
   return device.device_type?.toLowerCase() === 'desktop';
 }
 

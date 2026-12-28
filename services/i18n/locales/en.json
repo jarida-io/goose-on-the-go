@@ -769,7 +769,17 @@
     "stateOff": "Off",
     "noAccess": "No access",
     "noAccessTo": "You don't have access to {{name}}. Ask your Pond's owner.",
-    "notDone": "{{name}} didn't do that."
+    "notDone": "{{name}} didn't do that.",
+    "lastSeen": {
+      "seen": "Last seen {{ago}}",
+      "seenNow": "Last seen just now",
+      "open": "Last open {{ago}}",
+      "openNow": "Last open just now",
+      "never": "Never seen since {{date}}",
+      "seenLabel": "Last seen",
+      "openLabel": "Last open",
+      "neverSince": "Never, since it was added on {{date}}"
+    }
   },
   "onboarding": {
     "welcomeTitle": "Goose On The Go",

@@ -165,3 +165,21 @@ describe('the forecast card', () => {
     expect(colours[0]).not.toBe(colours[1]);
   });
 });
+
+describe('the devices card', () => {
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const devices = (rows: Record<string, unknown>[]) =>
+    texts(render([{ ...tool('list_registered_devices', {}), card: { type: 'devices', data: { devices: rows } } }]));
+
+  it('says when an offline device was last seen, and nothing extra for an online one', () => {
+    const drawn = devices([
+      { name: 'Door', room: 'Hall', device_type: 'lock', is_online: false, last_seen: hoursAgo(3), registered_at: hoursAgo(99) },
+      { name: 'Lamp', room: 'Desk', device_type: 'light', is_online: true, last_seen: hoursAgo(0), registered_at: hoursAgo(99) },
+    ]);
+    expect(drawn.slice(1)).toEqual(['Door', 'Last seen 3h ago', 'Hall', 'Lamp', 'Desk']);
+  });
+
+  it('draws a card from a Pond that sends no times as it did', () => {
+    expect(devices([{ name: 'Door', room: 'Hall', device_type: 'lock', is_online: false }]).slice(1)).toEqual(['Door', 'Hall']);
+  });
+});
