@@ -117,6 +117,8 @@ export interface Message {
    * or for a live turn from its tool results as they arrive.
    */
   note?: MessageNote;
+  /** Answers only: the saved row a vote goes to, and this member's own. Absent where the Pond cannot take one. */
+  vote?: { id: string; liked: boolean | null };
 }
 
 export interface SessionSummary {

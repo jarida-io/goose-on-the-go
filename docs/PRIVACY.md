@@ -77,6 +77,18 @@ pain, and any note you add. Your Pond keeps those for you alone: only a phone li
 open them, Goose does not use them in conversations or remember them, and you can delete one day or
 all of them on the same screen. Your phone keeps no copy.
 
+If you mark an answer good or bad, your Pond keeps that mark. In conversations that belong to you, it
+also keeps the name of each tool Goose used and whether it worked, without what was asked of the tool
+or what it answered. Your Pond keeps both for you: no other member's phone is shown them, the owner's
+included, and they are not used to train anything. You can delete all of them on the Privacy screen.
+They also go when the conversation is deleted and when you are removed from your Pond.
+
+There are two limits to that. The Pond's own screen acts as the main member, so anyone using it can
+see how many ratings and tool results the main member has, see and change their ratings in the
+conversations it opens, and delete them all. And your Pond's own log, which the owner can open,
+separately notes which tools ran and whether they failed, and that a rating was given, taken back or
+deleted, never whether it was good or bad. Deleting your ratings does not clear that log.
+
 Your Pond is your hardware, in your home. Data that reaches it has not left your household,
 and we have no access to it.
 
@@ -308,6 +320,8 @@ to each store, so this section matches it]
   can remove it from this phone instead. The phone forgets the Pond and everything it kept
   from your household; the Pond still lists the phone until you remove it on the Pond's
   dashboard.
+- **Delete your ratings.** The Privacy screen shows how many ratings and tool results your Pond
+  keeps of yours, and deletes them. Your conversations stay.
 - **Your data is on your own hardware.** Deleting it is something you do on your Pond, not
   something you ask us for. We do not hold a copy.
 

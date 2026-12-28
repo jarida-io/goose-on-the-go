@@ -66,6 +66,7 @@ import {
   keepThread,
   newThread,
   onForgotten,
+  showVote,
   threadFor,
   watchThread,
   type Thread,
@@ -75,8 +76,9 @@ import type { Attachment } from '@/services/media';
 import { capabilitiesFor } from '@/services/pond-capabilities';
 import { saidNow, standing, type Said } from '@/services/said';
 import { randomUuid } from '@/services/secure-random';
+import { showSnackbar } from '@/services/snackbar';
 import type { ChatFrame, SessionMessage } from '@/services/types';
-import { describeApiError, logFailure } from '@/view-models/describe-error';
+import { describeApiError, describeRoleRefusal, logFailure, refusalReason } from '@/view-models/describe-error';
 import { createTurnQueue } from '@/view-models/turn-queue';
 import { MOCK_RESEARCH_REPLY, MOCK_TASK_REPLY } from '@/models/long-tasks-mock';
 import { mockTaskStart } from '@/view-models/use-long-task';
@@ -153,6 +155,15 @@ function wasRefused(e: unknown): boolean {
   return e instanceof HeldBackError || (e instanceof ApiError && !NO_VERDICT.includes(e.status));
 }
 
+/** Why a vote was not kept, in words. */
+function voteErrorWords(e: unknown, t: TFunction): string {
+  if (refusalReason(e) === 'not_linked') return t('chat.reply.voteNotLinked');
+  if (!(e instanceof ApiError)) return t('chat.reply.voteOffline');
+  if (e.status === 403) return describeRoleRefusal(e) ?? t('chat.reply.voteNotAllowed');
+  if (e.status === 404) return t('chat.reply.voteGone');
+  return t('chat.reply.voteFailed');
+}
+
 /** A tool row's `content` parsed as the JSON blob it stores, or null for an older, bare row. */
 function readRow(content: string): Record<string, unknown> | null {
   try {
@@ -226,6 +237,9 @@ export function toMessage(m: SessionMessage): Message | null {
   if (m.thinking?.length) message.thinking = m.thinking;
   const note = readNote(m.note);
   if (note) message.note = note;
+  // A Pond older than votes leaves the key out, and there is then nothing to vote with. It takes
+  // no vote on a reply cut short.
+  if (m.role === 'assistant' && m.liked !== undefined && !note?.interrupted) message.vote = { id: m.id, liked: m.liked };
   return message;
 }
 
@@ -311,6 +325,12 @@ export function positionsFor(messages: Message[]): BubblePosition[] {
     if (sameNext) return 'first';
     return 'only';
   });
+}
+
+/** `read` with the votes `shown` has, for a read that began before the newest of them reached the Pond. */
+function withVotesOf(shown: Message[], read: Message[]): Message[] {
+  const votes = new Map(shown.flatMap(({ vote }) => (vote ? [[vote.id, vote] as const] : [])));
+  return read.map((m) => (m.vote ? { ...m, vote: votes.get(m.vote.id) ?? m.vote } : m));
 }
 
 /**
@@ -411,6 +431,8 @@ export interface UseChat {
      * in this conversation; passing it over only records that.
      */
     answerOffer: (messageId: string, take: boolean) => Promise<void>;
+    /** Mark an answer good or bad; the mark it already has takes it back. One the Pond does not keep reverts and says why. */
+    vote: (messageId: string, liked: boolean) => Promise<void>;
     /** Give the conversation on screen a name. Resolves to why it was refused, or null once it is named. */
     rename: (title: string) => Promise<string | null>;
     /** Ask Goose to name the conversation on screen. Resolves as `rename` does. */
@@ -675,13 +697,14 @@ export function useChatOn({ hydrated, isScreenReal, pairedPin = null, ownConnect
       const id = th.session;
       if (!id) return Promise.resolve(null);
       const read = async () => {
-        const turns = th.turns;
+        const { turns, votes } = th;
         if (loud) setLoading(true);
         try {
           await chatOutbox.look(id);
           const [rows, cards] = await Promise.all([api.listSessionMessages(id, HISTORY_LIMIT), cardsFor(id)]);
           if (th.turn || th.turns !== turns) return null;
-          th.messages = fromHistory(rows, cards);
+          const read = fromHistory(rows, cards);
+          th.messages = th.votes === votes && th.voting.size === 0 ? read : withVotesOf(th.messages, read);
           // A card kept before the Pond marked its result transient goes too.
           const stale = rows.flatMap((row) =>
             row.tool_call_id && cards[row.tool_call_id] && keptStubOf(row) ? [row.tool_call_id] : [],
@@ -1271,6 +1294,46 @@ export function useChatOn({ hydrated, isScreenReal, pairedPin = null, ownConnect
     [reload, sayFor, sendTo, t],
   );
 
+  const vote = useCallback(
+    async (messageId: string, liked: boolean) => {
+      const th = viewRef.current;
+      const said = saidNow();
+      const session = th.session;
+      const rated = th.messages.find((m) => m.id === messageId)?.vote;
+      if (!session || !rated) return;
+      const { id } = rated;
+      const wanted = rated.liked === liked ? null : liked;
+      const underway = th.voting.has(id);
+      th.voting.set(id, wanted);
+      showVote(th, id, wanted);
+      // One request at a time, then the newest tap, so a slow answer never undoes a later one.
+      if (underway) return;
+      let kept = rated.liked;
+      let failure: string | null = null;
+      try {
+        for (let next = th.voting.get(id); next !== undefined && next !== kept; next = th.voting.get(id)) {
+          // The next request would go as whoever has the phone now.
+          if (standing(said) !== 'goes') {
+            console.warn('[chat] the phone was paired again or changed hands; a rating was not sent');
+            failure = t('chat.reply.voteFailed');
+            break;
+          }
+          await api.setMessageFeedback(session, id, next);
+          kept = next;
+          console.info('[chat] a rating was saved');
+        }
+      } catch (e) {
+        logFailure('chat', 'a rating was not saved', e);
+        failure = voteErrorWords(e, t);
+      }
+      th.voting.delete(id);
+      if (isGone(th)) return;
+      showVote(th, id, kept);
+      if (failure) showSnackbar({ message: failure, tone: 'danger' });
+    },
+    [t],
+  );
+
   const unqueue = useCallback(
     (id: string) => {
       const th = viewRef.current;
@@ -1453,6 +1516,7 @@ export function useChatOn({ hydrated, isScreenReal, pairedPin = null, ownConnect
       newConversation,
       open,
       answerOffer,
+      vote,
       rename,
       nameForMe,
       dismissError,

@@ -210,6 +210,8 @@ export interface MessageRowProps {
   onAskAgain?: (id: string) => void;
   /** Answer what a message offers, by the message's id. */
   onOffer?: (id: string, take: boolean) => Promise<void> | void;
+  /** Mark an answer good or bad, by the message's id. */
+  onVote?: (id: string, liked: boolean) => Promise<void> | void;
   /** Answer this message, a part of it, or one of its pictures, from the composer. */
   onReply?: (target: ReplyTarget) => void;
   /** The reply's height, as it changes, for a thread that holds its top edge in view while it is written. */
@@ -228,6 +230,7 @@ export const MessageRow = React.memo(function MessageRow({
   unfinished = false,
   onAskAgain,
   onOffer,
+  onVote,
   onReply,
   onLayout,
   sessionId = null,
@@ -246,7 +249,17 @@ export const MessageRow = React.memo(function MessageRow({
       />
     );
   }
-  return <TheirMessage message={message} turnSeed={turnSeed} sessionId={sessionId} onOffer={onOffer} onReply={onReply} onLayout={onLayout} />;
+  return (
+    <TheirMessage
+      message={message}
+      turnSeed={turnSeed}
+      sessionId={sessionId}
+      onOffer={onOffer}
+      onVote={onVote}
+      onReply={onReply}
+      onLayout={onLayout}
+    />
+  );
 });
 
 /** What the person said: any quote it answers, their pictures, a voice note, and the bubble. */
@@ -339,6 +352,7 @@ function TheirMessage({
   turnSeed,
   sessionId,
   onOffer,
+  onVote,
   onReply,
   onLayout,
 }: {
@@ -346,6 +360,7 @@ function TheirMessage({
   turnSeed: number;
   sessionId: string | null;
   onOffer?: (id: string, take: boolean) => Promise<void> | void;
+  onVote?: (id: string, liked: boolean) => Promise<void> | void;
   onReply?: (target: ReplyTarget) => void;
   onLayout?: (height: number) => void;
 }) {
@@ -403,6 +418,7 @@ function TheirMessage({
           message={message}
           trail={shown}
           tools={folded}
+          onVote={onVote}
           onReply={answer && plain ? () => setPart(plain) : undefined}
           onReplyWhole={answer && plain ? () => answer({ kind: 'text', from: 'goose', text: plain, part: false }) : undefined}
           onCopyPart={done && message.content ? () => setCopyPart(plain || message.content) : undefined}
@@ -476,11 +492,18 @@ function TheirMessage({
   );
 }
 
-/** Under a finished reply: the chip, then reading it aloud, copying it as written, and answering it. */
+/** The two marks an answer can be given. */
+const VOTES = [
+  { liked: true, icon: 'thumbs-up', labelKey: 'chat.reply.good' },
+  { liked: false, icon: 'thumbs-down', labelKey: 'chat.reply.bad' },
+] as const;
+
+/** Under a finished reply: the chip, then reading it aloud, copying it as written, marking it good or bad, and answering it. */
 function ReplyActions({
   message,
   trail,
   tools,
+  onVote,
   onReply,
   onReplyWhole,
   onCopyPart,
@@ -489,6 +512,7 @@ function ReplyActions({
   message: Message;
   trail: TrailState;
   tools: ToolCall[];
+  onVote?: (id: string, liked: boolean) => Promise<void> | void;
   /** Opens the reply's words to answer all of them or a part. */
   onReply?: () => void;
   /** Long-press on reply: immediately reply to the whole message. */
@@ -501,6 +525,7 @@ function ReplyActions({
   const theme = useInkTheme();
   const { t } = useTranslation();
   const { reading, toggle } = useReadAloud(message.id);
+  const { vote } = message;
   return (
     <View style={styles.actions}>
       <TrailChip state={trail} tools={tools} />
@@ -528,6 +553,31 @@ function ReplyActions({
             <GIcon name={reading ? 'stop' : 'volume'} size={15} color={reading ? theme.color.accentLine : theme.color.textSecondary} />
           </GPressable>
           <CopyButton text={message.content} onLongPress={onCopyPart} />
+          {vote && onVote
+            ? VOTES.map(({ liked, icon, labelKey }) => {
+                const chosen = vote.liked === liked;
+                return (
+                  <GPressable
+                    key={icon}
+                    feedback="tint"
+                    haptic="selection"
+                    onPress={() => void onVote(message.id, liked)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(labelKey)}
+                    accessibilityState={{ selected: chosen }}
+                    hitSlop={hitSlop(ACTION_HEIGHT)}
+                    style={styles.action}
+                  >
+                    <GIcon
+                      name={icon}
+                      size={15}
+                      color={chosen ? theme.color.accentLine : theme.color.textSecondary}
+                      strokeWidth={chosen ? 2.6 : undefined}
+                    />
+                  </GPressable>
+                );
+              })
+            : null}
           {onReply ? (
             <GPressable
               feedback="tint"
@@ -566,7 +616,8 @@ const styles = StyleSheet.create({
   // Ink's bubble dims to this while sending; its pictures match it.
   waiting: { opacity: 0.6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, maxWidth: 3 * TILE + 12 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  // A long chip leaves no room for every button on a narrow phone.
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.xs },
   quote: { borderLeftWidth: 3, paddingHorizontal: 10, paddingVertical: 6, gap: 2 },
   action: { height: ACTION_HEIGHT, minWidth: 32, alignItems: 'center', justifyContent: 'center' },
 });

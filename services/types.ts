@@ -277,7 +277,7 @@ export interface SessionMessage {
    * that thought nothing.
    */
   thinking?: string[];
-  /** `true` liked, `false` disliked, absent/null no vote. */
+  /** This member's own vote: `true` good, `false` bad, null none. Absent from a Pond older than votes. */
   liked?: boolean | null;
   /**
    * A `tool` row holding only the stub of a result the Pond does not keep. The
@@ -397,6 +397,8 @@ export interface ChatFrame {
   question_answered?: boolean;
   /** `done` and `message_saved`: the saved row of what was asked. */
   user_message_id?: string;
+  /** `done`: the saved row of the answer. Absent when none was saved, and from an older Pond. */
+  assistant_message_id?: string;
   /** `message_saved`: the message the Pond has now saved, by the id this phone gave it. */
   client_message_id?: string;
   /** `done`: that row is a voice note, and its saved note already holds the words heard in it. */

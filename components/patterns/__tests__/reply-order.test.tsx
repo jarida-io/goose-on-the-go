@@ -163,3 +163,26 @@ it('says on each unsent message where that one has got to, and offers to ask aga
   act(() => again.props.onPress());
   expect(onAskAgain).toHaveBeenCalledWith('u');
 });
+
+it('offers to mark a finished answer the Pond can take a vote on, and shows the mark it has', async () => {
+  const onVote = jest.fn();
+  const marks = async (more: Partial<Message>) => {
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(
+        <MessageRow message={{ id: 'a', role: 'assistant', content: 'About 20 km.', timestamp: 0, ...more }} position="only" turnSeed={0} onVote={onVote} />,
+      );
+    });
+    return ['Good answer', 'Bad answer'].flatMap((label) =>
+      tree.root.findAll((n: ReactTestInstance) => n.props.accessibilityLabel === label && Boolean(n.props.onPress), { deep: false }),
+    );
+  };
+  expect(await marks({})).toHaveLength(0);
+  expect(await marks({ vote: { id: 'm2', liked: null }, pending: true })).toHaveLength(0);
+
+  const [good, bad] = await marks({ vote: { id: 'm2', liked: false } });
+  expect([good, bad].map((n) => n.props.accessibilityState)).toEqual([{ selected: false }, { selected: true }]);
+  act(() => good.props.onPress());
+  act(() => bad.props.onPress());
+  expect(onVote.mock.calls).toEqual([['a', true], ['a', false]]);
+});

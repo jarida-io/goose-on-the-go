@@ -138,8 +138,10 @@ What the app sends it, beyond the control traffic of the screens themselves:
 | The device's location, as the home's | At home only, on the Pond's own network: when the user takes the offer shown once per launch while the Pond's location is a guess and location is already allowed, or taps Find my location | `services/home-location.ts`, `services/api-client.ts` (`PUT /api/v1/location/device`) |
 | The name of the place the device is in, and its position rounded to 2 decimals (about 1 km) | With each message, only while the user has turned on Tell Goose where this phone is | `services/phone-place.ts`, `services/api-client.ts` (`streamChat`, `device_place`, `device_place_at`) |
 | How the user slept and feels, 1 to 5, and a note | Only when the user fills in a check-in | `app/(stack)/goose-check-ins.tsx`, `services/api-client.ts` (`POST /api/v1/me/check-ins`) |
+| A mark of good or bad on an answer | Only when the user taps it | `components/patterns/message-row.tsx`, `services/api-client.ts` (`setMessageFeedback`, `PUT /api/v1/sessions/{id}/messages/{id}/feedback`) |
 
-Each is described under its own heading below; check-ins are under Health check-ins.
+Each is described under its own heading below; check-ins are under Health check-ins, and marks on
+answers under Ratings of answers.
 
 ### 2. The coordinator — only after the user opts in to remote access
 
@@ -360,6 +362,16 @@ phone linked to that person, and the user can delete one day or all of them on t
 notice that asks says only that Goose has a question, so nothing about health passes through Google
 or Apple or shows on a locked phone. Goose gives no medical advice from them.
 
+## Ratings of answers
+
+A finished answer has two buttons, good and bad. A tap sends the mark, and nothing about why, to the
+user's own Pond, which shows it on no other member's phone. The Pond's own screen acts as the main
+member, and the Pond's own log notes that a rating was given, never which way. One that cannot be sent is undone on the screen
+and is not kept on the phone to send later. Whether each tool Goose used worked is recorded by the
+Pond itself; the phone sends nothing for it. Neither is used to train anything. The Privacy screen
+shows how many of each the Pond keeps and deletes them (`view-models/use-privacy.ts`,
+`DELETE /api/v1/me/feedback`).
+
 ## Draft answers
 
 ### Google Play — Data safety
@@ -375,7 +387,8 @@ or Apple or shows on a locked phone. Goose gives no medical advice from them.
 | Audio → Voice or sound recordings | Collected, for app functionality, optional: speech in voice mode, sent to the user's own Pond and deleted from the phone once sent | `use-voice.ts` |
 | Messages → Other in-app messages | Collected, for app functionality: what the user types to Goose, sent to the user's own Pond | `api-client.ts` |
 | Health and fitness → Health info | Collected, for app functionality, optional: check-in answers and notes, sent to the user's own Pond | `use-check-ins.ts` |
-| App activity, personal info, contacts | Not collected | no such permission or code path |
+| App activity → Other actions | Collected, for app functionality, optional: a mark of good or bad on an answer, sent to the user's own Pond | `use-chat.ts` (`vote`) |
+| Any other app activity, personal info, contacts | Not collected | no such permission or code path |
 | Is data encrypted in transit? | Yes — pinned HTTPS locally, encrypted tunnel remotely | `services/api-client.ts`, `PondNetwork.kt` |
 | Can users request data deletion? | Yes — unpairing releases this phone's access, and the Pond is the user's own hardware | `profile.signOutWarning` in `services/i18n/locales/en.json` |
 
@@ -387,8 +400,8 @@ or Apple or shows on a locked phone. Goose gives no medical advice from them.
   asks for.
 - **Location → Coarse Location**: App Functionality; a position rounded to about 1 km with each
   message, only while the user has Tell Goose where this phone is on.
-- **User Content → Photos or Videos**, **Audio Data**, **Other User Content** (files, and what
-  the user types to Goose): App Functionality; sent only to the user's own Pond.
+- **User Content → Photos or Videos**, **Audio Data**, **Other User Content** (files, what the
+  user types to Goose, and marks on its answers): App Functionality; sent only to the user's own Pond.
 - **Health & Fitness → Health**: App Functionality; check-in answers and notes, only when the user
   gives them, sent only to the user's own Pond.
 - Not used for tracking, in every category above.

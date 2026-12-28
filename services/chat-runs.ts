@@ -519,6 +519,8 @@ export class ChatRuns {
       if (frame.session_id) this.name(held, frame.session_id);
       held.halted = frame.interrupted === true && held.view.clientId !== null && !held.view.taken;
       held.hearing = frame.hearing === true ? (frame.user_message_id ?? null) : null;
+      const saved = frame.assistant_message_id;
+      if (saved) held.view = { ...held.view, reply: { ...held.view.reply, vote: { id: saved, liked: null } } };
       return;
     }
     if (!frame.type && frame.error) {

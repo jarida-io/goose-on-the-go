@@ -93,6 +93,12 @@ export const PRIVACY_GROUPS: PrivacyGroup[] = [
         titleKey: 'privacy.checkInsTitle',
         bodyKey: 'privacy.checkInsBody',
       },
+      {
+        id: 'feedback',
+        icon: 'thumbs-up',
+        titleKey: 'privacy.feedbackTitle',
+        bodyKey: 'privacy.feedbackBody',
+      },
     ],
   },
   {

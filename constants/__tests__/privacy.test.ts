@@ -37,3 +37,12 @@ it('gives every section an id of its own', () => {
   const ids = PRIVACY_GROUPS.flatMap((g) => g.sections.map((s) => s.id));
   expect(new Set(ids).size).toBe(ids.length);
 });
+
+// Both places once said a member's ratings were theirs alone, which the Pond's own screen and log make untrue.
+it.each(['privacy.feedbackBody', 'legal.privacyPolicy'] as const)('says who else can see or delete ratings, and what the log keeps: %s', (key) => {
+  const copy = i18n.t(key).replace(/\s+/g, ' ');
+  expect(copy).toContain("The Pond's own screen acts as the main member, so anyone using it can see how many");
+  expect(copy).toContain('see and change their ratings in the conversations it opens, and delete them all.');
+  expect(copy).toMatch(/your Pond's own log, which the owner can open, separately notes which tools ran and whether they failed/i);
+  expect(copy).toContain('Deleting your ratings does not clear that log.');
+});

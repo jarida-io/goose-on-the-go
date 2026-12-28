@@ -11,11 +11,12 @@ import { forgetAllThreads, setDraft } from '@/services/chat-threads';
 
 const mockDock = jest.fn((_props: Record<string, unknown>) => null);
 const mockVoice = jest.fn((_props: Record<string, unknown>) => null);
+const mockRow = jest.fn((_props: Record<string, unknown>) => null);
 const mockChat = {
-  data: { messages: [], queued: [], streaming: false, turnSeed: 1, sessionId: null, conversation: null, unfinishedId: null, askAgainId: null, title: null },
+  data: { messages: [] as object[], queued: [], streaming: false, turnSeed: 1, sessionId: null, conversation: null, unfinishedId: null, askAgainId: null, title: null },
   loading: false,
   error: null,
-  actions: { open: jest.fn(), send: jest.fn(), hasRoom: () => true, watch: () => () => undefined, beginChange: jest.fn(), newConversation: jest.fn() },
+  actions: { open: jest.fn(), send: jest.fn(), hasRoom: () => true, watch: () => () => undefined, beginChange: jest.fn(), newConversation: jest.fn(), vote: jest.fn() },
 };
 
 jest.mock('expo-router', () => ({
@@ -45,7 +46,7 @@ jest.mock('@/components/patterns/voice-dock', () => ({ VoiceDock: (props: Record
 jest.mock('@/components/patterns/greeting-card', () => ({ GreetingCard: () => null }));
 jest.mock('@/components/patterns/jump-to-latest', () => ({ JumpToLatest: () => null }));
 jest.mock('@/components/patterns/interview-panels', () => ({ InterviewDraft: () => null, InterviewProgress: () => null, InterviewSaved: () => null }));
-jest.mock('@/components/patterns/message-row', () => ({ MessageRow: () => null }));
+jest.mock('@/components/patterns/message-row', () => ({ MessageRow: (props: Record<string, unknown>) => mockRow(props) }));
 jest.mock('@/components/patterns/send-note', () => ({ EditMessageSheet: () => null }));
 jest.mock('@/components/patterns/rename-sheet', () => ({ RenameSheet: () => null }));
 jest.mock('@/components/ui/g-icon', () => ({ GIcon: () => null }));
@@ -94,4 +95,14 @@ it('leaves voice mode, where something said may still be on its way', async () =
   mockDock.mockClear();
   await act(async () => void forgetAllThreads());
   expect(mockDock).toHaveBeenCalled();
+});
+
+it('gives each message the way to be marked good or bad', async () => {
+  act(() => tree.unmount());
+  mockChat.data.messages = [{ id: 'm2', role: 'assistant', content: 'About 20 km.', timestamp: 0 }];
+  await act(async () => {
+    tree = create(<ConversationScreen />);
+  });
+  mockChat.data.messages = [];
+  expect(mockRow.mock.calls[0][0]).toMatchObject({ message: { id: 'm2' }, onVote: mockChat.actions.vote });
 });

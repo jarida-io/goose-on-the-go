@@ -92,6 +92,7 @@ import { readFactSheet, readRules, readSheetFact, type DontRule, type FactSheet,
 import { readEngineJobs, readIntentions, type EngineJob, type Intention } from '@/models/engine-log';
 import { readLedger, readLedgerEntry, readSpecialists, type Ledger, type LedgerEntry, type Specialist } from '@/models/specialists';
 import { readCheckIn, readCheckInPlan, readCheckIns, type CheckIn, type CheckInPlan, type CheckIns } from '@/models/check-ins';
+import { readAnswerFeedback, type AnswerFeedback } from '@/models/answer-feedback';
 import { readCaptures, readCaptureSettings, type CaptureSettings, type Captures } from '@/models/captures';
 import { readCatalog, type CatalogItem } from '@/models/catalog';
 import {
@@ -1943,6 +1944,24 @@ export class PondApiClient {
       `/api/v1/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}/offer`,
       { take },
     );
+  }
+
+  /** Vote on a saved answer as this phone's member; null takes the vote back. 409 `not_linked` when there is no member. */
+  setMessageFeedback(sessionId: string, messageId: string, liked: boolean | null): Promise<void> {
+    return this.put<void>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}/feedback`,
+      { liked },
+    );
+  }
+
+  /** How much of this member's own feedback the Pond keeps. 409 `not_linked` when there is no member; 404 from an older Pond. */
+  async answerFeedback(): Promise<AnswerFeedback> {
+    return required(readAnswerFeedback(await this.get<unknown>('/api/v1/me/feedback')), 'what feedback it keeps');
+  }
+
+  /** Erase it. Resolves to what went, or null when the Pond did not say. */
+  async deleteAnswerFeedback(): Promise<AnswerFeedback | null> {
+    return readAnswerFeedback(await this.del<unknown>('/api/v1/me/feedback'));
   }
 
   renameSession(id: string, title: string): Promise<void> {

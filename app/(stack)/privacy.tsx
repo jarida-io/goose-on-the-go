@@ -2,19 +2,21 @@
  * PrivacyScreen: a summary of what happens to a household's data, on this phone, on the Pond and
  * beyond the home; the choices a household has; and the full privacy policy, terms of use and
  * open-source licenses. The structure is `constants/privacy.ts`, and `docs/PRIVACY-SCREEN.md`
- * keeps the evidence for each statement. The one live line is the town web search sends, which
- * the Pond reports while Nearby places is on.
+ * keeps the evidence for each statement. Two things are live: the town web search sends, which
+ * the Pond reports while Nearby places is on, and how much of this member's own feedback the Pond
+ * keeps, with the way to delete it.
  */
 
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { InkTitle } from '@/components/ui/ink';
+import { InkButton, InkTitle } from '@/components/ui/ink';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 
 import { GIcon } from '@/components/ui/g-icon';
 import { AccentIcon } from '@/components/ui/accent-icon';
 import { GPressable } from '@/components/ui/g-pressable';
+import { DangerQuietButton } from '@/components/pond/danger-quiet-button';
 import { Grey } from '@/constants/colors';
 import { FontSize, face } from '@/constants/typography';
 import { Spacing } from '@/constants/spacing';
@@ -23,7 +25,8 @@ import { DATA_RIGHTS, PRIVACY_DOCUMENTS, PRIVACY_GROUPS, type PrivacySection } f
 import { componentCount } from '@/models/open-source';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import type { ThemeColors } from '@/constants/colors';
-import { usePrivacy } from '@/view-models/use-privacy';
+import { useConfirm } from '@/providers/confirm-provider';
+import { usePrivacy, type UsePrivacy } from '@/view-models/use-privacy';
 
 /** Expandable section. `extra` is a live sentence after the fixed copy. */
 function ExpandableSection({ section, extra }: { section: PrivacySection; extra?: string | null }) {
@@ -61,10 +64,39 @@ function ExpandableSection({ section, extra }: { section: PrivacySection; extra?
   );
 }
 
+/** What the Pond keeps of this member's ratings and tool results, and the way to delete it. */
+function FeedbackCard({ feedback, actions }: { feedback: NonNullable<UsePrivacy['data']['feedback']>; actions: UsePrivacy['actions'] }) {
+  const styles = useThemedStyles(makeStyles);
+  const { t } = useTranslation();
+  const confirm = useConfirm();
+  const unread = feedback === 'unread';
+  const none = !unread && feedback.votes + feedback.toolOutcomes === 0;
+  return (
+    <View style={[styles.card, styles.feedback]}>
+      <Text style={styles.feedbackText}>
+        {unread
+          ? t('privacy.feedbackUnread')
+          : none
+            ? t('privacy.feedbackNone')
+            : [t('privacy.feedbackVotes', { count: feedback.votes }), t('privacy.feedbackTools', { count: feedback.toolOutcomes })].join('\n')}
+      </Text>
+      {unread ? (
+        <InkButton variant="quiet" onPress={() => void actions.readFeedback()}>
+          {t('common.retry')}
+        </InkButton>
+      ) : none ? null : (
+        <DangerQuietButton icon="trash" onPress={() => void actions.deleteFeedback(confirm)}>
+          {t('privacy.feedbackDelete')}
+        </DangerQuietButton>
+      )}
+    </View>
+  );
+}
+
 export default function PrivacyScreen() {
   const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
-  const { data } = usePrivacy();
+  const { data, actions } = usePrivacy();
   const router = useRouter();
   const townLine = data.nearbyTown ? t('webSearch.townSentence', { town: data.nearbyTown }) : null;
 
@@ -81,6 +113,13 @@ export default function PrivacyScreen() {
           ))}
         </View>
       ))}
+
+      {data.feedback ? (
+        <View style={styles.group}>
+          <InkTitle level={3} style={styles.groupHeading}>{t('privacy.feedbackHeading')}</InkTitle>
+          <FeedbackCard feedback={data.feedback} actions={actions} />
+        </View>
+      ) : null}
 
       {/* Choices. Statements, not buttons: these rows used to be Pressables with a chevron and no
           handler, offering five rights of which none worked. Each now names where it is done. */}
@@ -185,6 +224,13 @@ const makeStyles = (c: ThemeColors) =>
       paddingVertical: Spacing.xs,
       borderWidth: 1,
       borderColor: c.border,
+    },
+    feedback: { paddingVertical: Spacing.lg, gap: Spacing.md },
+    feedbackText: {
+      ...face('body', 'regular'),
+      fontSize: FontSize.sm,
+      color: c.text,
+      lineHeight: FontSize.sm * 1.6,
     },
     divider: {
       borderBottomWidth: 1,

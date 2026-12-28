@@ -94,6 +94,10 @@ export interface Thread {
   status: string | null;
   /** Counts turns started, so a read of history that a turn overtook can tell. */
   turns: number;
+  /** Votes on their way to the Pond, by the saved answer: the last one tapped. */
+  voting: Map<string, boolean | null>;
+  /** Counts votes shown, so a read of history that one overtook can tell. */
+  votes: number;
   /** Counts changes, for `useSyncExternalStore`. */
   version: number;
 }
@@ -159,6 +163,8 @@ export function newThread(session: string | null = null, title: string | null = 
     chased: false,
     status: null,
     turns: 0,
+    voting: new Map(),
+    votes: 0,
     version: 0,
   };
 }
@@ -219,6 +225,22 @@ export function changed(thread: Thread): void {
   thread.version += 1;
   listeners.get(thread)?.forEach((listener) => listener());
   recountLoose();
+}
+
+/** Show `liked` as this member's vote on the saved answer `id`. */
+export function showVote(thread: Thread, id: string, liked: boolean | null): void {
+  thread.messages = thread.messages.map((m) => (m.vote?.id === id ? { ...m, vote: { id, liked } } : m));
+  thread.votes += 1;
+  changed(thread);
+}
+
+/** The member's votes were erased on the Pond, so none is shown in a conversation already read. */
+export function clearVotes(): void {
+  for (const thread of new Set([...threads.values(), ...listeners.keys()])) {
+    thread.messages = thread.messages.map((m) => (m.vote?.liked != null ? { ...m, vote: { ...m.vote, liked: null } } : m));
+    thread.votes += 1;
+    changed(thread);
+  }
 }
 
 /** Hear about changes to `thread`. Returns the way to stop. */
