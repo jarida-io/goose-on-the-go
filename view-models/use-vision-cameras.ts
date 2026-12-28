@@ -27,10 +27,13 @@ export interface UseVisionCameras {
   readAt: number | null;
   /** The last read somebody asked for, or the first, failed. */
   error: string | null;
+  /** The first read has not answered yet. */
+  pending: boolean;
   actions: { refresh: () => Promise<void> };
 }
 
-export function useVisionCameras(): UseVisionCameras {
+/** @param wanted Whether to read at all, for a caller that needs this from an older Pond only. */
+export function useVisionCameras(wanted = true): UseVisionCameras {
   const { hydrated } = useServer();
   const [cameras, setCameras] = useState<VisionCameraStatus[]>([]);
   const [ears, setEars] = useState<VisionEar[]>([]);
@@ -72,7 +75,8 @@ export function useVisionCameras(): UseVisionCameras {
 
   const refresh = useCallback(() => load(true), [load]);
 
-  useLive(() => load(false), VISION_CAMERAS_MS, hydrated && !missing);
+  useLive(() => load(false), VISION_CAMERAS_MS, wanted && hydrated && !missing);
 
-  return { cameras, ears, readAt, error, actions: { refresh } };
+  const pending = readAt === null && error === null && !missing;
+  return { cameras, ears, readAt, error, pending, actions: { refresh } };
 }

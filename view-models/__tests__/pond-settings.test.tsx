@@ -106,6 +106,18 @@ it('shows a change at once and sends only that field', async () => {
   await m.unmount();
 });
 
+it('sends the camera a new list leaves out in the same request, and keeps it out of the record', async () => {
+  const m = await mount();
+  pond.updateSettings.mockResolvedValueOnce(record());
+  await act(async () => {
+    await m.vm.actions.update('vision_extra_cameras', [], { vision_removed_cameras: ['/dev/video2'] });
+  });
+  expect(pond.updateSettings).toHaveBeenCalledTimes(1);
+  expect(pond.updateSettings).toHaveBeenCalledWith({ vision_extra_cameras: [], vision_removed_cameras: ['/dev/video2'] });
+  expect(m.vm.settings).not.toHaveProperty('vision_removed_cameras');
+  await m.unmount();
+});
+
 it('keeps what the Pond answered rather than what was sent', async () => {
   const m = await mount();
   pond.updateSettings.mockResolvedValueOnce(record({ quiet_hours_start: '09:05' }));

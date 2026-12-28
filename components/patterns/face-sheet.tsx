@@ -91,10 +91,12 @@ function FaceBody({
   const styles = useSettingsStyles(makeStyles);
   const m = useSettingsMetrics();
   const ask = useConfirm();
-  const vision = useVisionStatus(true);
+  // Any camera giving pictures will do, so a main one that is unplugged does not stop this.
+  const vision = useVisionStatus(true, true);
   const enrolment = useFaceEnrolment(onChanged);
-  const { status, sentence, frame } = vision.data;
-  const running = status?.state === 'running';
+  const { cameras, shown: camera, state, sentence, frame } = vision.data;
+  const cameraId = camera?.id ?? null;
+  const running = camera?.state === 'running';
   const busy = enrolment.busy !== null;
 
   const [moving, setMoving] = useState<number | null>(null);
@@ -163,8 +165,8 @@ function FaceBody({
 
   const capture = useCallback(async () => {
     setForgetNote(null);
-    await enrolment.actions.fromCamera(person, status?.camera_id ?? null);
-  }, [enrolment.actions, person, status?.camera_id]);
+    await enrolment.actions.fromCamera(person, cameraId);
+  }, [enrolment.actions, person, cameraId]);
 
   const photo = useCallback(
     async (source: 'camera' | 'photos') => {
@@ -198,11 +200,12 @@ function FaceBody({
             <InkEdge radius={m.radius.lg} contentStyle={styles.frameFace}>
               <CameraFrameView
                 frame={frame}
-                state={status?.state}
+                state={state}
                 sentence={sentence}
-                camera={status?.camera_id ?? ''}
+                camera={cameraId ?? ''}
               />
             </InkEdge>
+            {cameras.length > 1 ? <Text style={styles.note}>{t('faces.sheet.whichCamera', { camera: cameraId })}</Text> : null}
             <InkButton
               variant="primary"
               block

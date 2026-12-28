@@ -7,7 +7,7 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { ApiError, api, jpegDataUri } from '@/services/api-client';
-import type { VisionState, VisionStatus } from '@/services/types';
+import type { VisionConfig, VisionState, VisionStatus } from '@/services/types';
 import { FRAME_MISSES_BEFORE_STALE, FRAME_SHOW_MS, useVisionStatus, type UseVisionStatus } from '@/view-models/use-vision-status';
 
 jest.mock('@/services/pond-trust', () => ({ assertPondTrust: jest.fn().mockResolvedValue(undefined) }));
@@ -17,6 +17,7 @@ jest.mock('@/services/api-client', () => {
     ...actual,
     api: {
       visionStatus: jest.fn(),
+      visionConfig: jest.fn(),
       fetchImage: jest.fn(),
       streamCameraFrames: jest.fn(),
       cameraSnapshotPath: (id: string) => `/api/v1/camera/${id}/snapshot`,
@@ -110,6 +111,7 @@ beforeEach(() => {
   server.hydrated = true;
   screen.active = true;
   pond.visionStatus.mockResolvedValue(status());
+  pond.visionConfig.mockResolvedValue({} as VisionConfig);
   // A Pond with no stream unless a test gives it one: the snapshot tests below are that Pond's.
   pond.streamCameraFrames.mockRejectedValue(refusal(404));
   pond.fetchImage.mockResolvedValue('data:image/jpeg;base64,AAAA');
@@ -133,7 +135,7 @@ describe('the status', () => {
     const m = await mount();
 
     expect(m.vm.data.sentence?.sentence).toBe('Watching camera-1, 1 picture a second.');
-    expect(m.vm.data.status?.state).toBe('running');
+    expect(m.vm.data.state).toBe('running');
     expect(m.vm.loading).toBe(false);
   });
 
@@ -142,11 +144,11 @@ describe('the status', () => {
     expect(m.vm.data.frame.uri).not.toBeNull();
 
     pond.visionStatus.mockRejectedValue(refusal(403, { error: 'no', who_can_grant: 'owner', owners: ['Jerry'] }));
-    await act(async () => polls.filter((p) => p.floor === undefined).at(-1)!.read());
+    await act(async () => polls.find((p) => p.floor === undefined)!.read());
 
     expect(m.vm.refused).toBe(true);
     expect(m.vm.error).toBe("This phone can't do that. Ask Jerry.");
-    expect(m.vm.data.status).toBeNull();
+    expect(m.vm.data.shown).toBeNull();
     expect(m.vm.data.frame.uri).toBeNull();
     expect(framePoll()?.enabled).toBe(false);
   });

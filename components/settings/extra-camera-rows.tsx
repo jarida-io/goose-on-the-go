@@ -1,8 +1,8 @@
 /**
- * The cameras beside the main one, as rows of their group: each with whether its picture is
- * arriving and, when its doorstep ear is running, how loud the last second was. The main camera's
- * ear leads when one is running. A camera opens into a small form in place; saving it saves the
- * whole list, because the Pond replaces the list on every save. Whoever may not change them reads
+ * The cameras beside the main one, as rows of their group: each with what it is doing and, when its
+ * doorstep ear is running, how loud the last second was. A disconnected camera stays, with when it
+ * last gave a picture. The main camera leads, with the same said of it. A camera opens into a small
+ * form in place; saving it saves the whole list, because the Pond replaces it on every save. Whoever may not change them reads
  * the rows, and still turns a picture round, since the phone keeps that itself.
  */
 
@@ -29,6 +29,7 @@ import type { UsePondSettings } from '@/view-models/use-pond-settings';
 import { useReloadOnPull } from '@/view-models/use-pull-to-refresh';
 import { useMirroredCameras } from '@/view-models/use-mirrored-cameras';
 import { useVisionCameras } from '@/view-models/use-vision-cameras';
+import { useVisionStatus } from '@/view-models/use-vision-status';
 import { ReadOnlyControls, SwitchRow, useReadOnly } from './setting-controls';
 import { RowSeparator, SettingsRow } from './settings-list';
 import { useSettingsColors, useSettingsStyles, type SettingsColors, type SettingsMetrics, type SettingsType } from './settings-theme';
@@ -99,6 +100,7 @@ export function ExtraCameraRows({ settings, vm }: { settings: PondSettings; vm: 
   const { t } = useTranslation();
   const confirm = useConfirm();
   const live = useVisionCameras();
+  const { cameras: views } = useVisionStatus(false).data;
   const mirror = useMirroredCameras();
   const readOnly = useReadOnly();
   useReloadOnPull(live.actions.refresh);
@@ -154,7 +156,8 @@ export function ExtraCameraRows({ settings, vm }: { settings: PondSettings; vm: 
       destructive: true,
     });
     if (!yes) return;
-    if (await vm.actions.update('vision_extra_cameras', withoutCamera(list, index))) {
+    const removed = { vision_removed_cameras: [list[index].url] };
+    if (await vm.actions.update('vision_extra_cameras', withoutCamera(list, index), removed)) {
       mirror.setMirrored(list[index].id, false);
       setEditing(null);
       void live.actions.refresh();
@@ -163,13 +166,16 @@ export function ExtraCameraRows({ settings, vm }: { settings: PondSettings; vm: 
 
   const rows: ReactElement[] = [];
 
+  const mainView = views.find((view) => view.main) ?? null;
   const mainEar = earFor(live.ears, mainId);
-  if (mainEar) {
+  if (mainView || mainEar) {
+    const lines = [...(mainView?.notes ?? []), ...(mainEar ? [describeEar(mainEar, now)] : [])];
     rows.push(
       <SettingsRow
-        key="main-ear"
-        label={t('settings.extraCameras.mainEar', { id: mainId })}
-        description={describeEar(mainEar, now)}
+        key="main"
+        label={t('settings.extraCameras.main', { id: mainId })}
+        description={lines.length > 0 ? lines.join('\n') : null}
+        value={mainView?.words.label ?? null}
       />,
     );
   }
@@ -180,15 +186,16 @@ export function ExtraCameraRows({ settings, vm }: { settings: PondSettings; vm: 
       return;
     }
     const status = statusFor(live.cameras, camera.id);
+    const view = views.find((v) => !v.main && v.id === camera.id) ?? null;
     const ear = earFor(live.ears, camera.id);
     // The address shown is the Pond's, with any password taken out; the stored one may carry it.
-    const lines = [status?.url, ear ? describeEar(ear, now) : null].filter((line): line is string => !!line);
+    const lines = [status?.url, ...(view?.notes ?? []), ear ? describeEar(ear, now) : null].filter((line): line is string => !!line);
     rows.push(
       <SettingsRow
         key={`camera:${camera.id}:${index}`}
         label={camera.id}
         description={lines.length > 0 ? lines.join('\n') : null}
-        value={liveLabel(status)}
+        value={view?.words.label ?? liveLabel(status)}
         {...(readOnly
           ? null
           : {

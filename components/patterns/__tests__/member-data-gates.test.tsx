@@ -56,7 +56,7 @@ jest.mock('@/view-models/use-profiles', () => ({
   useProfiles: () => ({ ...mockQuiet, data: { profiles: mockPeople }, actions: { remove: mockRemove, refresh: mockNothing } }),
 }));
 jest.mock('@/view-models/use-vision-status', () => ({
-  useVisionStatus: () => ({ data: { status: null, sentence: null, frame: { uri: null } } }),
+  useVisionStatus: () => ({ data: { cameras: [], offered: [], shown: null, sentence: null, frame: { uri: null } } }),
 }));
 jest.mock('@/view-models/use-faces', () => ({ useFaceEnrolment: () => ({ busy: null, notice: null, actions: {} }) }));
 

@@ -4,7 +4,7 @@
  */
 
 import { GPressable } from '@/components/ui/g-pressable';
-import React, { useMemo, useState, type ReactElement } from 'react';
+import React, { type ReactElement } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -18,23 +18,23 @@ import { useReloadOnPull } from '@/view-models/use-pull-to-refresh';
 import { CameraFrameView } from '@/components/patterns/camera-frame-view';
 import { GIcon } from '@/components/ui/g-icon';
 import { Spacing } from '@/constants/spacing';
-import { cameraIdsOf } from '@/models/extra-cameras';
 import { comesWithPackages, EVENT_TYPES, FACE_EVENT_TYPES, toggleWatchedType, watchedTypes, type EventType } from '@/models/vision';
 import type { TranslationKey } from '@/services/i18n';
 import { selectionTick } from '@/services/haptics';
 import type { PondSettings } from '@/services/types';
-import { usePondSettings, type UsePondSettings } from '@/view-models/use-pond-settings';
+import type { UsePondSettings } from '@/view-models/use-pond-settings';
 import { useMirroredCameras } from '@/view-models/use-mirrored-cameras';
-import { useCameraFrame, useVisionStatus } from '@/view-models/use-vision-status';
+import { useVisionStatus } from '@/view-models/use-vision-status';
 import { SwitchRow } from './setting-controls';
 import { useSettingsColors, useSettingsMetrics, useSettingsStyles, type SettingsColors, type SettingsMetrics, type SettingsType } from './settings-theme';
 
 /**
- * What the pond's camera is doing, in one sentence, over the frame it is looking at. It is the one
- * thing on its page that wears the edge: the picture is what the page is about, and everything
- * under it is the controls that set it. With more than one camera, chips under the picture show
- * another camera's frame instead; the sentence stays the main camera's, which is what the Pond's
- * status describes.
+ * What one of the pond's cameras is doing, in one sentence, over the frame it is looking at. It is
+ * the one thing on its page that wears the edge: the picture is what the page is about, and
+ * everything under it is the controls that set it. In a home with more than one camera, chips under
+ * the picture choose among the connected ones, and the picture, badge and words are all the chosen
+ * camera's own. A disconnected camera has no chip until it is back; with none connected there are no
+ * chips, and the words say so and when each last gave a picture.
  */
 export function VisionStatusCard() {
   const { t } = useTranslation();
@@ -47,16 +47,6 @@ export function VisionStatusCard() {
   useReloadOnPull(actions.refresh);
   const state = useContentState({ refused, loading: false, failed, hasContent: !failed });
 
-  const settings = usePondSettings().settings;
-  const mainCamera = data.status?.camera_id ?? settings?.vision_camera_id ?? '';
-  const cameras = useMemo(
-    () => (settings && mainCamera ? cameraIdsOf(mainCamera, settings.vision_extra_cameras ?? []) : []),
-    [settings, mainCamera],
-  );
-  const [chosen, setChosen] = useState<string | null>(null);
-  // Another camera's frame while one is chosen and still listed; otherwise the main camera's.
-  const other = chosen !== null && chosen !== mainCamera && cameras.includes(chosen) ? chosen : null;
-  const otherFrame = useCameraFrame(other, other !== null);
   const mirror = useMirroredCameras();
 
   // A Pond that cannot say what its camera is doing has nothing to show here.
@@ -70,22 +60,22 @@ export function VisionStatusCard() {
     );
   }
 
-  const { status, sentence, frame } = data;
-  const camera = other ?? status?.camera_id ?? '';
+  const { cameras, offered, shown, sentence, frame } = data;
+  const camera = shown?.id ?? '';
 
   return (
     <View style={styles.wrap}>
       <InkEdge radius={m.radius.lg} contentStyle={styles.card}>
         <CameraFrameView
-          frame={other ? otherFrame : frame}
-          state={status?.state}
+          frame={frame}
+          state={data.state}
           sentence={sentence}
           camera={camera}
           loading={loading}
           mirrored={camera ? mirror.isMirrored(camera) : false}
         />
 
-        {cameras.length > 1 ? (
+        {cameras.length > 1 && offered.length > 0 ? (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -93,13 +83,13 @@ export function VisionStatusCard() {
             accessibilityRole="radiogroup"
             accessibilityLabel={t('vision.cameraPicker')}
           >
-            {cameras.map((id) => (
+            {offered.map((id) => (
               <InkChip
                 key={id}
                 selected={camera === id}
                 onPress={() => {
                   void selectionTick();
-                  setChosen(id);
+                  actions.show(id);
                 }}
               >
                 {id}

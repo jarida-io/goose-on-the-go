@@ -9,7 +9,7 @@ import { useServer } from '@/providers/server-provider';
 import { ApiError, api } from '@/services/api-client';
 import { reject } from '@/services/haptics';
 import i18n from '@/services/i18n';
-import type { PondSettingKey, PondSettings } from '@/services/types';
+import type { PondSettingKey, PondSettings, PondSettingsPatch } from '@/services/types';
 import { refusalFor } from '@/models/caller';
 import { SAMPLE_SETTINGS, readSettings } from '@/models/pond-settings';
 import { describeApiError, logFailure } from './describe-error';
@@ -144,8 +144,13 @@ async function applyVoice(key: PondSettingKey, s: PondSettings): Promise<boolean
 /**
  * Change one setting. Resolves to whether the Pond kept it; a refusal puts the old value back. A
  * voice setting resolves once the engine has it too, so a preview after it hears the new voice.
+ * `also` goes in the same request.
  */
-async function update<K extends PondSettingKey>(key: K, value: PondSettings[K]): Promise<boolean> {
+async function update<K extends PondSettingKey>(
+  key: K,
+  value: PondSettings[K],
+  also?: Pick<PondSettingsPatch, 'vision_removed_cameras'>,
+): Promise<boolean> {
   const current = store.settings;
   if (!current) return false;
   const before = current[key];
@@ -161,7 +166,7 @@ async function update<K extends PondSettingKey>(key: K, value: PondSettings[K]):
     return true;
   }
   try {
-    const answer = readSettings(await api.updateSettings({ [key]: value } as Partial<PondSettings>));
+    const answer = readSettings(await api.updateSettings({ ...also, [key]: value } as PondSettingsPatch));
     if (writes.get(key) !== seq) return true;
     setStore({ settings: adopt(answer, key), saving: without(store.saving, key) });
     if (VOICE_KEYS.includes(key)) await applyVoice(key, answer);

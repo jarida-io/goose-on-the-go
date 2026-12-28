@@ -477,6 +477,31 @@ export function describeVision(status: VisionStatus, now: number): VisionSentenc
         privacy: true,
         details: [],
       };
+    case 'disconnected':
+      return {
+        sentence: i18n.t('vision.sentence.disconnected', { camera }),
+        label: i18n.t('vision.state.disconnected'),
+        tone: 'warning',
+        privacy: false,
+        details,
+      };
+    case 'unavailable':
+      return {
+        sentence: i18n.t('vision.sentence.unavailable', { camera }),
+        label: i18n.t('vision.state.unavailable'),
+        tone: 'warning',
+        privacy: false,
+        details,
+      };
+    default:
+      // A newer Pond may have a state this app has no words for.
+      return {
+        sentence: i18n.t('vision.sentence.unknown', { camera }),
+        label: i18n.t('vision.state.unknown'),
+        tone: 'neutral',
+        privacy: false,
+        details,
+      };
   }
 }
 

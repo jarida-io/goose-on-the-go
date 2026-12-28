@@ -29,7 +29,10 @@ export interface Device {
    */
   room?: string;
   is_online: boolean;
-  last_seen?: string;
+  /** When the Pond last heard from it, RFC 3339. Null when it never has; absent from an older Pond's card. */
+  last_seen?: string | null;
+  /** When it was added to the Pond, RFC 3339. */
+  registered_at?: string;
   /**
    * What the device can be told to do, in `set_device_state`'s verbs — `power`,
    * `brightness`, `fan_speed` and the rest.
@@ -314,6 +317,12 @@ export interface DocumentAttachment {
   name: string;
 }
 
+/** Where this phone is, for one turn (`services/phone-place.ts`): rounded to about 1 km, and named if it could be. */
+export interface TurnPlace {
+  name?: string;
+  at: { lat: number; lon: number };
+}
+
 /**
  * `POST /api/v1/chat/stream`. The only chat route that honours `images` and
  * `voice_mode`: `/chat` parses both and then drops them.
@@ -339,6 +348,8 @@ export interface ChatStreamRequest {
   card?: { kind: string; id: string };
   /** Where this phone is, by name, while the person has turned on telling Goose (`phone-place.ts`). */
   device_place?: string;
+  /** The same place's position, rounded to 2 decimals (about 1 km). An older Pond ignores it. */
+  device_place_at?: TurnPlace['at'];
   /** Asked from a locked phone: the Pond runs the turn with no personal data or tools. */
   device_locked?: boolean;
 }
@@ -1041,9 +1052,20 @@ export interface CameraEvent {
 // goose-in-a-pond's `.ai/vision-finish-plan.md` is the contract these follow.
 
 /** Where the pond's vision pipeline stands, in the Pond's own words for it. */
-export type VisionState = 'off' | 'consent_off' | 'no_camera' | 'starting' | 'running' | 'reconnecting';
+export type VisionState =
+  | 'off'
+  | 'consent_off'
+  | 'no_camera'
+  | 'starting'
+  | 'running'
+  | 'reconnecting'
+  | 'disconnected'
+  | 'unavailable';
 
-/** `GET /vision/status`: what the pipeline is doing now, so nothing it does is invisible. */
+/**
+ * `GET /vision/status`: what the pipeline is doing now, so nothing it does is invisible. The fields
+ * beside `cameras` describe the main camera only, and call a disconnected one `reconnecting`.
+ */
 export interface VisionStatus {
   /** The Privacy switch: false forbids the pipeline and every capture. */
   cameras_enabled: boolean;
@@ -1064,6 +1086,28 @@ export interface VisionStatus {
   event_listeners: number;
   /** How pictures reach the pipeline; absent on a Pond older than the field. */
   capture?: VisionCapture | null;
+  /** Every camera with its own state; absent on a Pond that keeps one for the main camera only. */
+  cameras?: VisionCameraState[];
+}
+
+/** One camera in `GET /vision/status`, whether or not it is plugged in or reachable. */
+export interface VisionCameraState {
+  id: string;
+  main: boolean;
+  /** It may be offered for viewing: running, starting, or a network camera that has only just dropped. */
+  connected: boolean;
+  state: VisionState;
+  /** The camera's address with any credentials redacted. */
+  source: string | null;
+  source_kind: 'usb' | 'network' | 'csi' | 'other' | null;
+  fps: number | null;
+  measured_fps: number | null;
+  capture: VisionCapture | null;
+  /** RFC 3339. Kept after the camera goes, so it says when it last gave a picture. */
+  last_frame_at: string | null;
+  last_event_at: string | null;
+  last_error: string | null;
+  restarts: number;
 }
 
 /** `camera_jpeg`: the camera's own JPEGs, `hardware`: the Pond's video decoder, `software`: decoded on the processor. */
@@ -1779,6 +1823,12 @@ export interface PondSettings {
 }
 
 export type PondSettingKey = keyof PondSettings;
+
+/** What `PUT /settings` takes: the settings that changed, and the cameras a new list leaves out on purpose. */
+export type PondSettingsPatch = Partial<PondSettings> & {
+  /** By address. Without it a Pond that added the camera in the last minute takes the list for an old one. */
+  vision_removed_cameras?: string[];
+};
 
 /** One field the Pond refused, from the `fields` of a 422. */
 export interface SettingsFieldError {

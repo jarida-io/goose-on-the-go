@@ -1,5 +1,6 @@
 /**
- * What the pond's camera is doing, read from `GET /vision/status`, and its latest frame.
+ * What the pond's cameras are doing, read from `GET /vision/status`, and the latest frame of the
+ * one on show.
  *
  * Two reads at two paces. The status is a sentence and changes rarely, so it follows the app's
  * usual poll. The frame is a picture, read from the camera's live stream, so it moves at the
@@ -7,20 +8,33 @@
  * stream gets a snapshot about once a second instead. Both only while the picture is on screen,
  * the app is in front and the camera is running.
  *
+ * Only connected cameras are offered. When the one on show goes, another connected one takes its
+ * place and stays, and the first is offered again once it is back. A Pond that describes only its
+ * main camera is also asked for its config, which says whether the others are live.
+ *
  * Real Pond only, like Devices: there is no Developer toggle and no sample data behind it.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useServer } from '@/providers/server-provider';
 import { ApiError, api, jpegDataUri } from '@/services/api-client';
 import { StreamUnsupportedError } from '@/services/mjpeg';
+import {
+  cameraViews,
+  offeredCameras,
+  pickCamera,
+  reportsEachCamera,
+  wordsWithoutCamera,
+  type CameraView,
+} from '@/models/camera-views';
 import { describeVision, type VisionSentence } from '@/models/vision';
-import type { VisionStatus } from '@/services/types';
+import type { VisionState, VisionStatus } from '@/services/types';
 import { describeApiError, describeRoleRefusal, refusalReason } from './describe-error';
 import { refusedForRole } from './use-caller';
 import { LIVE_VIEW_POLL_MS, MIN_POLL_MS, useLive } from './use-live';
 import { useScreenActive } from './use-screen-active';
+import { useVisionCameras } from './use-vision-cameras';
 
 /** What the pipeline is doing changes by the minute at most; the floor is as fast as a poll goes. */
 export const VISION_STATUS_MS = MIN_POLL_MS;
@@ -58,7 +72,7 @@ export interface CameraFrame {
  *
  * @param cameraId The camera to read, or null until the status names it.
  */
-export function useCameraFrame(cameraId: string | null, enabled: boolean): CameraFrame {
+function useCameraFrame(cameraId: string | null, enabled: boolean): CameraFrame {
   const { hydrated } = useServer();
   const active = useScreenActive();
   const [uri, setUri] = useState<string | null>(null);
@@ -174,8 +188,15 @@ export function useCameraFrame(cameraId: string | null, enabled: boolean): Camer
 
 export interface UseVisionStatus {
   data: {
-    status: VisionStatus | null;
-    /** The status in words, or null before it has been read. */
+    /** Every camera the Pond has, the disconnected ones included. */
+    cameras: CameraView[];
+    /** The ids of those that can be looked at now. */
+    offered: string[];
+    /** The camera on show, or null when none can be. */
+    shown: CameraView | null;
+    /** What the camera on show is doing, or the home's vision when none is; undefined before a read. */
+    state: VisionState | undefined;
+    /** The same in words, or null before it has been read. */
     sentence: VisionSentence | null;
     frame: CameraFrame;
   };
@@ -187,16 +208,22 @@ export interface UseVisionStatus {
   refused: boolean;
   /** This Pond does not report what its camera is doing. */
   unsupported: boolean;
-  actions: { refresh: () => Promise<void> };
+  actions: {
+    refresh: () => Promise<void>;
+    /** Look at another of the offered cameras. */
+    show: (cameraId: string) => void;
+  };
 }
 
 /**
- * The pipeline's status, and while it is running its frame.
+ * The cameras' status, and while the one on show is running its frame.
  *
  * @param wantFrame Whether the screen draws the frame, so a screen that only needs the sentence
  *   reads no pictures.
+ * @param needPicture Whether to show a camera that is giving pictures before the main one, for a
+ *   screen that takes one from it.
  */
-export function useVisionStatus(wantFrame = true): UseVisionStatus {
+export function useVisionStatus(wantFrame = true, needPicture = false): UseVisionStatus {
   const { hydrated } = useServer();
   const [status, setStatus] = useState<{ value: VisionStatus; readAt: number } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -241,17 +268,47 @@ export function useVisionStatus(wantFrame = true): UseVisionStatus {
     }
   }, []);
 
-  const refresh = useCallback(() => load(true), [load]);
-
   useLive(() => load(false), VISION_STATUS_MS, hydrated);
 
-  const running = status?.value.state === 'running';
-  const frame = useCameraFrame(wantFrame && running ? status?.value.camera_id ?? null : null, wantFrame && running);
+  const older = status !== null && !reportsEachCamera(status.value);
+  const {
+    cameras: extras,
+    pending: extrasPending,
+    readAt: extrasReadAt,
+    error: extrasError,
+    actions: { refresh: refreshExtras },
+  } = useVisionCameras(older);
+
+  const refresh = useCallback(async () => {
+    await Promise.all([load(true), older ? refreshExtras() : null]);
+  }, [load, older, refreshExtras]);
+
+  const views = useMemo(() => (status ? cameraViews(status.value, extras, status.readAt) : []), [status, extras]);
+  const offered = useMemo(() => (status ? offeredCameras(status.value, views) : []), [status, views]);
+  const [current, setCurrent] = useState<string | null>(null);
+  const shown = pickCamera(offered, current, needPicture);
+  // Keeping what is on show means a camera that comes back is offered, not jumped to.
+  if (shown && shown.id !== current) setCurrent(shown.id);
+
+  let sentence = shown?.words ?? null;
+  // Until an older Pond has said whether its other cameras are live, nothing is claimed of them.
+  if (status && !shown && !(older && extrasPending)) {
+    const extrasUnread = older && extrasError !== null && extrasReadAt === null;
+    sentence = extrasUnread
+      ? describeVision(status.value, status.readAt)
+      : wordsWithoutCamera(status.value, views, status.readAt);
+  }
+
+  const running = shown?.state === 'running';
+  const frame = useCameraFrame(wantFrame && running ? shown.id : null, wantFrame && running);
 
   return {
     data: {
-      status: status?.value ?? null,
-      sentence: status ? describeVision(status.value, status.readAt) : null,
+      cameras: views,
+      offered: offered.map((view) => view.id),
+      shown,
+      state: shown?.state ?? status?.value.state,
+      sentence,
       frame,
     },
     loading,
@@ -259,6 +316,6 @@ export function useVisionStatus(wantFrame = true): UseVisionStatus {
     failed,
     refused,
     unsupported,
-    actions: { refresh },
+    actions: { refresh, show: setCurrent },
   };
 }

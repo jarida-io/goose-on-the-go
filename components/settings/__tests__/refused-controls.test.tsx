@@ -81,8 +81,7 @@ jest.mock('@/view-models/use-voice-room', () => ({
   }),
 }));
 jest.mock('@/view-models/use-vision-status', () => ({
-  useVisionStatus: () => ({ unsupported: true, data: {}, actions: { refresh: jest.fn() } }),
-  useCameraFrame: () => ({ uri: null, stale: false, blocked: false }),
+  useVisionStatus: () => ({ unsupported: true, data: { cameras: [] }, actions: { refresh: jest.fn() } }),
 }));
 jest.mock('@/view-models/use-voice-preview', () => ({
   useVoicePreview: () => ({ state: 'idle', level: 0, statement: null, error: null, busy: false, play: jest.fn(), stop: jest.fn() }),

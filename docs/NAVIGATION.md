@@ -146,6 +146,15 @@ vision contract in goose-in-a-pond's `.ai/vision-finish-plan.md`.
   frame is read about once a second, and only while the camera is running, this screen is in front
   and the app is in the foreground (`useLive` with `LIVE_VIEW_POLL_MS`, the one poll allowed under
   its 5 s floor; the Pond allows 600 requests a minute and this spends a tenth, on screen only).
+- **Each camera speaks for itself.** In a home with several cameras, chips under the picture offer
+  the connected ones (`cameras[].connected` in `GET /vision/status`), and the picture, badge and
+  words are the shown camera's own (`models/camera-views.ts`). When it goes, another connected one
+  is shown and stays on show; the first gets its chip back when it returns. With none connected
+  there are no chips, and the card says "No camera is connected" and when each last gave a picture.
+  "More cameras" lists them all, the main one first, so a disconnected camera can still be changed or
+  removed; Vision events and the automation form keep it too. A Pond that sends no `cameras`
+  describes only its main camera, so the phone also reads `live` for the others from
+  `GET /vision/config`, and says no more of them than that.
 - **Three ways in**: Vision events (how many are unacknowledged), Faces (how many people the pond
   knows by face) and Vision automations (how many camera rules). The counts are read only by this
   page.
@@ -210,7 +219,8 @@ which the pin does not reach, so a Pond with its own certificate drew nothing th
 
 `/(stack)/faces` lists every household member from `GET /faces`, with whether the pond knows them
 by face and how many samples it holds. A person opens a sheet: take a sample at the pond's own
-camera (the recommended way, since recognition happens there: the live frame and
+camera (the recommended way, since recognition happens there, from whichever camera is giving
+pictures, the main one first, and named when there are several: the live frame and
 `POST /faces/register-from-camera`, with the 409 `no_frame`, 422 `no_face` and 403
 `cameras_disabled` refusals each said as a sentence), or from a photo on the phone (multipart
 `POST /faces/register`); how strictly a face must match, as a per-person override

@@ -383,6 +383,18 @@ describe('what the pipeline is doing', () => {
     expect(consent.privacy).toBe(true);
   });
 
+  it('has readable words for a camera that is gone, and for a state this app has never heard of', () => {
+    expect(describeVision(status({ state: 'disconnected' }), NOW)).toMatchObject({
+      sentence: 'camera-1 is disconnected.', label: 'Disconnected', tone: 'warning',
+    });
+    expect(describeVision(status({ state: 'unavailable' }), NOW)).toMatchObject({
+      sentence: "camera-1 can't be used right now.", label: 'Unavailable',
+    });
+    expect(describeVision(status({ state: 'defrosting' as VisionStatus['state'] }), NOW)).toMatchObject({
+      sentence: "This app can't tell what camera-1 is doing. Updating the app may help.", label: 'Unknown', tone: 'neutral',
+    });
+  });
+
   it('mentions restarts only when there were some', () => {
     expect(describeVision(status({ restarts: 0 }), NOW).details.join(' ')).not.toContain('Restarted');
     expect(describeVision(status({ restarts: 1 }), NOW).details).toContain('Restarted 1 time.');
