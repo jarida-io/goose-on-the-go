@@ -6522,5 +6522,26 @@
       "badAddress": "Enter the address as ngrok shows it, like 1.tcp.eu.ngrok.io:12345.",
       "builtInUnavailable": "The built-in network couldn't start, so the ngrok tunnel is still on."
     }
+  },
+  "pondWifi": {
+    "connected": "Connected",
+    "saved": "Saved",
+    "open": "Open",
+    "secured": "Secured",
+    "unsupported": "Not supported",
+    "joined": "The Pond is on {{ssid}} now",
+    "enterPassword": "Enter the Wi-Fi password for {{ssid}}.",
+    "moving": "Moving the Pond to {{ssid}}. This phone may lose it for up to a minute.",
+    "unseen": "The Pond left to join {{ssid}}, and this phone cannot see it yet. If this phone is on another network, join {{ssid}} too.",
+    "errors": {
+      "scanFailed": "The Pond could not scan for Wi-Fi networks. Try again in a moment.",
+      "joinFailed": "The Pond could not join {{ssid}}. Try again.",
+      "wrong_password": "Wrong password for {{ssid}}.",
+      "not_found": "The Pond can no longer see {{ssid}}. Move closer or scan again.",
+      "no_address": "The Pond joined {{ssid}} but got no address from it.",
+      "timeout": "Joining {{ssid}} took too long. Try again.",
+      "busy": "The Pond's Wi-Fi is busy. Try again in a moment.",
+      "unsupported_security": "The Pond cannot join {{ssid}}: its security type is not supported."
+    }
   }
 }
