@@ -14,6 +14,7 @@ import { setCaller } from '@/view-models/use-caller';
 
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
 jest.mock('@/components/ui/g-icon', () => ({ GIcon: () => null }));
+jest.mock('@/providers/server-provider', () => ({ useServer: () => ({ hydrated: true, connectionState: 'local' }) }));
 jest.mock('@/services/snackbar', () => ({ showSnackbar: jest.fn() }));
 jest.mock('@/services/haptics', () => ({
   selectionTick: jest.fn().mockResolvedValue(undefined),

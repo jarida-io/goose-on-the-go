@@ -7,10 +7,13 @@ import { RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { SettingsGroup, SettingsHeader, SettingsMessage, SettingsRow } from '@/components/settings/settings-list';
 import { SettingsScroll } from '@/components/settings/settings-scroll';
+import { isUnavailable } from '@/models/content-state';
 import { formatMegabytes, isDownloaded, MODEL_ROLES, roleOf, titleOf, tooBig } from '@/models/model-library';
 import { selectionTick } from '@/services/haptics';
+import { useContentState } from '@/view-models/use-content-state';
 import { roleLabelKey, useModelLibrary } from '@/view-models/use-model-library';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 
@@ -18,13 +21,18 @@ export default function ModelCatalogScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const lib = useModelLibrary();
+  const state = useContentState({ loading: !lib.readFailed, failed: lib.readFailed, hasContent: lib.loaded });
   const pull = usePullToRefresh(lib.actions.refresh);
   const offPond = useMemo(() => lib.models.filter((m) => !isDownloaded(m)), [lib.models]);
 
   return (
     <SettingsScroll refreshControl={<RefreshControl {...pull} />}>
       <SettingsHeader icon="download" tile="blue" title={t('models.library.catalog')} description={t('models.library.footer.recommended')} />
-      {offPond.length === 0 ? <SettingsMessage>{lib.loaded ? t('models.library.noResults') : t('settings.loading')}</SettingsMessage> : null}
+      {isUnavailable(state) ? (
+        <ContentUnavailable state={state} reason={lib.error} onRetry={lib.actions.refresh} />
+      ) : offPond.length === 0 ? (
+        <SettingsMessage>{lib.loaded ? t('models.library.noResults') : t('settings.loading')}</SettingsMessage>
+      ) : null}
       {MODEL_ROLES.map((role) => {
         const models = offPond.filter((m) => roleOf(m) === role && m.category !== 'tts');
         if (models.length === 0) return null;

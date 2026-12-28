@@ -8,9 +8,10 @@ import { RefreshControl } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { DownloadRow } from '@/components/settings/model-rows';
 import { RadioRow } from '@/components/settings/setting-controls';
-import { SettingsGroup, SettingsHeader, SettingsRow, TILE_INSET } from '@/components/settings/settings-list';
+import { SettingsGroup, SettingsHeader, SettingsMessage, SettingsRow, TILE_INSET } from '@/components/settings/settings-list';
 import { SettingsScroll } from '@/components/settings/settings-scroll';
 import {
   candidatesFor,
@@ -25,9 +26,11 @@ import {
   titleOf,
   usesOf,
 } from '@/models/model-library';
+import { isUnavailable } from '@/models/content-state';
 import { selectionTick } from '@/services/haptics';
 import type { ModelRole } from '@/services/types';
 import { useRefusal } from '@/view-models/use-caller';
+import { useContentState } from '@/view-models/use-content-state';
 import { roleAboutKey, roleLabelKey, useModelLibrary } from '@/view-models/use-model-library';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 
@@ -37,6 +40,7 @@ export default function ModelRoleScreen() {
   const params = useLocalSearchParams<{ role?: string }>();
   const role: ModelRole = MODEL_ROLES.includes(params.role as ModelRole) ? (params.role as ModelRole) : 'chat';
   const lib = useModelLibrary();
+  const state = useContentState({ loading: !lib.readFailed, failed: lib.readFailed, hasContent: lib.loaded });
   const refusal = useRefusal();
   const cannotChoose = refusal('owner');
   const cannotDownload = refusal('member');
@@ -84,8 +88,10 @@ export default function ModelRoleScreen() {
           />
         </SettingsGroup>
       ) : null}
+      {isUnavailable(state) ? <ContentUnavailable state={state} reason={lib.error} onRetry={lib.actions.refresh} /> : null}
+      {state === 'loading' ? <SettingsMessage>{t('settings.loading')}</SettingsMessage> : null}
       <SettingsGroup footer={candidates.length > 0 ? cannotChoose : null}>
-        {candidates.length === 0 ? <SettingsRow label={t('models.library.noCandidates')} /> : null}
+        {lib.loaded && candidates.length === 0 ? <SettingsRow label={t('models.library.noCandidates')} /> : null}
         {candidates.map((m) => {
           const holds = usesOf(m).includes(role);
           return (

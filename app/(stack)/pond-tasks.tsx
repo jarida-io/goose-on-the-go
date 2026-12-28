@@ -198,9 +198,9 @@ export default function PondTasksScreen() {
         label={t('myPond.tasks.filter')}
         value={filter}
         options={[
-          { value: 'all', label: t('myPond.tasks.all'), meta: String(counts.all) },
-          { value: 'finished', label: t('myPond.tasks.finishedFilter'), meta: String(counts.finished) },
-          { value: 'working', label: t('myPond.tasks.working'), meta: String(counts.working) },
+          { value: 'all', label: t('myPond.tasks.all'), meta: counts ? String(counts.all) : undefined },
+          { value: 'finished', label: t('myPond.tasks.finishedFilter'), meta: counts ? String(counts.finished) : undefined },
+          { value: 'working', label: t('myPond.tasks.working'), meta: counts ? String(counts.working) : undefined },
         ]}
         onChange={(next) => {
           void selectionTick();

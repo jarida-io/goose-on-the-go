@@ -29,7 +29,7 @@ import { GIcon } from '@/components/ui/g-icon';
 import { GPressable } from '@/components/ui/g-pressable';
 import { Spacing } from '@/constants/spacing';
 import type { IconName } from '@/constants/icons';
-import { isUnavailable } from '@/models/content-state';
+import { combinedState, isKnown, isUnavailable } from '@/models/content-state';
 import { deviceTimeZone, privateOwner } from '@/models/schedule';
 import { useServer } from '@/providers/server-provider';
 import { selectionTick } from '@/services/haptics';
@@ -178,6 +178,14 @@ export function UnifiedSchedulesView({
     failed: rulesVm.failed || rulesVm.error !== null,
     hasContent: rulesVm.data.rules.length > 0,
   });
+  // The lists this filter shows, drawn as one: "none" is said only when each of them was read.
+  const shown = [
+    ...(showClock ? [{ state: schedulesState, error: schedulesVm.error, name: t('schedulesPage.filterClockUnread') }] : []),
+    ...(showRules ? [{ state: rulesState, error: rulesVm.error, name: t('schedulesPage.filterAutomationsUnread') }] : []),
+  ];
+  const state = combinedState(shown.map((s) => s.state));
+  const missing = shown.find((s) => isUnavailable(s.state));
+  const refreshError = shown.find((s) => s.state === 'ready' && s.error !== null)?.error;
 
   type GridEntry =
     | { kind: 'schedule'; item: Schedule }
@@ -240,9 +248,25 @@ export function UnifiedSchedulesView({
       >
         {(
           [
-            { id: 'all', label: `All (${schedulesVm.data.schedules.length + rulesVm.data.rules.length})` },
-            { id: 'clock', label: `Clock (${schedulesVm.data.schedules.length})` },
-            { id: 'automations', label: `Automations (${rulesVm.data.rules.length})` },
+            {
+              id: 'all',
+              label:
+                isKnown(schedulesState) && isKnown(rulesState)
+                  ? `All (${schedulesVm.data.schedules.length + rulesVm.data.rules.length})`
+                  : t('schedulesPage.filterAllUnread'),
+            },
+            {
+              id: 'clock',
+              label: isKnown(schedulesState)
+                ? `Clock (${schedulesVm.data.schedules.length})`
+                : t('schedulesPage.filterClockUnread'),
+            },
+            {
+              id: 'automations',
+              label: isKnown(rulesState)
+                ? `Automations (${rulesVm.data.rules.length})`
+                : t('schedulesPage.filterAutomationsUnread'),
+            },
           ] as const
         ).map((item) => (
           <InkChoice
@@ -260,21 +284,14 @@ export function UnifiedSchedulesView({
         ))}
       </ScrollView>
 
-      {(schedulesVm.loading || rulesVm.loading) && gridItems.length === 0 ? (
-        <InkSpinner label={t('schedule.list.loading')} />
-      ) : null}
+      {state === 'loading' ? <InkSpinner label={t('schedule.list.loading')} /> : null}
 
-      {isUnavailable(schedulesState) && isUnavailable(rulesState) ? (
-        <ContentUnavailable
-          state={schedulesState}
-          reason={schedulesVm.error ?? rulesVm.error}
-          onRetry={refreshAll}
-        />
-      ) : schedulesVm.error || rulesVm.error ? (
-        <InkNotice tone="danger">{schedulesVm.error ?? rulesVm.error}</InkNotice>
-      ) : null}
+      {/* A refresh that failed with its cards still on screen. */}
+      {refreshError ? <InkNotice tone="danger">{refreshError}</InkNotice> : null}
 
-      {gridItems.length === 0 && !schedulesVm.loading && !rulesVm.loading ? (
+      {isUnavailable(state) ? <ContentUnavailable state={state} reason={missing?.error} onRetry={refreshAll} /> : null}
+
+      {state === 'empty' ? (
         filter === 'automations' ? (
           <InkEmptyState icon="bolt" title={t('schedule.list.noRulesTitle')}>
             <InkText>{t('schedule.list.noRulesBody')}</InkText>
@@ -284,12 +301,22 @@ export function UnifiedSchedulesView({
             <InkText>{t('schedule.list.noSchedulesBody')}</InkText>
           </InkEmptyState>
         )
-      ) : (
+      ) : null}
+
+      {state === 'ready' ? (
         <View style={styles.staggeredGrid}>
           <View style={styles.column}>{leftCol.map(renderEntry)}</View>
           <View style={styles.column}>{rightCol.map(renderEntry)}</View>
         </View>
-      )}
+      ) : null}
+
+      {/* One list is on screen and the other did not arrive: say which. */}
+      {state === 'ready' && missing && isUnavailable(missing.state) ? (
+        <View>
+          <InkText size="sm" weight="semibold" tone="secondary">{missing.name}</InkText>
+          <ContentUnavailable compact state={missing.state} reason={missing.error} onRetry={refreshAll} />
+        </View>
+      ) : null}
 
       {/* iOS Shortcuts-style Create Modal */}
       <Modal

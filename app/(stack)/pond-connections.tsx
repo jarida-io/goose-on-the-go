@@ -16,13 +16,17 @@ import {
   useInkTheme,
 } from '@/components/ui/ink';
 
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { SettingsScroll } from '@/components/settings/settings-scroll';
 import { GIcon } from '@/components/ui/g-icon';
 import { Spacing } from '@/constants/spacing';
+import { isUnavailable } from '@/models/content-state';
 import { api } from '@/services/api-client';
 import { selectionTick } from '@/services/haptics';
 import { showSnackbar } from '@/services/snackbar';
-import { useRefusal } from '@/view-models/use-caller';
+import { logFailure } from '@/view-models/describe-error';
+import { refusedForRole, useRefusal } from '@/view-models/use-caller';
+import { useContentState } from '@/view-models/use-content-state';
 
 interface WifiNet {
   ssid: string;
@@ -44,6 +48,10 @@ export default function PondConnectionsScreen() {
   const { t } = useTranslation();
   const theme = useInkTheme();
   const [loading, setLoading] = useState(true);
+  // Until one status read works, neither what it is joined to nor its adapter is known.
+  const [known, setKnown] = useState(false);
+  const [statusFailed, setStatusFailed] = useState(false);
+  const status = useContentState({ loading, failed: statusFailed, hasContent: known });
   const [scanningWifi, setScanningWifi] = useState(false);
   const [scanningBt, setScanningBt] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -60,7 +68,17 @@ export default function PondConnectionsScreen() {
   const [btState, setBtState] = useState<string>('unknown');
   const [btPowered, setBtPowered] = useState<boolean>(true);
   const [btDiscoverable, setBtDiscoverable] = useState<boolean>(false);
-  const [btDevices, setBtDevices] = useState<BtDevice[]>([]);
+  // Null until the list is read: a list that did not arrive is not an empty one.
+  const [btDevices, setBtDevices] = useState<BtDevice[] | null>(null);
+  const [btFailed, setBtFailed] = useState(false);
+  // The Pond's words when it keeps the list from whoever holds this phone, which is not a failed read.
+  const [btRefused, setBtRefused] = useState<string | null>(null);
+  const btList = useContentState({
+    refused: btRefused !== null,
+    loading: loading || !known,
+    failed: btFailed,
+    hasContent: btDevices !== null,
+  });
 
   const [joiningNet, setJoiningNet] = useState<WifiNet | null>(null);
   const [passphrase, setPassphrase] = useState('');
@@ -68,22 +86,30 @@ export default function PondConnectionsScreen() {
   const load = useCallback(async () => {
     setError(null);
     try {
+      let withheld: string | null = null;
       const [conn, bt] = await Promise.all([
         api.connections(),
-        api.bluetoothDevices().catch(() => ({
-          powered: undefined,
-          discoverable: undefined,
-          devices: [],
-        })),
+        api.bluetoothDevices().catch((e: unknown) => {
+          withheld = refusedForRole('pond-bluetooth', e);
+          if (withheld === null) logFailure('pond-bluetooth', 'could not read the devices', e);
+          return null;
+        }),
       ]);
       setCanChange(conn.can_change.allowed);
       setWifiSsid(conn.wifi.ssid);
       setWifiState(conn.wifi.state);
       setBtState(conn.bluetooth.state);
-      if (bt.powered !== undefined) setBtPowered(bt.powered);
-      if (bt.discoverable !== undefined) setBtDiscoverable(bt.discoverable);
-      setBtDevices(bt.devices);
-    } catch {
+      if (bt?.powered !== undefined) setBtPowered(bt.powered);
+      if (bt?.discoverable !== undefined) setBtDiscoverable(bt.discoverable);
+      setBtRefused(withheld);
+      setBtFailed(bt === null && withheld === null);
+      if (withheld !== null) setBtDevices(null);
+      else if (bt) setBtDevices(bt.devices ?? []);
+      setKnown(true);
+      setStatusFailed(false);
+    } catch (e) {
+      logFailure('pond-connections', 'could not read the status', e);
+      setStatusFailed(true);
       setError('Could not read Pond Wi-Fi and Bluetooth status.');
     } finally {
       setLoading(false);
@@ -191,7 +217,7 @@ export default function PondConnectionsScreen() {
     setBusy(`bt-del:${device.address}`);
     try {
       await api.bluetoothForget(device.address);
-      setBtDevices((prev) => prev.filter((d) => d.address !== device.address));
+      setBtDevices((prev) => prev?.filter((d) => d.address !== device.address) ?? null);
       showSnackbar({ message: `Removed ${device.name}`, tone: 'success' });
     } catch {
       setError(`Could not remove ${device.name}.`);
@@ -205,7 +231,11 @@ export default function PondConnectionsScreen() {
       <SettingsScroll refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />}>
         <View style={styles.page}>
           {canChange ? null : <InkNotice tone="neutral">{refused ?? t('caller.uncertain')}</InkNotice>}
-          {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
+          {isUnavailable(status) ? (
+            <ContentUnavailable compact state={status} reason={error} onRetry={load} />
+          ) : error ? (
+            <InkNotice tone="danger">{error}</InkNotice>
+          ) : null}
 
           <InkCard contentStyle={styles.card}>
             <View style={styles.sectionHeader}>
@@ -226,15 +256,17 @@ export default function PondConnectionsScreen() {
               </InkButton>
             </View>
 
-            <View style={[styles.row, styles.rowPad]}>
-              <View style={styles.rowText}>
-                <InkText weight="semibold">{wifiSsid ?? 'Not connected'}</InkText>
-                <InkText size="sm" tone="secondary">
-                  Status: {wifiState}
-                </InkText>
+            {known ? (
+              <View style={[styles.row, styles.rowPad]}>
+                <View style={styles.rowText}>
+                  <InkText weight="semibold">{wifiSsid ?? 'Not connected'}</InkText>
+                  <InkText size="sm" tone="secondary">
+                    Status: {wifiState}
+                  </InkText>
+                </View>
+                {wifiSsid ? <InkBadge tone="success">Connected</InkBadge> : <InkBadge tone="neutral">Offline</InkBadge>}
               </View>
-              {wifiSsid ? <InkBadge tone="success">Connected</InkBadge> : <InkBadge tone="neutral">Offline</InkBadge>}
-            </View>
+            ) : null}
 
             {scanningWifi ? (
               <View style={styles.spinnerRow}>
@@ -322,25 +354,27 @@ export default function PondConnectionsScreen() {
               ) : null}
             </View>
 
-            <View style={styles.row}>
-              <View style={styles.rowText}>
-                <InkText weight="semibold">Bluetooth Power</InkText>
-                <InkText size="sm" tone="secondary">
-                  Adapter: {btPowered ? btState : 'off'}
-                </InkText>
+            {known ? (
+              <View style={styles.row}>
+                <View style={styles.rowText}>
+                  <InkText weight="semibold">Bluetooth Power</InkText>
+                  <InkText size="sm" tone="secondary">
+                    Adapter: {btPowered ? btState : 'off'}
+                  </InkText>
+                </View>
+                <InkSwitch
+                  checked={btPowered}
+                  disabled={!canChange || busy === 'bt-power'}
+                  onChange={(next) => {
+                    void selectionTick();
+                    void setBluetoothAdapter({ powered: next, pairable: next });
+                  }}
+                  label="Bluetooth Power"
+                />
               </View>
-              <InkSwitch
-                checked={btPowered}
-                disabled={!canChange || busy === 'bt-power'}
-                onChange={(next) => {
-                  void selectionTick();
-                  void setBluetoothAdapter({ powered: next, pairable: next });
-                }}
-                label="Bluetooth Power"
-              />
-            </View>
+            ) : null}
 
-            {btPowered ? (
+            {known && btPowered ? (
               <View style={[styles.row, styles.divided, { borderTopColor: theme.color.chrome }]}>
                 <View style={styles.rowText}>
                   <InkText weight="semibold">Discoverable</InkText>
@@ -366,7 +400,9 @@ export default function PondConnectionsScreen() {
               </View>
             ) : null}
 
-            {btDevices.length === 0 && !scanningBt ? (
+            {isUnavailable(btList) ? <ContentUnavailable compact state={btList} reason={btRefused} onRetry={load} /> : null}
+
+            {btDevices?.length === 0 && !scanningBt ? (
               <View style={[styles.divided, { borderTopColor: theme.color.chrome }]}>
                 <InkEmptyState icon="link" title="No Bluetooth devices">
                   {canChange ? (
@@ -380,7 +416,7 @@ export default function PondConnectionsScreen() {
               </View>
             ) : null}
 
-            {btDevices.map((dev) => (
+            {btDevices?.map((dev) => (
               <View
                 key={dev.address}
                 style={[styles.row, styles.divided, { borderTopColor: theme.color.chrome }]}

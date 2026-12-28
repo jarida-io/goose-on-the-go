@@ -127,7 +127,8 @@ export function useFactSheet(enabled = true) {
   return {
     ...sheet,
     rules: rules.data,
-    rulesLoading: rules.loading,
+    /** How the read of the rules went, which is its own. */
+    rulesRead: { loading: rules.loading, failed: rules.failed, error: rules.error, reload: rules.reload },
     actions: {
       reload: async () => {
         await Promise.all([sheet.reload(), rules.reload()]);

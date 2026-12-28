@@ -15,7 +15,7 @@ import { CheckinRow, LocationSheet, OfferRow, TodoRow, openTodo } from '@/compon
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { NotLinked } from '@/components/patterns/not-linked';
 import { Spacing } from '@/constants/spacing';
-import { isUnavailable } from '@/models/content-state';
+import { isKnown, isUnavailable } from '@/models/content-state';
 import { selectionTick } from '@/services/haptics';
 import { useCaller } from '@/view-models/use-caller';
 import { useContentState } from '@/view-models/use-content-state';
@@ -38,6 +38,7 @@ function GooseTodos() {
   const [sheet, setSheet] = useState(false);
   const { asking, upcoming, offers, done } = todos.data;
   const state = useContentState({ loading: todos.loading, failed: todos.failed, hasContent: todos.data.open.length + done.length + offers.length > 0 });
+  const known = isKnown(state);
   const run = async (id: string, work: () => Promise<unknown>) => {
     setBusy(id);
     await work();
@@ -52,8 +53,8 @@ function GooseTodos() {
         label={t('goose.todos.showing')}
         value={showing}
         options={[
-          { value: 'open', label: t('goose.todos.open', { count: todos.data.open.length }) },
-          { value: 'done', label: t('goose.todos.doneTab', { count: done.length }) },
+          { value: 'open', label: known ? t('goose.todos.open', { count: todos.data.open.length }) : t('goose.todos.openUnread') },
+          { value: 'done', label: known ? t('goose.todos.doneTab', { count: done.length }) : t('goose.todos.doneTabUnread') },
         ]}
         onChange={(v) => {
           void selectionTick();
@@ -107,7 +108,7 @@ function GooseTodos() {
                 </View>
               ))}
             </View>
-          ) : state === 'empty' || (!todos.loading && asking.length + offers.length === 0) ? (
+          ) : known && asking.length + offers.length === 0 ? (
             <InkEmptyState
               icon="checklist"
               title={t('goose.todos.emptyTitle')}
@@ -129,9 +130,9 @@ function GooseTodos() {
             </View>
           ))}
         </View>
-      ) : (
+      ) : known ? (
         <InkText tone="secondary">{t('goose.todos.noneDone')}</InkText>
-      )}
+      ) : null}
 
       <View style={styles.section}>
         <SectionHead title={t('goose.places.title')} subtitle={t('goose.places.subtitle')} size="small" />

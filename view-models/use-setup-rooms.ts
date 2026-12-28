@@ -34,7 +34,11 @@ export interface UseSetupRooms {
     /** The id of the device whose room is being saved, so its chips wait. */
     placing: string | null;
   };
-  /** Why the last change was refused, or why the list could not be read. */
+  /** No read of the devices and rooms has worked yet and the last one failed: they are unknown, not none. */
+  failed: boolean;
+  /** Why that read failed, when there is a sentence for it. */
+  readError: string | null;
+  /** Why the last change was refused, or why a refresh of a list on screen failed. */
   error: string | null;
   actions: {
     addRoom: (name: string) => Promise<boolean>;
@@ -48,7 +52,7 @@ export interface UseSetupRooms {
 
 export function useSetupRooms(): UseSetupRooms {
   const { t } = useTranslation();
-  const { data, loading, error: readError, actions } = useDevices();
+  const { data, loading, failed, error: readError, actions } = useDevices();
   const [found, setFound] = useState<DiscoveredDevice[]>([]);
   const [foundState, setFoundState] = useState<FoundState>('loading');
   const [placing, setPlacing] = useState<string | null>(null);
@@ -115,7 +119,9 @@ export function useSetupRooms(): UseSetupRooms {
       loading,
       placing,
     },
-    error: error ?? readError,
+    failed,
+    readError,
+    error: error ?? (failed ? null : readError),
     actions: { addRoom, renameRoom: actions.renameRoom, removeRoom, place, refresh },
   };
 }

@@ -25,14 +25,17 @@ import {
   useInkTheme,
 } from '@/components/ui/ink';
 
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { GKeyboardScrollView } from '@/components/ui/g-keyboard-view';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
+import { isUnavailable } from '@/models/content-state';
 import { useConfirm } from '@/providers/confirm-provider';
 import type { Profile } from '@/services/types';
 import { useCaller, useRefusal } from '@/view-models/use-caller';
+import { useContentState } from '@/view-models/use-content-state';
 import { useProfiles } from '@/view-models/use-profiles';
 
 /** Fallback when a profile has no emoji, so the avatar is never blank. */
@@ -88,7 +91,8 @@ const ProfileRow = React.memo(function ProfileRow({
 export default function AddUsersScreen() {
   const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
-  const { data, loading, error, actions } = useProfiles();
+  const { data, loading, failed, error, actions } = useProfiles();
+  const state = useContentState({ loading, failed, hasContent: data.profiles.length > 0 });
   const ask = useConfirm();
   const caller = useCaller();
   const refusal = useRefusal();
@@ -137,9 +141,13 @@ export default function AddUsersScreen() {
       refreshControl={<RefreshControl {...pull} />}
     >
       {loading ? <InkSpinner label={t('people.loading')} /> : null}
-      {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
+      {isUnavailable(state) ? (
+        <ContentUnavailable state={state} reason={error} onRetry={actions.refresh} />
+      ) : error ? (
+        <InkNotice tone="danger">{error}</InkNotice>
+      ) : null}
 
-      {!loading && data.profiles.length === 0 ? (
+      {state === 'empty' ? (
         <InkEmptyState icon="users" title={t('people.empty')}>
           {t('people.emptyBody')}
         </InkEmptyState>

@@ -9,15 +9,18 @@ import React from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { InkButton, InkCard, InkEmptyState, InkText, InkTitle, useInkTheme } from '@/components/ui/ink';
+import { InkButton, InkCard, InkEmptyState, InkSpinner, InkText, InkTitle, useInkTheme } from '@/components/ui/ink';
 
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { GlyphRow } from '@/components/patterns/goose-shelves';
 import { GIcon } from '@/components/ui/g-icon';
 import { GPressable } from '@/components/ui/g-pressable';
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
+import { isUnavailable } from '@/models/content-state';
 import { selectionTick } from '@/services/haptics';
+import { useContentState } from '@/view-models/use-content-state';
 import { useAgentIdeas } from '@/view-models/use-my-goose';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { useReminders } from '@/view-models/use-reminders';
@@ -59,9 +62,10 @@ export function OlderIdeas() {
   const suggestions = useSuggestions(null);
   const agents = useAgentIdeas();
   const reminders = useReminders();
-  const pull = usePullToRefresh(async () => {
-    await Promise.all([agents.refresh(), reminders.actions.refresh()]);
-  });
+  const reload = async () => {
+    await Promise.all([suggestions.actions.refresh(), agents.refresh(), reminders.actions.refresh()]);
+  };
+  const pull = usePullToRefresh(reload);
   const prompts = suggestions.data.prompts.filter((p) => p.id !== null);
 
   const ask = (prompt: OfferedPrompt) => {
@@ -70,7 +74,11 @@ export function OlderIdeas() {
     router.push({ pathname: '/conversation', params: { ask: prompt.prompt } } as never);
   };
 
-  const nothing = prompts.length === 0 && agents.ideas.length === 0 && reminders.data.rows.length === 0;
+  const state = useContentState({
+    loading: suggestions.loading || agents.loading || reminders.loading,
+    failed: suggestions.failed || agents.failed || reminders.failed,
+    hasContent: prompts.length + agents.ideas.length + reminders.data.rows.length > 0,
+  });
 
   return (
     <ScrollView
@@ -79,15 +87,18 @@ export function OlderIdeas() {
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl {...pull} />}
     >
-      {nothing ? (
+      {state === 'loading' ? <InkSpinner label={t('goose.ideas.loading')} /> : null}
+      {isUnavailable(state) ? <ContentUnavailable state={state} reason={reminders.error} onRetry={reload} /> : null}
+      {state === 'empty' ? (
         <InkEmptyState icon="sparkle" title={t('myGoose.ideas.emptyTitle')}>
           <InkText tone="secondary">{t('myGoose.ideas.emptyBody')}</InkText>
         </InkEmptyState>
-      ) : (
+      ) : null}
+      {state === 'ready' ? (
         <InkText size="sm" tone="secondary">
           {t('myGoose.ideas.intro')}
         </InkText>
-      )}
+      ) : null}
 
       {prompts.length > 0 ? (
         <View style={styles.group}>

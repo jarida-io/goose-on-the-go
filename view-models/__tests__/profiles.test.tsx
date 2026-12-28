@@ -63,3 +63,19 @@ it('still says a name is taken when adding one twice', async () => {
   await act(async () => void (await vm.actions.add('Jerry')));
   expect(vm.error).toBe('A profile with that name already exists.');
 });
+
+it('says the list is unknown after a first read that failed, until one works', async () => {
+  await act(async () => tree.unmount());
+  pond.listProfiles.mockRejectedValue(new TypeError('Network request failed'));
+  await act(async () => {
+    tree = create(<Probe />);
+  });
+  expect(vm).toMatchObject({ failed: true, loading: false, error: null });
+  pond.listProfiles.mockResolvedValue([]);
+  await act(async () => vm.actions.refresh());
+  expect(vm.failed).toBe(false);
+  // Once read, a refresh that fails does not make it unknown again.
+  pond.listProfiles.mockRejectedValue(new TypeError('Network request failed'));
+  await act(async () => vm.actions.refresh());
+  expect(vm.failed).toBe(false);
+});

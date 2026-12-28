@@ -12,8 +12,11 @@ import { InkEmptyState, InkSpinner, InkText, useInkTheme } from '@/components/ui
 import { GroupRow, InsetGroup } from '@/components/goose/following';
 import { ScreenScroll, SectionHead, useAgo } from '@/components/goose/hub-parts';
 import { HeroStory, StoryRow, openInterest } from '@/components/goose/news-cards';
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { Spacing } from '@/constants/spacing';
+import { isUnavailable } from '@/models/content-state';
 import { CATEGORIES, categoryKey, initialOf, type InterestCategory } from '@/models/interests';
+import { useContentState } from '@/view-models/use-content-state';
 import { useInterests } from '@/view-models/use-interests';
 import { useNews, useStoryActions } from '@/view-models/use-news';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
@@ -27,15 +30,23 @@ export default function GooseSectionScreen() {
   const news = useNews();
   const interests = useInterests();
   const actions = useStoryActions();
-  const pull = usePullToRefresh(async () => {
+  const reload = async () => {
     await Promise.all([news.reload(), interests.reload()]);
-  });
+  };
+  const pull = usePullToRefresh(reload);
   const mine = interests.groups.confirmed.filter((i) => i.category === category);
   const ids = useMemo(() => new Set(mine.map((i) => i.id)), [mine]);
   const stories = news.data.stories
     .filter((s) => s.interest?.category === category || (s.interest && ids.has(s.interest.id)))
     .sort((a, b) => (b.publishedAt ?? b.writtenAt ?? '').localeCompare(a.publishedAt ?? a.writtenAt ?? ''));
   const [hero, ...rest] = stories;
+  // Which stories belong here comes from the interests too, so "none" needs both reads.
+  const state = useContentState({
+    refused: news.refused,
+    loading: news.loading || interests.loading,
+    failed: news.failed || interests.failed,
+    hasContent: stories.length > 0,
+  });
 
   return (
     <ScreenScroll pull={pull}>
@@ -47,8 +58,9 @@ export default function GooseSectionScreen() {
           ))}
         </InsetGroup>
       ) : null}
-      {news.loading ? <InkSpinner label={t('goose.news.loading')} /> : null}
-      {!news.loading && stories.length === 0 ? (
+      {state === 'loading' ? <InkSpinner label={t('goose.news.loading')} /> : null}
+      {isUnavailable(state) ? <ContentUnavailable state={state} reason={news.error ?? interests.error} onRetry={reload} /> : null}
+      {state === 'empty' ? (
         <InkEmptyState icon="news" title={t('goose.section.emptyTitle')}>
           <InkText tone="secondary">{t('goose.section.emptyBody')}</InkText>
         </InkEmptyState>

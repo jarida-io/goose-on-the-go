@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { InkNotice, InkSpinner, InkTitle } from '@/components/ui/ink';
 
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { Goose } from '@/components/patterns/goose';
 import {
   BriefCard,
@@ -25,10 +26,12 @@ import {
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
+import { isUnavailable } from '@/models/content-state';
 import type { GooseClause, GooseShelf } from '@/models/my-goose';
 import type { WebWatch } from '@/models/web-watches';
 import { useBottomBarInset, useChromeScroll } from '@/providers/chrome-provider';
 import { selectionTick } from '@/services/haptics';
+import { useContentState } from '@/view-models/use-content-state';
 import { useOlderMyGoose } from '@/view-models/use-my-goose';
 import type { OfferedPrompt } from '@/view-models/use-suggestions';
 
@@ -84,6 +87,12 @@ export function OlderMyGoose() {
   const watches = [...data.hits, ...data.watches.filter((w) => !data.hits.includes(w))].slice(0, SHOWN.watches);
   const brief = data.briefs[0] ?? null;
   const anything = data.clauses.length > 0;
+  // "Quiet" is a claim about every list, so it waits for all of them.
+  const partMissing = Object.values(failed).some(Boolean);
+  const state = useContentState({ loading, failed: partMissing, hasContent: anything || (!partMissing && !loading && data.watches.length > 0) });
+  const tryNews = !brief && !failed.news;
+  const tryWatching = watches.length === 0 && !failed.watches;
+  const tryCart = data.carts.length === 0 && !failed.cart;
   const quiet =
     data.watches.length > 0 ? t('myGoose.quietWatching', { count: data.watches.length }) : t('myGoose.quiet');
 
@@ -101,8 +110,10 @@ export function OlderMyGoose() {
           <Goose state={loading ? 'working' : 'idle'} size={60} water={false} still={!focused} />
         </View>
 
-        {loading && !anything ? (
+        {state === 'loading' ? (
           <InkSpinner label={t('myGoose.loading')} />
+        ) : isUnavailable(state) ? (
+          <ContentUnavailable compact state={state} onRetry={actions.refresh} />
         ) : (
           <GooseSentence clauses={data.clauses} quiet={quiet} onOpen={openClause} />
         )}
@@ -120,7 +131,7 @@ export function OlderMyGoose() {
             />
           </View>
         ) : null}
-        {failed.offers ? <InkNotice tone="warning">{t('myGoose.shelf.unavailable')}</InkNotice> : null}
+        {failed.offers && !isUnavailable(state) ? <InkNotice tone="warning">{t('myGoose.shelf.unavailable')}</InkNotice> : null}
 
         {watches.length > 0 ? (
           <View style={styles.shelf}>
@@ -179,11 +190,11 @@ export function OlderMyGoose() {
           </View>
         ) : null}
 
-        {!loading && (watches.length === 0 || !brief || data.carts.length === 0) ? (
+        {!loading && (tryNews || tryWatching || tryCart) ? (
           <View style={styles.shelf}>
             <ShelfHeader title={t('myGoose.try.title')} />
             <View>
-              {!brief && !failed.news ? (
+              {tryNews ? (
                 <GlyphRow
                   icon="file-text"
                   title={data.asking > 0 ? t('myGoose.news.waiting') : t('myGoose.try.news')}
@@ -191,10 +202,10 @@ export function OlderMyGoose() {
                   onPress={() => go(SHELF_ROUTE.news)}
                 />
               ) : null}
-              {watches.length === 0 && !failed.watches ? (
+              {tryWatching ? (
                 <GlyphRow icon="eye" title={t('myGoose.try.watching')} detail={t('myGoose.try.startChat')} onPress={() => go('/conversation')} />
               ) : null}
-              {data.carts.length === 0 && !failed.cart ? (
+              {tryCart ? (
                 <GlyphRow icon="package" title={t('myGoose.try.cart')} detail={t('myGoose.try.startChat')} onPress={() => go('/conversation')} />
               ) : null}
             </View>

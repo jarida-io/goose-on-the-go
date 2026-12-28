@@ -14,6 +14,9 @@ import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { InkFormField, InkSegmented, InkSpinner, InkText } from '@/components/ui/ink';
 
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
+import { isKnown, isUnavailable } from '@/models/content-state';
+import { useContentState } from '@/view-models/use-content-state';
 import { supports, useDevices } from '@/view-models/use-devices';
 import { Spacing } from '@/constants/spacing';
 
@@ -27,8 +30,9 @@ export function RoutineDevices({
   onChange: (devices: Record<string, boolean>) => void;
 }) {
   const { t } = useTranslation();
-  const { data, loading } = useDevices();
+  const { data, loading, failed, error, actions } = useDevices();
   const switchable = data.devices.filter((d) => supports(d, 'power'));
+  const state = useContentState({ loading, failed, hasContent: data.devices.length > 0 });
 
   const choose = (id: string, choice: Choice) => {
     const { [id]: _was, ...rest } = value;
@@ -37,8 +41,9 @@ export function RoutineDevices({
 
   return (
     <InkFormField label={t('schedule.form.devices')}>
-      {loading && switchable.length === 0 ? <InkSpinner label={t('schedule.form.devicesLoading')} /> : null}
-      {!loading && switchable.length === 0 ? (
+      {state === 'loading' ? <InkSpinner label={t('schedule.form.devicesLoading')} /> : null}
+      {isUnavailable(state) ? <ContentUnavailable compact inSheet state={state} reason={error} onRetry={actions.refresh} /> : null}
+      {isKnown(state) && switchable.length === 0 ? (
         <InkText size="sm" tone="secondary">{t('schedule.form.noSwitchable')}</InkText>
       ) : null}
       {switchable.map((d) => (

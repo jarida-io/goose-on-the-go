@@ -17,7 +17,8 @@ export interface UsePondTasks {
   tasks: AdminTask[];
   filter: TaskFilter;
   /** How many each filter would show. */
-  counts: Record<TaskFilter, number>;
+  /** Null until the list is read. */
+  counts: Record<TaskFilter, number> | null;
   /** The task whose report is the screen's main action, or null. */
   lead: string | null;
   loading: boolean;
@@ -150,7 +151,7 @@ export function usePondTasks(): UsePondTasks {
     gate,
     tasks: filterTasks(all, filter),
     filter,
-    counts: taskCounts(all),
+    counts: tasks ? taskCounts(tasks) : null,
     lead: leadReport(all),
     loading: reading && tasks === null,
     failed,

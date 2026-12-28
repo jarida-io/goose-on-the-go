@@ -55,7 +55,7 @@ export function HubNews() {
       {state === 'loading' ? <InkSpinner label={t('goose.news.loading')} /> : null}
       {isUnavailable(state) ? <ContentUnavailable state={state} reason={news.error} onRetry={news.reload} /> : null}
 
-      {state === 'empty' || (!hasContent && data.blocked) ? (
+      {state === 'empty' ? (
         data.blocked === 'no_interests' ? (
           <InkEmptyState
             icon="news"

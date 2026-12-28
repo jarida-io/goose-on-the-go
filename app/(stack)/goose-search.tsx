@@ -8,19 +8,23 @@ import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { InkSearchField, InkText, useInkTheme } from '@/components/ui/ink';
+import { InkSearchField, InkSpinner, InkText, useInkTheme } from '@/components/ui/ink';
 
 import { GroupRow, InsetGroup } from '@/components/goose/following';
 import { IdeaRow } from '@/components/goose/idea-card';
 import { ScreenScroll, SectionHead } from '@/components/goose/hub-parts';
 import { StoryRow } from '@/components/goose/news-cards';
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import type { IconName } from '@/constants/icons';
 import { Spacing } from '@/constants/spacing';
+import { isUnavailable } from '@/models/content-state';
 import { shownIdeas } from '@/models/ideas';
 import type { Story } from '@/models/news';
+import { useContentState } from '@/view-models/use-content-state';
 import { useHub } from '@/view-models/use-hub';
 import { useIdeas } from '@/view-models/use-ideas';
 import { useNews, useNewsHistory } from '@/view-models/use-news';
+import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { useSavedItems } from '@/view-models/use-saved-items';
 
 function matches(words: string[], ...fields: (string | null | undefined)[]): boolean {
@@ -37,6 +41,10 @@ export default function GooseSearchScreen() {
   const saved = useSavedItems();
   const { hub } = useHub();
   const ideas = useIdeas(Boolean(hub?.ideas));
+  const reload = async () => {
+    await Promise.all([news.reload(), history.reload(), saved.actions.refresh(), hub?.ideas ? ideas.reload() : undefined]);
+  };
+  const pull = usePullToRefresh(reload);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 
   // The screens of My Goose, found by their own names: only the ones this Pond serves.
@@ -66,11 +74,19 @@ export default function GooseSearchScreen() {
   }, [news.data.stories, history.data]);
   const foundStories = words.length ? stories.filter((s) => matches(words, s.headline, s.dek, s.interest?.topic, s.source.name)) : [];
   const foundSaved = words.length ? saved.data.items.filter((i) => matches(words, i.title, i.body, i.collection)) : [];
+  // "Nothing matches" is said only of lists that were read.
+  const state = useContentState({
+    loading: news.loading || history.loading || ideas.loading || saved.loading,
+    failed: news.failed || history.failed || ideas.failed || saved.error !== null,
+    hasContent: foundStories.length + foundSaved.length + foundIdeas.length + foundPlaces.length > 0,
+  });
 
   return (
-    <ScreenScroll gap={Spacing.xl}>
+    <ScreenScroll gap={Spacing.xl} pull={pull}>
       <InkSearchField value={query} onChange={setQuery} label={t('goose.search.title')} placeholder={t('goose.search.placeholder')} />
-      {words.length && foundStories.length + foundSaved.length + foundIdeas.length + foundPlaces.length === 0 ? (
+      {words.length && state === 'loading' ? <InkSpinner label={t('goose.search.loading')} /> : null}
+      {words.length && isUnavailable(state) ? <ContentUnavailable state={state} onRetry={reload} /> : null}
+      {words.length && state === 'empty' ? (
         <InkText tone="secondary">{t('goose.search.none', { query: query.trim() })}</InkText>
       ) : null}
       {!words.length ? <InkText tone="secondary">{t('goose.search.hint')}</InkText> : null}

@@ -10,10 +10,13 @@ import { FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-n
 import { InkSpinner } from '@/components/ui/ink';
 import { useRouter } from 'expo-router';
 
+import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { GIcon } from '@/components/ui/g-icon';
 import { GKeyboardView, useFocusedInputReveal } from '@/components/ui/g-keyboard-view';
 import { GPressable } from '@/components/ui/g-pressable';
+import { isUnavailable } from '@/models/content-state';
 import type { SessionSummary } from '@/services/types';
+import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { useSessions } from '@/view-models/use-sessions';
 import type { ThemeColors } from '@/constants/colors';
@@ -90,7 +93,8 @@ const SessionRow = React.memo(function SessionRow({
 
 export default function SessionsScreen() {
   const styles = useThemedStyles(makeStyles);
-  const { data, loading, actions } = useSessions();
+  const { data, loading, failed, error, actions } = useSessions();
+  const state = useContentState({ loading, failed, hasContent: data.sessions.length > 0 });
   const pull = usePullToRefresh(actions.refresh);
   const router = useRouter();
   const confirm = useConfirm();
@@ -134,7 +138,7 @@ export default function SessionsScreen() {
     [actions, openSession, confirmDelete],
   );
 
-  if (loading && data.sessions.length === 0) {
+  if (state === 'loading') {
     return (
       <View style={styles.centered}>
         <InkSpinner label={i18n.t('sessions.loading')} />
@@ -155,10 +159,14 @@ export default function SessionsScreen() {
         {...pull}
         {...reveal}
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>{i18n.t('sessions.emptyTitle')}</Text>
-            <Text style={styles.emptyMessage}>{i18n.t('sessions.emptyMessage')}</Text>
-          </View>
+          isUnavailable(state) ? (
+            <ContentUnavailable state={state} reason={error} onRetry={actions.refresh} />
+          ) : (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>{i18n.t('sessions.emptyTitle')}</Text>
+              <Text style={styles.emptyMessage}>{i18n.t('sessions.emptyMessage')}</Text>
+            </View>
+          )
         }
       />
     </GKeyboardView>

@@ -23,9 +23,11 @@ import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { PromptVisualBuilder } from '@/components/settings/prompt-visual-builder';
 import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
+import { isUnavailable } from '@/models/content-state';
 import { PRESET_DESCRIPTIONS, templateLabel } from '@/models/prompt-templates';
 import { useConfirm } from '@/providers/confirm-provider';
 import { useRefusal } from '@/view-models/use-caller';
+import { useContentState } from '@/view-models/use-content-state';
 import { usePromptTemplates } from '@/view-models/use-prompt-templates';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import type { ThemeColors } from '@/constants/colors';
@@ -39,6 +41,7 @@ export default function SettingsPromptTemplatesScreen() {
   const { data, loading, saving, resetting, error, failed, actions } = usePromptTemplates();
   const pull = usePullToRefresh(actions.refresh);
   const refused = useRefusal()('member');
+  const state = useContentState({ loading, failed: failed || error !== null, hasContent: data.templates.length > 0 });
   const [editorMode, setEditorMode] = useState<'visual' | 'raw'>('visual');
 
   const active = data.activeTemplate;
@@ -69,17 +72,11 @@ export default function SettingsPromptTemplatesScreen() {
 
       {refused ? <InkNotice tone="info">{refused}</InkNotice> : null}
 
-      {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
+      {error && state === 'ready' ? <InkNotice tone="danger">{error}</InkNotice> : null}
 
-      {failed && !data.templates.length ? (
-        <ContentUnavailable
-          state="failed"
-          reason={error}
-          onRetry={actions.refresh}
-        />
-      ) : null}
+      {isUnavailable(state) ? <ContentUnavailable state={state} reason={error} onRetry={actions.refresh} /> : null}
 
-      {loading && !data.templates.length ? (
+      {state === 'loading' ? (
         <InkSpinner label={t('promptTemplates.saving')} />
       ) : null}
 
@@ -188,7 +185,7 @@ export default function SettingsPromptTemplatesScreen() {
         </>
       ) : null}
 
-      {!loading && !failed && data.templates.length === 0 ? (
+      {state === 'empty' ? (
         <InkEmptyState icon="prompts" title={t('promptTemplates.emptyTitle')}>
           <InkText>{t('promptTemplates.emptyBody')}</InkText>
         </InkEmptyState>

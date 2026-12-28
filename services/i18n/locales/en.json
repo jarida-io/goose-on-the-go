@@ -3211,8 +3211,6 @@
     "deleteTitle": "Delete Conversation",
     "deleteBody": "This cannot be undone.",
     "delete": "Delete",
-    "loadFailed": "Could not load conversations (HTTP {{status}}).",
-    "unreachable": "Could not reach your Pond.",
     "emptyTitle": "No conversations yet",
     "emptyMessage": "Start a chat to see it here.",
     "renameFailed": "Failed to rename conversation.",
@@ -5337,6 +5335,8 @@
       "open_other": "Open, {{count}}",
       "doneTab_one": "Done, {{count}}",
       "doneTab_other": "Done, {{count}}",
+      "openUnread": "Open",
+      "doneTabUnread": "Done",
       "loading": "Reading your to-dos",
       "emptyTitle": "Nothing to do",
       "emptyBody": "Add one here, or say “remind me to call Emmanuel when I get home” in a chat.",
@@ -5742,6 +5742,7 @@
       "placeholder": "Stories, ideas, saved things, or a screen",
       "hint": "Find a story, an idea, something you saved, or a part of My Goose by its name.",
       "none": "Nothing matches “{{query}}”.",
+      "loading": "Reading your things",
       "stories": "Stories",
       "saved": "Saved",
       "places": "In My Goose",
@@ -6562,5 +6563,10 @@
       "badAddress": "Enter the address as ngrok shows it, like 1.tcp.eu.ngrok.io:12345.",
       "builtInUnavailable": "The built-in network couldn't start, so the ngrok tunnel is still on."
     }
+  },
+  "schedulesPage": {
+    "filterAllUnread": "All",
+    "filterClockUnread": "Clock",
+    "filterAutomationsUnread": "Automations"
   }
 }
