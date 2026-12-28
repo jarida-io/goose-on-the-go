@@ -22,7 +22,7 @@ const mockSet = jest.fn();
 jest.mock('@/services/api-client', () => ({ api: { setLocationFromPhone: (fix: unknown) => mockSet(fix) } }));
 
 const granted = { granted: true, canAskAgain: true };
-const position = { coords: { latitude: -0.717421, longitude: 36.431088, accuracy: 14 } };
+const position = { coords: { latitude: -0.717, longitude: 36.431, accuracy: 14 } };
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -44,7 +44,7 @@ it('asks for permission only when told to', async () => {
   expect(mockLocation.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
 
   mockLocation.requestForegroundPermissionsAsync.mockResolvedValue(granted);
-  await expect(readPhoneFix(true)).resolves.toEqual({ kind: 'fix', latitude: -0.717421, longitude: 36.431088, accuracy_m: 14, name: 'Naivasha' });
+  await expect(readPhoneFix(true)).resolves.toEqual({ kind: 'fix', latitude: -0.717, longitude: 36.431, accuracy_m: 14, name: 'Naivasha' });
   expect(mockLocation.requestForegroundPermissionsAsync).toHaveBeenCalledTimes(1);
 });
 
@@ -59,7 +59,7 @@ it('sends once per run with the grant already given, never asking, and never rep
   mockLocation.getForegroundPermissionsAsync.mockResolvedValue(granted);
   mockSet.mockResolvedValue({ applied: true, name: 'Naivasha', latitude: -0.717, longitude: 36.431 });
   await expect(sendHomeLocationOnce()).resolves.toMatchObject({ applied: true, name: 'Naivasha' });
-  expect(mockSet).toHaveBeenCalledWith({ latitude: -0.717421, longitude: 36.431088, accuracy_m: 14, name: 'Naivasha', replace: false });
+  expect(mockSet).toHaveBeenCalledWith({ latitude: -0.717, longitude: 36.431, accuracy_m: 14, name: 'Naivasha', replace: false });
   await expect(sendHomeLocationOnce()).resolves.toBeNull();
   expect(mockSet).toHaveBeenCalledTimes(1);
   expect(mockLocation.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
