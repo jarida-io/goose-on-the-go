@@ -10,6 +10,7 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import {
   InkButton,
@@ -22,15 +23,25 @@ import {
   inkText,
   useInkTheme,
 } from '@/components/ui/ink';
+import { Labelled } from '@/components/goose/labelled';
 
 import { GIcon } from '@/components/ui/g-icon';
 import { GPressable } from '@/components/ui/g-pressable';
 import type { IconName } from '@/constants/icons';
 import { Spacing } from '@/constants/spacing';
 import { createRequest, deviceTimeZone, emptyDraft } from '@/models/schedule';
+import type { EventType } from '@/models/vision';
 import { selectionTick } from '@/services/haptics';
-import type { CreateScheduleRequest, RuleRequest, TriggerAction, TriggerSource } from '@/services/types';
+import type { TranslationKey } from '@/services/i18n';
+import type {
+  CreateScheduleRequest,
+  RuleRequest,
+  TriggerAction,
+  TriggerCondition,
+  TriggerSource,
+} from '@/services/types';
 import { supports, useDevices } from '@/view-models/use-devices';
+import { useVisionSignals } from '@/view-models/use-vision-signals';
 
 type HookKind = 'clock' | 'camera' | 'sensor' | 'device';
 type ActionCategory = 'all' | 'goose' | 'notify' | 'devices' | 'media';
@@ -38,7 +49,8 @@ type ActionCategory = 'all' | 'goose' | 'notify' | 'devices' | 'media';
 interface ActionBlock {
   uid: string;
   kind: 'ask' | 'notify' | 'device_on' | 'device_off' | 'weather' | 'music' | 'briefing';
-  label: string;
+  labelKey: TranslationKey;
+  sentLabel: string;
   icon: IconName;
   tint: string;
   prompt?: string;
@@ -49,43 +61,72 @@ interface ActionBlock {
 interface ActionTemplate {
   kind: ActionBlock['kind'];
   category: Exclude<ActionCategory, 'all'>;
-  label: string;
-  hint: string;
+  labelKey: TranslationKey;
+  /** The action's name as the Pond gets it, in a default name or as the prompt: the same in every language. */
+  sentLabel: string;
+  hintKey: TranslationKey;
   icon: IconName;
   tint: string;
   defaultPrompt?: string;
 }
 
-const HOOK_OPTIONS: { kind: HookKind; label: string; icon: IconName }[] = [
-  { kind: 'clock', label: 'Clock', icon: 'schedule' },
-  { kind: 'camera', label: 'Camera', icon: 'camera' },
-  { kind: 'sensor', label: 'Sensor', icon: 'sensor' },
-  { kind: 'device', label: 'Device', icon: 'device' },
+const HOOK_OPTIONS: { kind: HookKind; labelKey: TranslationKey; icon: IconName }[] = [
+  { kind: 'clock', labelKey: 'automationBuilder.hook.clock', icon: 'schedule' },
+  { kind: 'camera', labelKey: 'schedule.card.sourceCamera', icon: 'camera' },
+  { kind: 'sensor', labelKey: 'schedule.card.sourceSensor', icon: 'sensor' },
+  { kind: 'device', labelKey: 'schedule.card.sourceDevice', icon: 'device' },
 ];
+
+/** The hook's name in a default automation name, which the Pond stores: the same in every language. */
+const SENT_HOOK_NAMES: Record<HookKind, string> = {
+  clock: 'Clock',
+  camera: 'Camera',
+  sensor: 'Sensor',
+  device: 'Device',
+};
 
 const CLOCK_PRESETS = [
-  { id: 'morning', label: 'Every morning (8 AM)', timing: 'daily' as const, hour: 8, minute: 0 },
-  { id: 'evening', label: 'Every evening (8 PM)', timing: 'daily' as const, hour: 20, minute: 0 },
-  { id: 'hourly', label: 'Every hour', timing: 'hourly' as const, hour: 0, minute: 0 },
-  { id: 'weekdays', label: 'Weekdays (9 AM)', timing: 'weekly' as const, hour: 9, minute: 0 },
+  { id: 'morning', labelKey: 'automationBuilder.clock.morning' as const, timing: 'daily' as const, hour: 8, minute: 0 },
+  { id: 'evening', labelKey: 'automationBuilder.clock.evening' as const, timing: 'daily' as const, hour: 20, minute: 0 },
+  { id: 'hourly', labelKey: 'automationBuilder.clock.hourly' as const, timing: 'hourly' as const, hour: 0, minute: 0 },
+  { id: 'weekdays', labelKey: 'automationBuilder.clock.weekdays' as const, timing: 'weekly' as const, hour: 9, minute: 0 },
 ];
 
-const CAMERA_PRESETS = ['Person detected', 'Package arrived', 'Motion at night', 'Unfamiliar face'];
+interface CameraPreset {
+  id: string;
+  labelKey: TranslationKey;
+  /** The signal the Pond matches, exactly; absent is anything the camera sees. */
+  signal?: EventType;
+  condition?: TriggerCondition;
+}
 
-const CATEGORIES: { id: ActionCategory; label: string; icon: IconName }[] = [
-  { id: 'all', label: 'All', icon: 'sparkle' },
-  { id: 'goose', label: 'Goose', icon: 'agent' },
-  { id: 'notify', label: 'Notify', icon: 'bell' },
-  { id: 'devices', label: 'Controls', icon: 'appliance' },
-  { id: 'media', label: 'Media', icon: 'music' },
+const CAMERA_PRESETS: CameraPreset[] = [
+  { id: 'person', labelKey: 'automationBuilder.camera.person', signal: 'person' },
+  { id: 'package', labelKey: 'automationBuilder.camera.package', signal: 'package' },
+  {
+    // No signal: the Pond reports what moved by name when it can, so `motion` alone would miss a person.
+    id: 'night',
+    labelKey: 'automationBuilder.camera.nightMotion',
+    condition: { after: '22:00', before: '06:00' },
+  },
+  { id: 'unfamiliar-face', labelKey: 'automationBuilder.camera.unfamiliarFace', signal: 'face_unknown' },
+];
+
+const CATEGORIES: { id: ActionCategory; labelKey: TranslationKey; icon: IconName }[] = [
+  { id: 'all', labelKey: 'automationBuilder.category.all', icon: 'sparkle' },
+  { id: 'goose', labelKey: 'automationBuilder.category.goose', icon: 'agent' },
+  { id: 'notify', labelKey: 'automationBuilder.category.notify', icon: 'bell' },
+  { id: 'devices', labelKey: 'automationBuilder.category.devices', icon: 'appliance' },
+  { id: 'media', labelKey: 'automationBuilder.category.media', icon: 'music' },
 ];
 
 const TEMPLATES: ActionTemplate[] = [
   {
     kind: 'notify',
     category: 'notify',
-    label: 'Send Notification',
-    hint: 'Alert your phone with a message',
+    labelKey: 'automationBuilder.action.notify',
+    sentLabel: 'Send Notification',
+    hintKey: 'automationBuilder.action.notifyHint',
     icon: 'bell',
     tint: '#22C55E',
     defaultPrompt: 'Automation triggered',
@@ -93,8 +134,9 @@ const TEMPLATES: ActionTemplate[] = [
   {
     kind: 'ask',
     category: 'goose',
-    label: 'Ask Goose',
-    hint: 'Run a prompt with your Pond',
+    labelKey: 'schedule.form.actionPrompt',
+    sentLabel: 'Ask Goose',
+    hintKey: 'automationBuilder.action.askHint',
     icon: 'agent',
     tint: '#8B5CF6',
     defaultPrompt: 'Summarize what just happened and tell me if anything needs attention.',
@@ -102,8 +144,9 @@ const TEMPLATES: ActionTemplate[] = [
   {
     kind: 'weather',
     category: 'goose',
-    label: 'Check Weather',
-    hint: 'Include current outdoor conditions',
+    labelKey: 'automationBuilder.action.weather',
+    sentLabel: 'Check Weather',
+    hintKey: 'automationBuilder.action.weatherHint',
     icon: 'partly-sunny',
     tint: '#38BDF8',
     defaultPrompt: 'Check the outdoor weather and forecast for today.',
@@ -111,8 +154,9 @@ const TEMPLATES: ActionTemplate[] = [
   {
     kind: 'briefing',
     category: 'goose',
-    label: 'Daily Briefing',
-    hint: 'Weather, schedule, and top news',
+    labelKey: 'automationBuilder.action.briefing',
+    sentLabel: 'Daily Briefing',
+    hintKey: 'automationBuilder.action.briefingHint',
     icon: 'news',
     tint: '#F59E0B',
     defaultPrompt: 'Give me a briefing: weather, upcoming routines, and top news.',
@@ -120,8 +164,9 @@ const TEMPLATES: ActionTemplate[] = [
   {
     kind: 'music',
     category: 'media',
-    label: 'Play Music',
-    hint: 'Resume or control playback',
+    labelKey: 'automationBuilder.action.music',
+    sentLabel: 'Play Music',
+    hintKey: 'automationBuilder.action.musicHint',
     icon: 'music',
     tint: '#EC4899',
     defaultPrompt: 'Resume music playback.',
@@ -129,20 +174,56 @@ const TEMPLATES: ActionTemplate[] = [
   {
     kind: 'device_on',
     category: 'devices',
-    label: 'Turn Device On',
-    hint: 'Switch on a smart-home device',
+    labelKey: 'automationBuilder.action.deviceOn',
+    sentLabel: 'Turn Device On',
+    hintKey: 'automationBuilder.action.deviceOnHint',
     icon: 'power',
     tint: '#10B981',
   },
   {
     kind: 'device_off',
     category: 'devices',
-    label: 'Turn Device Off',
-    hint: 'Switch off a smart-home device',
+    labelKey: 'automationBuilder.action.deviceOff',
+    sentLabel: 'Turn Device Off',
+    hintKey: 'automationBuilder.action.deviceOffHint',
     icon: 'power',
     tint: '#64748B',
   },
 ];
+
+/** Its own component so the Pond is asked what it watches for only while the camera choices show. */
+function CameraPresets({ selected, onSelect }: { selected: CameraPreset; onSelect: (preset: CameraPreset) => void }) {
+  const { t } = useTranslation();
+  const { options } = useVisionSignals();
+  // With no signal of its own a preset waits for movement, which the Pond may report as a person.
+  const signals: string[] = selected.signal ? [selected.signal] : ['motion', 'person'];
+  const hints = options.filter((o) => signals.includes(o.value)).map((o) => o.hint);
+  const hint = hints.every(Boolean) ? hints[0] : null;
+
+  return (
+    <>
+      <View style={styles.chips}>
+        {CAMERA_PRESETS.map((p) => (
+          <InkChoice
+            key={p.id}
+            selected={selected.id === p.id}
+            onSelect={() => {
+              void selectionTick();
+              onSelect(p);
+            }}
+          >
+            {t(p.labelKey)}
+          </InkChoice>
+        ))}
+      </View>
+      {hint ? (
+        <InkText size="sm" tone="secondary">
+          {hint}
+        </InkText>
+      ) : null}
+    </>
+  );
+}
 
 export interface VisualAutomationSheetProps {
   open: boolean;
@@ -161,6 +242,7 @@ export function VisualAutomationSheet({
   onCreateSchedule,
   onCreateRule,
 }: VisualAutomationSheetProps) {
+  const { t } = useTranslation();
   const theme = useInkTheme();
   const { data: devicesData } = useDevices();
   const switchDevices = useMemo(
@@ -188,9 +270,11 @@ export function VisualAutomationSheet({
         initialDescription.trim()
           ? [
               {
-                uid: `b-${Date.now()}`,
+                // The only block at this point; the ones added later carry a time and a random part.
+                uid: 'b-seed',
                 kind: 'ask',
-                label: 'Ask Goose',
+                labelKey: 'schedule.form.actionPrompt',
+                sentLabel: 'Ask Goose',
                 icon: 'agent',
                 tint: '#8B5CF6',
                 prompt: initialDescription.trim(),
@@ -213,7 +297,8 @@ export function VisualAutomationSheet({
         {
           uid: `b-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           kind: tpl.kind,
-          label: tpl.label,
+          labelKey: tpl.labelKey,
+          sentLabel: tpl.sentLabel,
           icon: tpl.icon,
           tint: tpl.tint,
           prompt: tpl.defaultPrompt,
@@ -251,21 +336,19 @@ export function VisualAutomationSheet({
     return TEMPLATES.filter((tpl) => {
       if (category !== 'all' && tpl.category !== category) return false;
       if (!q) return true;
-      return tpl.label.toLowerCase().includes(q) || tpl.hint.toLowerCase().includes(q);
+      return t(tpl.labelKey).toLowerCase().includes(q) || t(tpl.hintKey).toLowerCase().includes(q);
     });
-  }, [category, search]);
+  }, [category, search, t]);
 
   const save = useCallback(async () => {
     if (blocks.length === 0) {
-      setError('Add at least one action chip below.');
+      setError(t('automationBuilder.noActions'));
       return;
     }
     setSaving(true);
     setError(null);
 
-    const autoName =
-      name.trim() ||
-      `${HOOK_OPTIONS.find((h) => h.kind === hook)?.label ?? 'Custom'}: ${blocks[0].label}`;
+    const autoName = name.trim() || `${SENT_HOOK_NAMES[hook]}: ${blocks[0].sentLabel}`;
 
     if (hook === 'clock') {
       const preset = CLOCK_PRESETS.find((p) => p.id === clockPreset) ?? CLOCK_PRESETS[0];
@@ -273,10 +356,11 @@ export function VisualAutomationSheet({
       const promptParts = blocks.map((b) => {
         if (b.kind === 'device_on' || b.kind === 'device_off') {
           const stateWord = b.kind === 'device_on' ? 'on' : 'off';
+          // eslint-disable-next-line i18next/no-literal-string -- part of the prompt sent to the Pond, not copy
           return `Turn ${b.deviceName || 'the device'} ${stateWord}.`;
         }
         if (b.kind === 'notify') return `Notify me: ${b.prompt || autoName}`;
-        return b.prompt || b.label;
+        return b.prompt || b.sentLabel;
       });
       const built = createRequest({
         ...base,
@@ -300,7 +384,7 @@ export function VisualAutomationSheet({
 
     const source: TriggerSource =
       hook === 'camera'
-        ? { kind: 'camera', signal: cameraPreset }
+        ? { kind: 'camera', ...(cameraPreset.signal ? { signal: cameraPreset.signal } : {}) }
         : hook === 'sensor'
           ? { kind: 'sensor' }
           : { kind: 'device' };
@@ -316,34 +400,37 @@ export function VisualAutomationSheet({
           on: b.kind === 'device_on',
         };
       }
-      return { type: 'agent_prompt', prompt: b.prompt || b.label };
+      return { type: 'agent_prompt', prompt: b.prompt || b.sentLabel };
     });
 
     const err = await onCreateRule({
       name: autoName,
       source,
+      ...(hook === 'camera' && cameraPreset.condition ? { condition: cameraPreset.condition } : {}),
       actions,
     });
     setSaving(false);
     if (err) setError(err);
     else onClose();
-  }, [blocks, cameraPreset, clockPreset, hook, name, onClose, onCreateRule, onCreateSchedule]);
+  }, [blocks, cameraPreset, clockPreset, hook, name, onClose, onCreateRule, onCreateSchedule, t]);
 
   const bodyText = inkText(theme, { size: 'sm', color: theme.color.text }).style;
 
   return (
-    <InkSheet open={open} onClose={onClose} title="Visual Automation Builder" scroll>
+    <InkSheet open={open} onClose={onClose} title={t('automationBuilder.title')} scroll>
       <View style={styles.sheet}>
-        <InkInput
-          label="Automation Name"
-          value={name}
-          onChange={setName}
-          placeholder="e.g. Porch light on arrival"
-        />
+        <Labelled label={t('visionAutomations.builderName')}>
+          <InkInput
+            label={t('visionAutomations.builderName')}
+            value={name}
+            onChange={setName}
+            placeholder={t('automationBuilder.namePlaceholder')}
+          />
+        </Labelled>
 
         {/* WHEN (Hook) */}
         <View style={styles.section}>
-          <InkEyebrow>WHEN (HOOK)</InkEyebrow>
+          <InkEyebrow>{t('automationBuilder.when')}</InkEyebrow>
           <View style={styles.chips}>
             {HOOK_OPTIONS.map((opt) => (
               <InkChoice
@@ -354,7 +441,7 @@ export function VisualAutomationSheet({
                   setHook(opt.kind);
                 }}
               >
-                {opt.label}
+                {t(opt.labelKey)}
               </InkChoice>
             ))}
           </View>
@@ -369,32 +456,19 @@ export function VisualAutomationSheet({
                     setClockPreset(p.id);
                   }}
                 >
-                  {p.label}
+                  {t(p.labelKey)}
                 </InkChoice>
               ))}
             </View>
           ) : null}
           {hook === 'camera' ? (
-            <View style={styles.chips}>
-              {CAMERA_PRESETS.map((sig) => (
-                <InkChoice
-                  key={sig}
-                  selected={cameraPreset === sig}
-                  onSelect={() => {
-                    void selectionTick();
-                    setCameraPreset(sig);
-                  }}
-                >
-                  {sig}
-                </InkChoice>
-              ))}
-            </View>
+            <CameraPresets selected={cameraPreset} onSelect={setCameraPreset} />
           ) : null}
         </View>
 
         {/* DO (Stacked Visual Action Blocks) */}
         <View style={styles.section}>
-          <InkEyebrow>DO (ACTIONS)</InkEyebrow>
+          <InkEyebrow>{t('automationBuilder.do')}</InkEyebrow>
           {blocks.length === 0 ? (
             <View
               style={[
@@ -406,7 +480,7 @@ export function VisualAutomationSheet({
               ]}
             >
               <InkText size="sm" tone="tertiary" style={styles.emptyCanvasText}>
-                Add action chips from below to build your automation.
+                {t('automationBuilder.empty')}
               </InkText>
             </View>
           ) : (
@@ -434,13 +508,13 @@ export function VisualAutomationSheet({
                         <GIcon name={block.icon} size={16} color={block.tint} />
                       </View>
                       <InkText size="sm" weight="semibold" style={styles.flex}>
-                        {block.label}
+                        {t(block.labelKey)}
                       </InkText>
                       <GPressable
                         onPress={() => removeBlock(block.uid)}
                         hitSlop={10}
                         accessibilityRole="button"
-                        accessibilityLabel={`Remove ${block.label}`}
+                        accessibilityLabel={t('automationBuilder.removeAction', { action: t(block.labelKey) })}
                       >
                         <GIcon name="x" size={16} color={theme.color.textTertiary} />
                       </GPressable>
@@ -451,7 +525,9 @@ export function VisualAutomationSheet({
                         style={[styles.deviceChip, { backgroundColor: theme.color.neutralSoft }]}
                       >
                         <InkText size="xs" weight="medium">
-                          {block.deviceName ? `Device: ${block.deviceName} (tap to switch)` : 'No switchable device found'}
+                          {block.deviceName
+                            ? t('automationBuilder.deviceChip', { name: block.deviceName })
+                            : t('automationBuilder.noDevice')}
                         </InkText>
                       </GPressable>
                     ) : (
@@ -462,7 +538,7 @@ export function VisualAutomationSheet({
                             prev.map((b) => (b.uid === block.uid ? { ...b, prompt: txt } : b)),
                           )
                         }
-                        placeholder="Details for this step..."
+                        placeholder={t('automationBuilder.stepPlaceholder')}
                         placeholderTextColor={theme.color.textTertiary}
                         multiline
                         style={[
@@ -501,7 +577,7 @@ export function VisualAutomationSheet({
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder="Search actions"
+              placeholder={t('automationBuilder.search')}
               placeholderTextColor={theme.color.textTertiary}
               style={[bodyText, styles.searchInput]}
             />
@@ -517,7 +593,7 @@ export function VisualAutomationSheet({
                   setCategory(cat.id);
                 }}
               >
-                {cat.label}
+                {t(cat.labelKey)}
               </InkChoice>
             ))}
           </ScrollView>
@@ -536,10 +612,10 @@ export function VisualAutomationSheet({
                 </View>
                 <View style={styles.flex}>
                   <InkText size="sm" weight="semibold">
-                    {tpl.label}
+                    {t(tpl.labelKey)}
                   </InkText>
                   <InkText size="xs" tone="tertiary">
-                    {tpl.hint}
+                    {t(tpl.hintKey)}
                   </InkText>
                 </View>
                 <GIcon name="plus" size={16} color={theme.color.accentLine} />
@@ -551,7 +627,7 @@ export function VisualAutomationSheet({
         {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
 
         <InkButton variant="primary" block loading={saving} disabled={saving} onPress={() => void save()}>
-          Save Automation
+          {t('automationBuilder.save')}
         </InkButton>
       </View>
     </InkSheet>

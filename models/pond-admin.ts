@@ -13,6 +13,7 @@ import type {
   AdminHealth,
   AdminReliability,
   AdminKeepReason,
+  AdminOutage,
   AdminOverview,
   AdminPower,
   AdminStatus,
@@ -284,7 +285,19 @@ export function readHealth(raw: unknown): AdminHealth | null {
 }
 
 /** True when any check is not ok, which is when the Health row carries its badge. */
-/** The reliability report, or null when it is not one. A count it leaves out reads as none. */
+/** A cut of a kind this phone knows, with the time it ended; anything else is null. */
+function readOutage(raw: unknown): AdminOutage | null {
+  const o = record(raw);
+  if (!o || (o.kind !== 'power' && o.kind !== 'internet')) return null;
+  const endedAt = text(o.ended_at);
+  if (Number.isNaN(Date.parse(endedAt))) return null;
+  return { kind: o.kind, ended_at: endedAt, lasted_secs: countOrNull(o.lasted_secs) };
+}
+
+/**
+ * The reliability report, or null when it is not one. A count it leaves out reads as none, but a
+ * Pond that sends no list of cuts has not said there were none, so that stays out.
+ */
 export function readReliability(raw: unknown): AdminReliability | null {
   const r = record(raw);
   const notices = record(r?.notices);
@@ -306,6 +319,7 @@ export function readReliability(raw: unknown): AdminReliability | null {
     turns: { asked: count(turns.asked), answered: count(turns.answered) },
     phones: { paired: count(phones.paired), test: count(phones.test), unseen: count(phones.unseen), with_push_token: count(phones.with_push_token) },
     stops: count(r.stops),
+    ...(Array.isArray(r.outages) ? { outages: r.outages.flatMap((item) => readOutage(item) ?? []) } : {}),
     android_push_key: r.android_push_key === true,
     apple_push_key: r.apple_push_key === true,
   };

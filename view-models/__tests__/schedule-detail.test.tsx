@@ -11,6 +11,7 @@ import { ApiError, api } from '@/services/api-client';
 import i18n from '@/services/i18n';
 import { currentSnackbar, resetSnackbar } from '@/services/snackbar';
 import type { Schedule, ScheduleRun } from '@/services/types';
+import { setCaller } from '@/view-models/use-caller';
 import { useScheduleDetail, type UseScheduleDetail } from '@/view-models/use-schedule-detail';
 
 jest.mock('@/services/api-client', () => {
@@ -26,6 +27,7 @@ jest.mock('@/services/api-client', () => {
       runScheduleNow: jest.fn(),
       answerMissedRun: jest.fn(),
       deleteSchedule: jest.fn(),
+      deviceSelf: jest.fn(),
     },
   };
 });
@@ -80,10 +82,10 @@ interface Mounted {
   readonly vm: UseScheduleDetail;
 }
 
-async function mount(id = 'daily-brief'): Promise<Mounted> {
+async function mount(id = 'daily-brief', runId?: string): Promise<Mounted> {
   let latest!: UseScheduleDetail;
   const Probe = () => {
-    latest = useScheduleDetail(id);
+    latest = useScheduleDetail(id, runId);
     return null;
   };
   let tree!: ReactTestRenderer;
@@ -133,6 +135,16 @@ describe('reading one schedule', () => {
     expect(m.vm.schedule).toBeNull();
     expect(m.vm.missing).toBe(true);
     expect(pond.listScheduleRuns).not.toHaveBeenCalled();
+  });
+
+  /** A one-off is removed as it runs, and its result is what the notice was about. */
+  it('still reads the runs of a schedule that is gone when a notice named one', async () => {
+    pond.listSchedules.mockResolvedValue([]);
+    const m = await mount('daily-brief', RUN.id);
+    expect(m.vm.missing).toBe(true);
+    // More than the screen lists: the named run may be older than the newest ten.
+    expect(pond.listScheduleRuns).toHaveBeenCalledWith('daily-brief', 100);
+    expect(m.vm.runs.data.runs).toEqual([RUN]);
   });
 
   /** `GET /schedules` returns rules too; a rule's id must not open as a schedule. */
@@ -241,6 +253,18 @@ describe('the other actions', () => {
     expect(m.vm.schedule?.paused).toBe(true);
   });
 
+  it.each(['setPaused', 'runNow'] as const)('offers no Try again for a %s only the owner may do', async (action) => {
+    const refusal = new ApiError('x', 403, null, 'x', { who_can_grant: 'owner', owners: ['Jerry'] });
+    pond.pauseSchedule.mockRejectedValue(refusal);
+    pond.runScheduleNow.mockRejectedValue(refusal);
+    const m = await mount();
+    await act(async () => {
+      await (action === 'setPaused' ? m.vm.actions.setPaused(true) : m.vm.actions.runNow());
+    });
+    expect(currentSnackbar()).toMatchObject({ tone: 'danger' });
+    expect(currentSnackbar()?.action).toBeUndefined();
+  });
+
   it('says so, with Try again, when the Pond refuses a run', async () => {
     pond.runScheduleNow.mockRejectedValue(new ApiError('x', 500, null));
     const m = await mount();
@@ -330,5 +354,51 @@ describe('on mock', () => {
     expect(m.vm.schedule?.label).toBe('Renamed');
     expect(pond.listSchedules).not.toHaveBeenCalled();
     expect(pond.updateSchedule).not.toHaveBeenCalled();
+  });
+});
+
+describe('on a visitor’s phone', () => {
+  const blanked: Schedule = { ...BRIEF, kind: { type: 'agent_prompt', prompt: '' }, made_by: null, last_run: null };
+  afterEach(() => act(() => setCaller(undefined)));
+
+  it.each([
+    ['a guest', { memberId: 'sam', role: 'guest' }],
+    ['a phone linked to nobody', { memberId: null, role: null }],
+  ] as const)('says that it is kept back from %s, and does not ask for its runs', async (_who, caller) => {
+    setCaller(caller);
+    pond.listSchedules.mockResolvedValue([blanked]);
+    const m = await mount();
+    expect(m.vm.withheld).toBe(true);
+    expect(pond.listScheduleRuns).not.toHaveBeenCalled();
+  });
+
+  it('shows a guest one they made, with its runs', async () => {
+    setCaller({ memberId: 'sam', role: 'guest' });
+    pond.listSchedules.mockResolvedValue([{ ...BRIEF, made_by: 'sam' }]);
+    const m = await mount();
+    expect(m.vm.withheld).toBe(false);
+    expect(m.vm.runs.data.runs).toEqual([RUN]);
+  });
+
+  it('reads the whole of it the moment the guest is made a member', async () => {
+    setCaller({ memberId: 'sam', role: 'guest' });
+    pond.listSchedules.mockResolvedValue([blanked]);
+    const m = await mount();
+    pond.listSchedules.mockResolvedValue([BRIEF]);
+    await act(async () => setCaller({ memberId: 'sam', role: 'member' }));
+    expect(m.vm.schedule).toEqual(BRIEF);
+    expect(m.vm.withheld).toBe(false);
+    expect(m.vm.runs.data.runs).toEqual([RUN]);
+  });
+
+  it('takes runs the Pond refuses for a refusal, not a failure to load', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    pond.deviceSelf.mockResolvedValue({} as never);
+    pond.listScheduleRuns.mockRejectedValue(new ApiError('x', 403, null, null, { who_can_grant: 'owner', owners: ['Jerry'] }));
+    const m = await mount();
+    expect(m.vm.runs.refused).toBe(true);
+    expect(m.vm.runs.error).toContain('Jerry');
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });

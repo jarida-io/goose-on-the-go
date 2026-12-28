@@ -20,9 +20,10 @@ import type { TFunction } from 'i18next';
 import type { TileColor } from '@/constants/colors';
 import type { IconName } from '@/constants/icons';
 import { ACCOUNT_ROUTE, PROFILE_NAV, type NavGroup } from '@/constants/navigation';
-import { SETTINGS_PAGES } from '@/constants/settings-pages';
+import { ROUTE_NEEDS, SETTINGS_PAGES } from '@/constants/settings-pages';
 import type { SettingsPage, SettingsPageId } from '@/models/pond-settings';
 import { isBlankQuery, matchesQuery } from '@/utils/search';
+import { useRefusal } from './use-caller';
 
 /** One thing the search can find, already in the reader's language. */
 export interface SettingsSearchEntry {
@@ -55,9 +56,15 @@ const PAGE_BY_ROUTE = new Map<string, SettingsPage>(
 /**
  * Every searchable entry, in menu order: each row, then what its page holds, depth first. A page
  * linked from another (Speaking from Voice) is indexed under the page that links to it, and a
- * link to something that already has a menu row is left to that row, so nothing appears twice.
+ * link to something that already has a menu row is left to that row, so nothing appears twice. A
+ * page `refusal` says this caller may not see is left out, as the menu or page linking to it leaves
+ * it out.
  */
-export function buildSettingsIndex(t: TFunction, groups: NavGroup[] = PROFILE_NAV): SettingsSearchEntry[] {
+export function buildSettingsIndex(
+  t: TFunction,
+  groups: NavGroup[] = PROFILE_NAV,
+  refusal: ReturnType<typeof useRefusal> = () => null,
+): SettingsSearchEntry[] {
   const rowRoutes = new Set(groups.flatMap((group) => group.items.map((item) => item.route)));
   const visited = new Set<SettingsPageId>();
   const entries: SettingsSearchEntry[] = [];
@@ -71,6 +78,8 @@ export function buildSettingsIndex(t: TFunction, groups: NavGroup[] = PROFILE_NA
         if (item.kind === 'special') continue;
         if (item.kind === 'link') {
           if (rowRoutes.has(item.route)) continue;
+          const need = ROUTE_NEEDS[item.route];
+          if (need && refusal(need)) continue;
           const id = `${item.route}#${item.labelKey}`;
           // A screen linked from two pages is one place to go: it is listed under the first.
           if (entries.some((entry) => entry.id === id)) continue;
@@ -105,6 +114,8 @@ export function buildSettingsIndex(t: TFunction, groups: NavGroup[] = PROFILE_NA
 
   for (const group of groups) {
     for (const row of group.items) {
+      const need = ROUTE_NEEDS[row.route];
+      if (need && refusal(need)) continue;
       entries.push({
         id: `${row.route}#${row.labelKey}`,
         label: t(row.labelKey),
@@ -156,10 +167,11 @@ export function searchSettings(index: SettingsSearchEntry[], query: string): Set
 /** The Settings screen's search: the typed query and what it finds. */
 export function useSettingsSearch() {
   const { t } = useTranslation();
+  const refusal = useRefusal();
   const [query, setQuery] = useState('');
   // react-i18next hands out a new `t` when the language changes, so the index is rebuilt then
   // and results read in the language the menu does.
-  const index = useMemo(() => buildSettingsIndex(t), [t]);
+  const index = useMemo(() => buildSettingsIndex(t, PROFILE_NAV, refusal), [t, refusal]);
   const result = useMemo(() => searchSettings(index, query), [index, query]);
   const clear = useCallback(() => setQuery(''), []);
   return { query, setQuery, clear, result };

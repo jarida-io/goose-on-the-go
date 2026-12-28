@@ -4,7 +4,8 @@
  * Live in two ways. `GET /schedules/events` says when a run starts and
  * finishes, which is what flips a card to "Running" and back; a poll on top
  * picks up what the stream does not carry, such as the next run the scheduler
- * worked out afterwards, and carries on alone while the stream is down.
+ * worked out afterwards, and carries on alone while the stream is down. The stream is for the
+ * people who live here, so a guest's phone, or one linked to nobody, has the poll alone.
  *
  * Real by default, and behind the Developer toggle for `schedule` in a dev
  * build: on mock, the same cards render `SAMPLE_SCHEDULES` and the actions
@@ -17,10 +18,11 @@ import { AppState } from 'react-native';
 import { useServer } from '@/providers/server-provider';
 import { ApiError, api } from '@/services/api-client';
 import i18n from '@/services/i18n';
-import { showSnackbar } from '@/services/snackbar';
+import { showSnackbar, type SnackbarAction } from '@/services/snackbar';
 import type { CreateScheduleRequest, Schedule } from '@/services/types';
-import { SAMPLE_SCHEDULES, isRule, pondAsksIfMissed, timedSchedules } from '@/models/schedule';
-import { describeApiError } from './describe-error';
+import { SAMPLE_SCHEDULES, isRule, pondAsksIfMissed, pondKeepsMakers, timedSchedules } from '@/models/schedule';
+import { describeApiError, describeRoleRefusal } from './describe-error';
+import { refusedForRole, useRefusal, useRereadForRole } from './use-caller';
 import { usePondCapability } from './use-pond-capability';
 import { MIN_POLL_MS, useLive } from './use-live';
 
@@ -46,6 +48,8 @@ export interface UseSchedules {
      * paired, and on every schedule; either is enough, so a Pond with none yet still offers them.
      */
     offersRoutines: boolean;
+    /** Whether the Pond takes a schedule for one member alone from their phone. */
+    takesPrivate: boolean;
   };
   loading: boolean;
   /**
@@ -68,6 +72,16 @@ export interface UseSchedules {
   };
 }
 
+function isPrivateReminder(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 403 && (e.body as { code?: unknown } | null)?.code === 'private_reminder';
+}
+
+/** Try again for a refused change, or nothing where the Pond would refuse the same person again. */
+export function retryAction(e: unknown, again: () => void): SnackbarAction | undefined {
+  if (isPrivateReminder(e) || describeRoleRefusal(e) !== null) return undefined;
+  return { label: i18n.t('common.retry'), onPress: again };
+}
+
 /**
  * What a schedule or rule failure means here. A 400 from the scheduler names
  * the field it disliked, so that sentence is shown as it came; a 503 is the
@@ -76,6 +90,7 @@ export interface UseSchedules {
 export function describeScheduleError(e: unknown): string | null {
   if (e instanceof ApiError) {
     if (e.status === 400 && e.detail) return e.detail;
+    if (isPrivateReminder(e)) return i18n.t('schedule.errors.privateNotYours');
     if (e.status === 404) return i18n.t('schedule.errors.gone');
     if (e.status === 503) return i18n.t('schedule.errors.noScheduler');
   }
@@ -86,13 +101,15 @@ export function useSchedules(): UseSchedules {
   const { hydrated, isScreenReal } = useServer();
   const real = isScreenReal('schedule');
   const routines = usePondCapability('routines');
+  const privately = usePondCapability('private_schedules');
+  const streamRefused = useRefusal()('member') !== null;
 
   const [all, setAll] = useState<Schedule[]>(() => (real ? [] : SAMPLE_SCHEDULES));
   const [loading, setLoading] = useState(real);
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [streamDown, setStreamDown] = useState(false);
-  const live = streamDown ? 'poll' : 'stream';
+  const live = streamDown || streamRefused ? 'poll' : 'stream';
 
   // Flipping the Developer toggle swaps the data source under a mounted
   // screen. Reset while rendering, React's pattern for state that follows a
@@ -159,12 +176,14 @@ export function useSchedules(): UseSchedules {
   }, [live]);
 
   useLive(() => load(false), delay, hydrated && real);
+  useRereadForRole(() => load(false));
 
   // The event stream, opened again whenever it ends. The Pond takes no stream
   // permit for it, so asking again costs no chat stream; the backoff is only
-  // for a Pond that is not answering, and the poll covers the gap.
+  // for a Pond that is not answering, and the poll covers the gap. Refused to
+  // this phone, it is not asked for again until the phone's role changes.
   useEffect(() => {
-    if (!hydrated || !real) return;
+    if (!hydrated || !real || streamRefused) return;
     const controller = new AbortController();
     const { signal } = controller;
     let backoff = SCHEDULES_STREAM_RETRY_MS;
@@ -208,10 +227,14 @@ export function useSchedules(): UseSchedules {
             setStreamDown(false);
           },
         )
-        .catch(() => undefined)
-        .finally(() => {
+        .then(
+          () => false,
+          (e: unknown) => !signal.aborted && refusedForRole('schedule-stream', e) !== null,
+        )
+        .then((refused) => {
           if (signal.aborted) return;
           setStreamDown(true);
+          if (refused) return;
           reopen = setTimeout(open, backoff);
           backoff = Math.min(backoff * 2, SCHEDULES_STREAM_RETRY_MAX_MS);
         });
@@ -223,7 +246,7 @@ export function useSchedules(): UseSchedules {
       if (reopen) clearTimeout(reopen);
       if (followUp) clearTimeout(followUp);
     };
-  }, [hydrated, real, load]);
+  }, [hydrated, real, streamRefused, load]);
 
   const create = useCallback(
     async (req: CreateScheduleRequest) => {
@@ -265,7 +288,7 @@ export function useSchedules(): UseSchedules {
         showSnackbar({
           message: describeScheduleError(e) ?? i18n.t('schedule.errors.saveFailed'),
           tone: 'danger',
-          action: { label: i18n.t('common.retry'), onPress: () => void retry.current.setPaused(schedule, paused) },
+          action: retryAction(e, () => void retry.current.setPaused(schedule, paused)),
         });
       }
     },
@@ -298,7 +321,7 @@ export function useSchedules(): UseSchedules {
         showSnackbar({
           message: describeScheduleError(e) ?? i18n.t('schedule.errors.saveFailed'),
           tone: 'danger',
-          action: { label: i18n.t('common.retry'), onPress: () => void retry.current.runNow(schedule) },
+          action: retryAction(e, () => void retry.current.runNow(schedule)),
         });
       } finally {
         starting.current.delete(schedule.id);
@@ -315,6 +338,7 @@ export function useSchedules(): UseSchedules {
       schedules: timedSchedules(all),
       live,
       offersRoutines: (real && routines === true) || pondAsksIfMissed(all),
+      takesPrivate: (real && privately === true) || pondKeepsMakers(all),
     },
     loading,
     error,

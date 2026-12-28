@@ -13,8 +13,9 @@ import { InkTitle } from '@/components/ui/ink';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 
 import { GIcon } from '@/components/ui/g-icon';
+import { AccentIcon } from '@/components/ui/accent-icon';
 import { GPressable } from '@/components/ui/g-pressable';
-import { Grey, JaridaPurple } from '@/constants/colors';
+import { Grey } from '@/constants/colors';
 import { FontSize, face } from '@/constants/typography';
 import { Spacing } from '@/constants/spacing';
 import { Radii } from '@/constants/radii';
@@ -39,7 +40,7 @@ function ExpandableSection({ section, extra }: { section: PrivacySection; extra?
     >
       <View style={styles.sectionHeader}>
         <View style={{ marginRight: Spacing.md }}>
-          <GIcon name={section.icon} size={16} color={JaridaPurple[500]} />
+          <AccentIcon name={section.icon} size={16} />
         </View>
         <Text style={styles.sectionTitle}>{t(section.titleKey)}</Text>
         <View style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined}>
@@ -74,7 +75,7 @@ export default function PrivacyScreen() {
       {/* What happens to the data, where it is handled: this phone, the Pond, beyond the home. */}
       {PRIVACY_GROUPS.map((g) => (
         <View key={g.id} style={styles.group}>
-          <InkTitle level={3}>{t(g.headingKey)}</InkTitle>
+          <InkTitle level={3} style={styles.groupHeading}>{t(g.headingKey)}</InkTitle>
           {g.sections.map((s) => (
             <ExpandableSection key={s.id} section={s} extra={s.id === 'network' ? townLine : null} />
           ))}
@@ -84,12 +85,12 @@ export default function PrivacyScreen() {
       {/* Choices. Statements, not buttons: these rows used to be Pressables with a chevron and no
           handler, offering five rights of which none worked. Each now names where it is done. */}
       <View style={styles.group}>
-        <InkTitle level={3}>{t('privacy.rightsHeading')}</InkTitle>
+        <InkTitle level={3} style={styles.groupHeading}>{t('privacy.rightsHeading')}</InkTitle>
         <View style={styles.card}>
           {DATA_RIGHTS.map((r, i) => (
             <View key={r.key} style={[styles.rightRow, i < DATA_RIGHTS.length - 1 && styles.divider]}>
               <View style={styles.rightIcon}>
-                <GIcon name={r.icon} size={16} color={JaridaPurple[500]} />
+                <AccentIcon name={r.icon} size={16} />
               </View>
               <Text style={styles.rightText}>{t(r.key)}</Text>
             </View>
@@ -100,7 +101,7 @@ export default function PrivacyScreen() {
       {/* The full documents. The summary above is what a household needs at a glance; these are
           what the stores and the law ask for, in full, and every open-source licence. */}
       <View style={styles.group}>
-        <InkTitle level={3}>{t('privacy.documentsHeading')}</InkTitle>
+        <InkTitle level={3} style={styles.groupHeading}>{t('privacy.documentsHeading')}</InkTitle>
         <View style={styles.card}>
           {PRIVACY_DOCUMENTS.map((d, i) => (
             <GPressable
@@ -111,7 +112,7 @@ export default function PrivacyScreen() {
               accessibilityRole="link"
             >
               <View style={{ marginRight: Spacing.md }}>
-                <GIcon name={d.icon} size={16} color={JaridaPurple[500]} />
+                <AccentIcon name={d.icon} size={16} />
               </View>
               <View style={styles.documentText}>
                 <Text style={styles.licenseName}>{t(d.titleKey)}</Text>
@@ -139,6 +140,9 @@ const makeStyles = (c: ThemeColors) =>
       lineHeight: FontSize.sm * 1.6,
     },
     group: { marginTop: Spacing.lg },
+    /* The heading names the cards under it, so it sits nearer them than the group above, but
+       not on them: with no space of its own, "On your Pond" touched its first card's border. */
+    groupHeading: { marginBottom: Spacing.md },
 
     /* Expandable sections */
     section: {

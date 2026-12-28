@@ -18,9 +18,11 @@ import type { Brief } from '@/models/my-goose';
 import { formatScheduleTime } from '@/models/schedule';
 import { confirm } from '@/services/haptics';
 import { useBriefs } from '@/view-models/use-briefs';
+import { useRefusal } from '@/view-models/use-caller';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 
-function BriefSection({ brief, onRunNow }: { brief: Brief; onRunNow: () => void }) {
+/** `onRunNow` is left out for somebody the Pond would refuse it. */
+function BriefSection({ brief, onRunNow }: { brief: Brief; onRunNow?: () => void }) {
   const { t } = useTranslation();
   const styles = useThemedStyles(makeStyles);
   const [asked, setAsked] = useState(false);
@@ -33,7 +35,7 @@ function BriefSection({ brief, onRunNow }: { brief: Brief; onRunNow: () => void 
       <Markdown source={brief.text} />
       {asked ? (
         <InkNotice tone="info">{t('myGoose.news.asked')}</InkNotice>
-      ) : (
+      ) : onRunNow ? (
         <View style={styles.actions}>
           <InkButton
             size="sm"
@@ -47,7 +49,7 @@ function BriefSection({ brief, onRunNow }: { brief: Brief; onRunNow: () => void 
             {t('myGoose.news.runNow')}
           </InkButton>
         </View>
-      )}
+      ) : null}
       {brief.earlier.length > 0 ? (
         <InkAccordion
           label={t('myGoose.news.earlier')}
@@ -67,6 +69,7 @@ export function OlderNews() {
   const { t } = useTranslation();
   const styles = useThemedStyles(makeStyles);
   const { data, loading, error, starting, actions } = useBriefs();
+  const why = useRefusal()('member');
   const pull = usePullToRefresh(actions.refresh);
   const [started, setStarted] = useState(false);
 
@@ -95,16 +98,18 @@ export function OlderNews() {
           icon="file-text"
           title={t('myGoose.news.emptyTitle')}
           action={
-            <InkButton variant="primary" onPress={() => void start()} loading={starting}>
-              {t('myGoose.news.start')}
-            </InkButton>
+            why ? null : (
+              <InkButton variant="primary" onPress={() => void start()} loading={starting}>
+                {t('myGoose.news.start')}
+              </InkButton>
+            )
           }
         >
-          <InkText tone="secondary">{t('myGoose.news.emptyBody')}</InkText>
+          <InkText tone="secondary">{t(why ? 'myGoose.news.guestBody' : 'myGoose.news.emptyBody')}</InkText>
         </InkEmptyState>
       ) : null}
       {data.briefs.map((brief) => (
-        <BriefSection key={brief.scheduleId} brief={brief} onRunNow={() => void actions.runNow(brief.scheduleId)} />
+        <BriefSection key={brief.scheduleId} brief={brief} onRunNow={why ? undefined : () => void actions.runNow(brief.scheduleId)} />
       ))}
     </ScrollView>
   );

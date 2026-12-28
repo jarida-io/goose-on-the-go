@@ -4,7 +4,7 @@
  */
 
 import { GPressable } from '@/components/ui/g-pressable';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -42,11 +42,25 @@ interface Common {
   disabled?: boolean;
 }
 
+const ReadOnly = createContext(false);
+
+/** While `when`, every control inside shows what it is set to and cannot be changed. */
+export function ReadOnlyControls({ when, children }: { when: boolean; children: ReactNode }) {
+  return <ReadOnly.Provider value={when}>{children}</ReadOnly.Provider>;
+}
+
+/** Whether the nearest `ReadOnlyControls` holds its settings still, for a row that draws its own control. */
+export function useReadOnly(): boolean {
+  return useContext(ReadOnly);
+}
+
 export function SwitchRow({ value, onChange, ...row }: Common & { value: boolean; onChange: (next: boolean) => void }) {
   const flip = useCallback(() => {
     void toggle();
     onChange(!value);
   }, [value, onChange]);
+  const { t } = useTranslation();
+  if (useReadOnly()) return <SettingsRow {...row} value={value ? t('common.on') : t('common.off')} />;
   return (
     <SettingsRow
       {...row}
@@ -115,15 +129,17 @@ export function RadioRow({
 }) {
   const styles = useSettingsStyles(makeStyles);
   const colors = useSettingsColors();
+  const readOnly = useReadOnly();
+  const fixed = disabled || readOnly;
   return (
     <GPressable feedback="none" haptic="selection"
       onPress={onSelect}
-      disabled={disabled}
+      disabled={fixed}
       accessibilityRole="radio"
-      accessibilityState={{ checked: selected, disabled }}
+      accessibilityState={{ checked: selected, disabled: fixed }}
       accessibilityLabel={label}
       accessibilityHint={description ?? undefined}
-      style={({ pressed }) => [styles.radioRow, pressed && { backgroundColor: colors.pressed }, disabled && styles.dim]}
+      style={({ pressed }) => [styles.radioRow, pressed && { backgroundColor: colors.pressed }, fixed && styles.dim]}
     >
       <Radio selected={selected} />
       <View style={styles.radioText}>
@@ -148,6 +164,7 @@ export function MenuRow({
 }: Common & { value: string; choices: MenuChoice[]; onChange: (next: string) => void }) {
   const { t } = useTranslation();
   const current = choices.find((c) => c.value === value)?.label ?? (value || t('settings.notSet'));
+  if (useReadOnly()) return <SettingsRow {...row} value={current} />;
   return (
     <InkMenu
       label={row.label}
@@ -212,7 +229,11 @@ export function TextRow({
     [],
   );
 
-  const field = (
+  const { t } = useTranslation();
+  const readOnly = useReadOnly();
+  const field = readOnly ? (
+    <Text style={multiline ? styles.textShown : styles.textInline}>{value || t('settings.notSet')}</Text>
+  ) : (
     <TextInput
       value={draft ?? value}
       onChangeText={(text) => {
@@ -273,6 +294,7 @@ export function NumberRow({
   const { t } = useTranslation();
   const styles = useSettingsStyles(makeStyles);
   const colors = useSettingsColors();
+  const readOnly = useReadOnly();
   const stepper = Boolean(stops?.length) || (Number.isInteger(step) && max !== undefined && max - min <= 50);
   const shown = String(tidyNumber(value));
   const [draft, setDraft] = useState<string | null>(null);
@@ -316,6 +338,8 @@ export function NumberRow({
     },
     [],
   );
+
+  if (readOnly) return <SettingsRow {...row} value={unit ? `${shown} ${unit}` : shown} />;
 
   if (stepper) {
     const bump = (delta: number) => {
@@ -433,6 +457,7 @@ export function SliderRow({
   const [moving, setMoving] = useState<number | null>(null);
   const shown = moving ?? tidyNumber(value);
   const text = sliderText(format, shown, t);
+  if (useReadOnly()) return <SettingsRow {...row} value={text} />;
   return (
     <SettingsRow {...row} value={text}>
       <SettingsSlider
@@ -463,6 +488,7 @@ export function TimeRow({ value, onCommit, ...row }: Common & { value: string; o
   const clock = parseClock(value);
   const shown = clock ? formatClock(clock.hour, clock.minute) : value;
   const times = clock && !QUARTER_HOURS.includes(shown) ? [...QUARTER_HOURS, shown].sort() : QUARTER_HOURS;
+  if (useReadOnly()) return <SettingsRow {...row} value={shown} />;
   return (
     <>
       <SettingsRow {...row} value={shown} accessory="menu" onPress={row.disabled ? undefined : () => setOpen(true)} />
@@ -532,6 +558,7 @@ export function listRows({
 
 function ListItemRow({ item, removeLabel, onRemove }: { item: string; removeLabel: string; onRemove: () => void }) {
   const colors = useSettingsColors();
+  if (useReadOnly()) return <SettingsRow label={item} />;
   return (
     <SettingsRow
       label={item}
@@ -571,6 +598,7 @@ const makeStyles = (c: SettingsColors, type: SettingsType, m: SettingsMetrics) =
   radioHint: type.description,
   inlineWrap: { flexShrink: 1, minWidth: 120, maxWidth: '60%' as const },
   textInline: { ...type.value, textAlign: 'right' as const, paddingVertical: 0 },
+  textShown: type.body,
   textArea: {
     ...type.body,
     minHeight: 88,

@@ -314,7 +314,7 @@ export function ChatDock({
           <GIcon name="eye" size={16} color={theme.color.accentLine} />
           <View style={styles.replyWords}>
             <Text style={replyWho.style} numberOfLines={1}>
-              Watching: {createdWatch.title || createdWatch.lookingFor}
+              {t('dock.watch.watching', { title: createdWatch.title || createdWatch.lookingFor })}
             </Text>
             {onOpenWatch ? (
               <Text
@@ -326,14 +326,14 @@ export function ChatDock({
                 accessibilityRole="link"
                 style={[hint.style, { color: theme.color.accentLine, fontWeight: '600' }]}
               >
-                View watch
+                {t('dock.watch.view')}
               </Text>
             ) : null}
           </View>
           <GPressable
             onPress={() => setCreatedWatch(null)}
             accessibilityRole="button"
-            accessibilityLabel="Dismiss"
+            accessibilityLabel={t('dock.watch.dismiss')}
             hitSlop={12}
           >
             <GIcon name="x" size={16} color={theme.color.textSecondary} />

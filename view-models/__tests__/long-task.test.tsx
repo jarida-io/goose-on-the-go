@@ -133,6 +133,15 @@ describe('following a task', () => {
     await m.unmount();
   });
 
+  it('takes the refusal of a phone linked to nobody the same way, not as a failure to try again', async () => {
+    pond.longTask.mockRejectedValue(new ApiError('GET → 403', 403, null, 'nobody identified'));
+    const m = await mount();
+    await advance(10 * 60_000);
+    expect(pond.longTask).toHaveBeenCalledTimes(1);
+    expect([m.vm.gone, m.vm.error]).toEqual([true, null]);
+    await m.unmount();
+  });
+
   it('says it could not read a task it has never seen, and keeps trying at the slow pace', async () => {
     pond.longTask.mockRejectedValue(new ApiError('GET → 503', 503, null));
     const m = await mount();

@@ -4,7 +4,7 @@
  * setup reopens on the right step, and a refused finish sends the household where the gap is.
  */
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -12,6 +12,7 @@ import { ApiError, api } from '@/services/api-client';
 import { canKeepAdminKey, keepAdminKey } from '@/services/kept-admin-key';
 import type { OnboardStatus, PondSettings } from '@/services/types';
 import { useOwnerSetup, type UseOwnerSetup } from '@/view-models/use-owner-setup';
+import { setCaller, useRefusal } from '@/view-models/use-caller';
 import { resetSetupChecklist } from '@/view-models/use-setup-checklist';
 import { resetSetupGate, useSetupKeptAdminKey } from '@/view-models/use-setup-gate';
 
@@ -34,6 +35,7 @@ jest.mock('@/services/api-client', () => {
       updateDevice: jest.fn(),
       savePromptExtra: jest.fn(),
       startInterview: jest.fn(),
+      deviceSelf: jest.fn(),
     },
   };
 });
@@ -151,10 +153,37 @@ it('saves About you with where you are, makes the owner once, and records both o
   expect(pond.setProfilePrefs).toHaveBeenCalledTimes(1);
   expect(pond.setProfilePrefs).toHaveBeenLastCalledWith('owner-1', {
     language: 'sw',
-    accessibility_atypical_speech: 'false',
     accessibility_slow_speech: 'true',
   });
   expect(pond.recordOnboardStep.mock.calls.map(([step]) => step)).toEqual(['Basics', 'Location']);
+  m.unmount();
+});
+
+it('sends a blank only for a field this phone had saved, which is the owner clearing it', async () => {
+  pond.onboardStatus.mockResolvedValue(status('not_started'));
+  const m = await mount();
+  await act(async () => m.vm.actions.patch({ userName: 'Amina', birthday: '1990-04-02' }));
+  await act(async () => m.vm.actions.next());
+  await act(async () => m.vm.actions.back());
+  await act(async () => m.vm.actions.patch({ birthday: '' }));
+  await act(async () => m.vm.actions.next());
+
+  const sent = pond.setProfilePrefs.mock.calls.map(([, prefs]) => prefs);
+  expect(sent.map((p) => p.birthday)).toEqual(['1990-04-02', '']);
+  expect(sent.every((p) => !('preferred_name' in p))).toBe(true);
+  m.unmount();
+});
+
+it('takes back an answer the Pond may have kept though its reply never came', async () => {
+  pond.onboardStatus.mockResolvedValue(status('not_started'));
+  pond.setProfilePrefs.mockRejectedValueOnce(new Error('timed out'));
+  const m = await mount();
+  await act(async () => m.vm.actions.patch({ userName: 'Amina', birthday: '1990-04-02' }));
+  await act(async () => m.vm.actions.next());
+  expect(m.vm.step).toBe('about-you');
+  await act(async () => m.vm.actions.patch({ birthday: '' }));
+  await act(async () => m.vm.actions.next());
+  expect(pond.setProfilePrefs).toHaveBeenLastCalledWith('owner-1', expect.objectContaining({ birthday: '' }));
   m.unmount();
 });
 
@@ -209,6 +238,36 @@ it('finishes from How Goose talks, saving it first, and leaves the rest for Home
   expect(pond.updateSettings).toHaveBeenCalledWith({ agent_memory_inject: true });
   expect(pond.recordOnboardStep).toHaveBeenLastCalledWith('GooseIdentity');
   expect(JSON.parse((await AsyncStorage.getItem('@goose/setup-checklist/pairing-1')) ?? '{}')).toEqual({ open: ['wake', 'review'] });
+  m.unmount();
+});
+
+it('knows the phone as its owner’s as soon as setup is over', async () => {
+  pond.onboardStatus.mockResolvedValue(status('Location'));
+  pond.completeOnboarding.mockResolvedValue({ completed: true });
+  pond.deviceSelf.mockResolvedValue({ device_id: 'phone', profile: { id: 'jerry', display_name: 'Jerry' }, role: 'owner' });
+  let linked: string | null = null;
+  const Page = () => {
+    const refusal = useRefusal();
+    useEffect(() => {
+      linked = refusal('linked');
+    });
+    return null;
+  };
+  let page!: ReactTestRenderer;
+  act(() => {
+    setCaller({ memberId: null, role: 'owner' });
+    page = create(<Page />);
+  });
+  expect(linked).not.toBeNull();
+  const m = await mount();
+  await act(async () => {
+    await m.vm.actions.finish();
+  });
+  expect(linked).toBeNull();
+  act(() => {
+    page.unmount();
+    setCaller(undefined);
+  });
   m.unmount();
 });
 

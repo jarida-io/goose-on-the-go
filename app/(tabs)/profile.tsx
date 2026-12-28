@@ -23,9 +23,10 @@ import {
   type SettingsMetrics,
   type SettingsType,
 } from '@/components/settings/settings-theme';
+import { MemberFace } from '@/components/patterns/member-face';
+import { MemberPictureSheet } from '@/components/patterns/member-picture-sheet';
 import { GIcon } from '@/components/ui/g-icon';
 import { APP_VERSION } from '@/constants/app';
-import { Brand, JaridaPurple } from '@/constants/colors';
 import { ACCOUNT_ROUTE, PROFILE_NAV } from '@/constants/navigation';
 import { Spacing } from '@/constants/spacing';
 import type { SummaryId } from '@/models/pond-settings';
@@ -34,6 +35,7 @@ import { useServer } from '@/providers/server-provider';
 import { api } from '@/services/api-client';
 import { hostOf } from '@/services/discovery';
 import { selectionTick } from '@/services/haptics';
+import { useRouteShown } from '@/view-models/use-caller';
 import { initialOf, useHousehold } from '@/view-models/use-household';
 import { usePondSettings } from '@/view-models/use-pond-settings';
 import { PullSectionsProvider, useReloadOnPull, usePullSections, usePullToRefresh } from '@/view-models/use-pull-to-refresh';
@@ -56,6 +58,9 @@ function AccountRow({ onPress }: { onPress: () => void }) {
   const { serverUrl } = useServer();
   const { member, pondName, counts } = household;
   const [pressed, setPressed] = useState(false);
+  const [picturing, setPicturing] = useState(false);
+  // A Pond that keeps no pictures leaves the field out.
+  const onPicture = member && member.picture !== undefined ? () => setPicturing(true) : undefined;
   const initial = member ? initialOf(member.displayName) : null;
   const subtitle = member && pondName ? t('profile.pairedTo', { pond: pondName }) : serverUrl ? hostOf(serverUrl) : null;
   const tally = [
@@ -66,6 +71,7 @@ function AccountRow({ onPress }: { onPress: () => void }) {
 
   // The one raised card on the screen: a press drives its face down onto the plate.
   return (
+    <>
     <GPressable feedback="none"
       onPress={onPress}
       onPressIn={() => setPressed(true)}
@@ -73,12 +79,24 @@ function AccountRow({ onPress }: { onPress: () => void }) {
       accessibilityRole="button"
       accessibilityLabel={member?.displayName ?? pondName ?? t('profile.yourPond')}
       accessibilityHint={t('settings.account.hint')}
+      // The card is one button to a screen reader, so the picture inside it is an action of its own.
+      accessibilityActions={onPicture ? [{ name: 'picture', label: t('people.picture.change') }] : undefined}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'picture') onPicture?.();
+      }}
       style={styles.accountWrap}
     >
       <InkEdge state={pressed ? 'pressed' : 'rest'} contentStyle={styles.account}>
-      <View style={styles.avatar}>
-        {initial ? <Text style={styles.avatarText}>{initial}</Text> : <GIcon name="home" size={26} color={Brand.white} />}
-      </View>
+      <MemberFace
+        id={member?.id ?? null}
+        picture={member?.picture}
+        size={60}
+        style={styles.avatar}
+        onPress={onPicture}
+        pressLabel={t('people.picture.change')}
+      >
+        {initial ? <Text style={styles.avatarText}>{initial}</Text> : <GIcon name="home" size={26} color={colors.onAccentFill} />}
+      </MemberFace>
       <View style={styles.accountText}>
         <Text style={styles.accountName} numberOfLines={1}>
           {member?.displayName ?? pondName ?? t('profile.yourPond')}
@@ -89,6 +107,12 @@ function AccountRow({ onPress }: { onPress: () => void }) {
       <GIcon name="chevron-right" size={18} color={colors.textTertiary} strokeWidth={2.5} />
       </InkEdge>
     </GPressable>
+    <MemberPictureSheet
+      person={picturing && member ? { id: member.id, name: member.displayName, picture: member.picture ?? null } : null}
+      onClose={() => setPicturing(false)}
+      onChanged={(_, picture) => householdActions.showPicture(picture)}
+    />
+    </>
   );
 }
 
@@ -133,6 +157,7 @@ export default function ProfileHub() {
   const issues = useSettingsIssues();
   const extras = useSummaryExtras(SUMMARY_IDS);
   const search = useSettingsSearch();
+  const shown = useRouteShown();
   const { clear: clearSearch } = search;
   const { hydrated } = useServer();
   const [pondActivity, setPondActivity] = useState<{
@@ -153,22 +178,22 @@ export default function ProfileHub() {
         const parts: string[] = [];
         const details: string[] = [];
         if (lane.embedding_slot?.running) {
-          parts.push('Indexing memories');
+          parts.push(t('profilePage.activity.indexing'));
           const secs = lane.embedding_slot.running_for_secs;
-          details.push(secs != null ? `Memory embedder active (${secs}s)` : 'Memory embedder active');
+          details.push(secs != null ? t('profilePage.activity.embedderFor', { seconds: secs }) : t('profilePage.activity.embedder'));
         }
         if (lane.running_title) {
           parts.push(lane.running_title);
-          if (lane.running) details.push(`Task: ${lane.running.replace(/_/g, ' ')}`);
+          if (lane.running) details.push(t('profilePage.activity.task', { task: lane.running.replace(/_/g, ' ') }));
         } else if (lane.slot_busy) {
-          parts.push('Running background inference');
-          details.push('Inference slot active');
+          parts.push(t('profilePage.activity.inference'));
+          details.push(t('profilePage.activity.slot'));
         }
         if (parts.length === 0) {
           setPondActivity(null);
           setDismissedKey(null);
         } else {
-          details.push('Pauses automatically when you chat');
+          details.push(t('profilePage.activity.pauses'));
           const label = parts.join(' · ');
           const key = `${lane.embedding_slot?.running ? 'emb' : ''}:${lane.running ?? (lane.slot_busy ? 'busy' : '')}`;
           setPondActivity({ key, label, details });
@@ -183,7 +208,7 @@ export default function ProfileHub() {
       alive = false;
       clearInterval(id);
     };
-  }, [hydrated]);
+  }, [hydrated, t]);
 
   // Leaving the tab puts the search away, so coming back shows the menu rather than results
   // that were typed for a different moment, with the keyboard still asking for more.
@@ -233,7 +258,7 @@ export default function ProfileHub() {
               <View style={styles.activityTitleRow}>
                 <InkSpinner label={pondActivity.label} />
                 <View style={styles.activityWords}>
-                  <InkText size="sm" weight="semibold">Pond is working</InkText>
+                  <InkText size="sm" weight="semibold">{t('profilePage.activity.title')}</InkText>
                   <InkText size="xs" tone="secondary">{pondActivity.label}</InkText>
                 </View>
               </View>
@@ -241,7 +266,7 @@ export default function ProfileHub() {
                 onPress={() => setDismissedKey(pondActivity.key)}
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel="Dismiss"
+                accessibilityLabel={t('setup.gettingReady.dismiss')}
               >
                 <InkText size="md" tone="tertiary">✕</InkText>
               </GPressable>
@@ -269,7 +294,7 @@ export default function ProfileHub() {
           {PROFILE_NAV.map((group) => (
             <View key={group.groupKey} accessibilityLabel={t(group.groupKey)}>
               <SettingsGroup inset={TILE_INSET}>
-                {group.items.map((item) => (
+                {group.items.filter((item) => shown(item.route)).map((item) => (
                   <SettingsRow
                     key={item.id}
                     label={t(item.labelKey)}
@@ -323,15 +348,8 @@ const makeStyles = (c: SettingsColors, type: SettingsType, m: SettingsMetrics) =
     gap: Spacing.md,
     padding: Spacing.lg,
   },
-  avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: JaridaPurple[500],
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  avatarText: { ...type.heading, fontSize: 24, lineHeight: 30, color: Brand.white },
+  avatar: { backgroundColor: c.accentFill },
+  avatarText: { ...type.heading, fontSize: 24, lineHeight: 30, color: c.onAccentFill },
   accountText: { flex: 1, gap: 2 },
   accountName: { ...type.heading, fontSize: 20, lineHeight: 25 },
   accountSub: type.description,

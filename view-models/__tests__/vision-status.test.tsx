@@ -6,15 +6,26 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import { ApiError, api } from '@/services/api-client';
+import { ApiError, api, jpegDataUri } from '@/services/api-client';
 import type { VisionState, VisionStatus } from '@/services/types';
-import { FRAME_MISSES_BEFORE_STALE, useVisionStatus, type UseVisionStatus } from '@/view-models/use-vision-status';
+import { FRAME_MISSES_BEFORE_STALE, FRAME_SHOW_MS, useVisionStatus, type UseVisionStatus } from '@/view-models/use-vision-status';
 
 jest.mock('@/services/pond-trust', () => ({ assertPondTrust: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/services/api-client', () => {
   const actual = jest.requireActual('@/services/api-client');
-  return { ...actual, api: { visionStatus: jest.fn(), fetchImage: jest.fn(), cameraSnapshotPath: (id: string) => `/api/v1/camera/${id}/snapshot` } };
+  return {
+    ...actual,
+    api: {
+      visionStatus: jest.fn(),
+      fetchImage: jest.fn(),
+      streamCameraFrames: jest.fn(),
+      cameraSnapshotPath: (id: string) => `/api/v1/camera/${id}/snapshot`,
+    },
+  };
 });
+
+const screen = { active: true };
+jest.mock('../use-screen-active', () => ({ useScreenActive: () => screen.active }));
 
 const server = { hydrated: true };
 jest.mock('@/providers/server-provider', () => ({
@@ -97,7 +108,10 @@ beforeEach(() => {
   jest.resetAllMocks();
   polls.length = 0;
   server.hydrated = true;
+  screen.active = true;
   pond.visionStatus.mockResolvedValue(status());
+  // A Pond with no stream unless a test gives it one: the snapshot tests below are that Pond's.
+  pond.streamCameraFrames.mockRejectedValue(refusal(404));
   pond.fetchImage.mockResolvedValue('data:image/jpeg;base64,AAAA');
   jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -121,6 +135,27 @@ describe('the status', () => {
     expect(m.vm.data.sentence?.sentence).toBe('Watching camera-1, 1 picture a second.');
     expect(m.vm.data.status?.state).toBe('running');
     expect(m.vm.loading).toBe(false);
+  });
+
+  it('drops the picture and says why when the camera is refused to this phone’s role', async () => {
+    const m = await mount();
+    expect(m.vm.data.frame.uri).not.toBeNull();
+
+    pond.visionStatus.mockRejectedValue(refusal(403, { error: 'no', who_can_grant: 'owner', owners: ['Jerry'] }));
+    await act(async () => polls.filter((p) => p.floor === undefined).at(-1)!.read());
+
+    expect(m.vm.refused).toBe(true);
+    expect(m.vm.error).toBe("This phone can't do that. Ask Jerry.");
+    expect(m.vm.data.status).toBeNull();
+    expect(m.vm.data.frame.uri).toBeNull();
+    expect(framePoll()?.enabled).toBe(false);
+  });
+
+  it('does not leave the last picture up when the frame is the first to be refused', async () => {
+    const m = await mount();
+    pond.fetchImage.mockRejectedValue(refusal(403, { error: 'no', who_can_grant: 'owner', owners: ['Jerry'] }));
+    await act(async () => framePoll()!.read());
+    expect(m.vm.data.frame.uri).toBeNull();
   });
 
   it('polls at the app’s pace, not the picture’s', async () => {
@@ -166,7 +201,82 @@ describe('the status', () => {
   });
 });
 
-describe('the frame', () => {
+describe('the frame from a stream', () => {
+  /** A stream that stays open and hands frames over when the test says. */
+  function openStream(): { send: (jpeg: Uint8Array) => void } {
+    let onFrame!: (jpeg: Uint8Array) => void;
+    pond.streamCameraFrames.mockImplementation((_id, frame, _signal, onOpen) => {
+      onFrame = frame;
+      onOpen?.();
+      return new Promise<void>(() => {});
+    });
+    return { send: (jpeg) => onFrame(jpeg) };
+  }
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('shows the newest frame of the camera’s stream, and reads no snapshots', async () => {
+    const stream = openStream();
+    const m = await mount();
+    expect(pond.streamCameraFrames).toHaveBeenCalledWith('camera-1', expect.any(Function), expect.any(AbortSignal), expect.any(Function));
+
+    const older = new Uint8Array([1, 2, 3]);
+    const newer = new Uint8Array([4, 5, 6]);
+    await act(async () => {
+      stream.send(older);
+      stream.send(newer);
+      jest.advanceTimersByTime(FRAME_SHOW_MS);
+    });
+    expect(m.vm.data.frame).toEqual({ uri: jpegDataUri(newer), stale: false, blocked: false });
+    expect(pond.fetchImage).not.toHaveBeenCalled();
+    expect(framePoll()?.enabled).toBe(false);
+  });
+
+  it('is not opened while the screen is not in front', async () => {
+    screen.active = false;
+    openStream();
+    await mount();
+    expect(pond.streamCameraFrames).not.toHaveBeenCalled();
+  });
+
+  it('says Privacy is what refuses a stream', async () => {
+    pond.streamCameraFrames.mockRejectedValue(refusal(403, { error: 'off', reason: 'cameras_disabled' }));
+    const m = await mount();
+    expect(m.vm.data.frame.blocked).toBe(true);
+    expect(pond.fetchImage).not.toHaveBeenCalled();
+  });
+
+  it('takes the picture away when the Pond refuses this phone the stream', async () => {
+    let send!: (jpeg: Uint8Array) => void;
+    let end!: (e: unknown) => void;
+    pond.streamCameraFrames.mockImplementationOnce((_id, frame) => {
+      send = frame;
+      return new Promise<void>((_, reject) => (end = reject));
+    });
+    const m = await mount();
+    await act(async () => {
+      send(new Uint8Array([1, 2, 3]));
+      jest.advanceTimersByTime(FRAME_SHOW_MS);
+    });
+    expect(m.vm.data.frame.uri).not.toBeNull();
+    await act(async () => end(refusal(403, { error: 'no', who_can_grant: 'owner', owners: ['Jerry'] })));
+    expect(m.vm.data.frame.uri).toBeNull();
+  });
+
+  it('reopens a stream that dropped', async () => {
+    pond.streamCameraFrames.mockRejectedValueOnce(new Error('connection reset'));
+    openStream();
+    await mount();
+    expect(pond.streamCameraFrames).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      jest.advanceTimersByTime(1_000);
+    });
+    expect(pond.streamCameraFrames).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the frame from a Pond without a stream', () => {
   it('is read while the camera is running, from that camera’s snapshot route', async () => {
     const m = await mount();
 
@@ -194,6 +304,7 @@ describe('the frame', () => {
   it('is not read by a screen that does not draw it', async () => {
     await mount(false);
     expect(pond.fetchImage).not.toHaveBeenCalled();
+    expect(pond.streamCameraFrames).not.toHaveBeenCalled();
   });
 
   it('drops the picture the moment the camera stops running, rather than hold an old one behind "Live"', async () => {

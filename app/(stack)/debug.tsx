@@ -40,6 +40,7 @@ import {
 import { parsePondLogTime } from '@/models/log';
 import { caution, confirm as confirmHaptic, selectionTick } from '@/services/haptics';
 import type { LogEntry } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 import { useDebug, type StreamState } from '@/view-models/use-debug';
 import { useConversationTelemetry, useConversationTurns } from '@/view-models/use-conversation-telemetry';
 import { roleLabelKey, useModelLibrary } from '@/view-models/use-model-library';
@@ -54,11 +55,12 @@ const LEVEL_COLOR: Record<string, string> = {
   WARN: Semantic.warning,
 };
 
-const STREAM_KEY: Record<StreamState, 'debug.stream.connecting' | 'debug.stream.live' | 'debug.stream.busy' | 'debug.stream.offline'> = {
+const STREAM_KEY: Record<StreamState, 'debug.stream.connecting' | 'debug.stream.live' | 'debug.stream.busy' | 'debug.stream.offline' | 'debug.stream.refused'> = {
   connecting: 'debug.stream.connecting',
   live: 'debug.stream.live',
   busy: 'debug.stream.busy',
   offline: 'debug.stream.offline',
+  refused: 'debug.stream.refused',
 };
 
 /** `HH:MM:SS` in this phone's time, from the Pond's zone-less UTC. */
@@ -166,6 +168,9 @@ function DebugScreenContent() {
   const router = useRouter();
   const ask = useConfirm();
   const debug = useDebug();
+  const refusal = useRefusal();
+  const switchWhy = refusal('owner');
+  const rollbackWhy = refusal('member');
   const lib = useModelLibrary();
   const { latest } = useConversationTelemetry().data;
   const turns = useConversationTurns();
@@ -239,7 +244,7 @@ function DebugScreenContent() {
     <View>
       {pageHeader}
 
-      <SettingsGroup title={t('debug.switch.title')} footer={t('debug.switch.footer')}>
+      <SettingsGroup title={t('debug.switch.title')} footer={switchWhy ?? t('debug.switch.footer')}>
         <SettingsRow
           label={t('debug.switch.label')}
           description={debug.data.debug ? t('debug.switch.onHint') : t('debug.switch.offHint')}
@@ -248,7 +253,7 @@ function DebugScreenContent() {
           trailing={
             <InkSwitch
               checked={debug.data.debug}
-              disabled={debug.busy.debug}
+              disabled={debug.busy.debug || switchWhy !== null}
               onChange={(next) => {
                 void selectionTick();
                 void debug.actions.setDebug(next);
@@ -258,12 +263,12 @@ function DebugScreenContent() {
         />
       </SettingsGroup>
 
-      <SettingsGroup title={t('debug.model.title')}>
+      <SettingsGroup title={t('debug.model.title')} footer={rollbackWhy}>
         <SettingsRow
           label={debug.data.chat?.model_id ? modelLabel(debug.data.chat.model_id) : t('debug.model.none')}
           description={debug.data.chat?.provider ?? null}
         />
-        {rollbackTo ? (
+        {rollbackWhy ? null : rollbackTo ? (
           <SettingsRow
             label={
               debug.busy.rollback
@@ -344,7 +349,7 @@ function DebugScreenContent() {
       {debug.data.skipped > 0 ? (
         <Text style={styles.hint}>{t('debug.log.skipped', { count: debug.data.skipped })}</Text>
       ) : null}
-      <Text style={styles.hint}>{items.length === 0 ? t('debug.log.empty') : t('debug.log.showRaw')}</Text>
+      <Text style={styles.hint}>{debug.data.stream === 'refused' ? t('debug.log.ownerOnly') : items.length === 0 ? t('debug.log.empty') : t('debug.log.showRaw')}</Text>
     </View>
   );
 

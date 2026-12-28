@@ -1,5 +1,6 @@
 // The household's agents, the Pond's suggestions, and where each start-up copy (prefill) stands. Rebuild
-// all asks first, because every agent is slower until its copy is back.
+// all asks first, because every agent is slower until its copy is back. A visitor's phone is sent only
+// that person's own agents, so the list says that others are not shown.
 
 import { GPressable } from '@/components/ui/g-pressable';
 import React, { useCallback } from 'react';
@@ -21,6 +22,7 @@ import { confirm, reject, selectionTick, tap } from '@/services/haptics';
 import type { AgentPrefill, AgentSuggestion } from '@/services/types';
 import { builtInName, prefillDetail, prefillLabel } from '@/view-models/agent-words';
 import { useAgents } from '@/view-models/use-agents';
+import { useRefusal } from '@/view-models/use-caller';
 
 // Android measures letter-spaced text a little narrow, so a badge of several words wrapped at a space.
 const oneLine = (words: string) => words.replace(/ /g, '\u00A0');
@@ -49,6 +51,7 @@ function SuggestionCard({
   enabling,
   busy,
   error,
+  mayAnswer,
   onEnable,
   onDismiss,
 }: {
@@ -56,6 +59,8 @@ function SuggestionCard({
   enabling: boolean;
   busy: boolean;
   error: string | undefined;
+  /** False on a phone linked to nobody, which the list above it says once. */
+  mayAnswer: boolean;
   onEnable: () => void;
   onDismiss: () => void;
 }) {
@@ -87,14 +92,16 @@ function SuggestionCard({
           {error}
         </Text>
       ) : null}
-      <View style={styles.actions}>
-        <InkButton variant="primary" icon="power" onPress={onEnable} disabled={busy}>
-          {enabling ? t('agents.suggested.turningOn') : t('agents.suggested.turnOn')}
-        </InkButton>
-        <InkButton variant="quiet" onPress={onDismiss} disabled={busy}>
-          {t('agents.suggested.dismiss')}
-        </InkButton>
-      </View>
+      {mayAnswer ? (
+        <View style={styles.actions}>
+          <InkButton variant="primary" icon="power" onPress={onEnable} disabled={busy}>
+            {enabling ? t('agents.suggested.turningOn') : t('agents.suggested.turnOn')}
+          </InkButton>
+          <InkButton variant="quiet" onPress={onDismiss} disabled={busy}>
+            {t('agents.suggested.dismiss')}
+          </InkButton>
+        </View>
+      ) : null}
     </InkCard>
   );
 }
@@ -111,7 +118,8 @@ function BuiltInRow({
   retentionDays: number;
   rebuilding: boolean;
   busy: boolean;
-  onRebuild: () => void;
+  /** Null for a phone that may not ask for one. */
+  onRebuild: (() => void) | null;
   /** Only the Voice agent has a page of its own; the long-task helpers are not edited from here. */
   onOpen?: () => void;
 }) {
@@ -122,13 +130,13 @@ function BuiltInRow({
     <SettingsRow
       label={name}
       // Only where the status alone does not say what happens next.
-      description={prefill.status === 'idle' || prefill.status === 'failed' ? prefillDetail(prefill.status, retentionDays) : null}
+      description={prefill.status === 'idle' || (prefill.status === 'failed' && onRebuild) ? prefillDetail(prefill.status, retentionDays) : null}
       value={rebuilding ? t('agents.prefill.rebuilding') : prefillLabel(prefill.status)}
       accessory={onOpen ? 'next' : 'none'}
       onPress={onOpen}
       // A row that opens a page is one control: its Rebuild is on that page, not a button inside this one.
       trailing={
-        !onOpen && canRebuild(prefill) ? (
+        !onOpen && onRebuild && canRebuild(prefill) ? (
           <GPressable feedback="none"
             onPress={onRebuild}
             disabled={busy}
@@ -150,6 +158,9 @@ export default function AgentsScreen() {
   const router = useRouter();
   const ask = useConfirm();
   const { data, loading, refreshing, failed, error, notice, rebuilding, enabling, suggestionErrors, actions } = useAgents();
+
+  const refusal = useRefusal();
+  const notMember = refusal('member');
 
   const busy = rebuilding !== null || enabling !== null;
 
@@ -218,21 +229,25 @@ export default function AgentsScreen() {
           <SettingsGroup
             title={t('agents.yours')}
             footer={
-              <View style={styles.footerAction}>
-                <InkButton variant="primary" icon="plus" onPress={() => open()}>
-                  {t('agents.new')}
-                </InkButton>
-              </View>
+              notMember ? (
+                `${notMember} ${t('agents.onlyYours')}`
+              ) : (
+                <View style={styles.footerAction}>
+                  <InkButton variant="primary" icon="plus" onPress={() => open()}>
+                    {t('agents.new')}
+                  </InkButton>
+                </View>
+              )
             }
           >
-            {data.agents.length === 0 ? <SettingsRow label={t('agents.empty')} /> : null}
+            {data.agents.length === 0 ? <SettingsRow label={t(notMember ? 'agents.emptyVisitor' : 'agents.empty')} /> : null}
             {data.agents.map((row) => (
               <SettingsRow
                 key={row.id}
                 label={row.title}
                 description={row.purpose || t('agents.noPurpose')}
                 value={statusOf(row, data.prefillsReported, t)}
-                error={row.prefill?.status === 'failed' ? t('agents.prefill.failedRow') : null}
+                error={row.prefill?.status === 'failed' && !notMember ? t('agents.prefill.failedRow') : null}
                 accessory="next"
                 onPress={() => open(row.name)}
               >
@@ -254,6 +269,7 @@ export default function AgentsScreen() {
                   enabling={enabling === s.template}
                   busy={busy}
                   error={suggestionErrors[s.template]}
+                  mayAnswer={refusal('linked') === null}
                   onEnable={() => void enable(s.template)}
                   onDismiss={() => void actions.dismissSuggestion(s.template)}
                 />
@@ -272,7 +288,7 @@ export default function AgentsScreen() {
                       retentionDays={data.retentionDays}
                       rebuilding={rebuilding === p.agent}
                       busy={busy}
-                      onRebuild={() => void rebuild(p.agent)}
+                      onRebuild={notMember ? null : () => void rebuild(p.agent)}
                       onOpen={
                         p.agent === 'voice'
                           ? () => {
@@ -285,20 +301,22 @@ export default function AgentsScreen() {
                   ))}
                 </SettingsGroup>
               ) : null}
-              <SettingsGroup
-                title={t('agents.prefill.title')}
-                footer={t('agents.prefill.explain', { days: data.retentionDays })}
-              >
-                <SettingsRow
-                  label={rebuilding === '*' ? t('agents.prefill.rebuilding') : t('agents.prefill.rebuildAll')}
-                  description={t('agents.prefill.rebuildAllHint')}
-                  icon="refresh"
-                  tile="indigo"
-                  action
-                  disabled={busy}
-                  onPress={() => void rebuildAll()}
-                />
-              </SettingsGroup>
+              {notMember ? null : (
+                <SettingsGroup
+                  title={t('agents.prefill.title')}
+                  footer={t('agents.prefill.explain', { days: data.retentionDays })}
+                >
+                  <SettingsRow
+                    label={rebuilding === '*' ? t('agents.prefill.rebuilding') : t('agents.prefill.rebuildAll')}
+                    description={t('agents.prefill.rebuildAllHint')}
+                    icon="refresh"
+                    tile="indigo"
+                    action
+                    disabled={busy}
+                    onPress={() => void rebuildAll()}
+                  />
+                </SettingsGroup>
+              )}
             </>
           ) : (
             <SettingsNotice tone="neutral">{t('agents.prefill.notReported')}</SettingsNotice>

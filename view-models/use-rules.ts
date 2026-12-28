@@ -18,7 +18,8 @@ import i18n from '@/services/i18n';
 import { showSnackbar } from '@/services/snackbar';
 import type { Rule, RuleRequest } from '@/services/types';
 import { SAMPLE_RULES } from '@/models/schedule';
-import { describeScheduleError } from './use-schedules';
+import { describeScheduleError, retryAction } from './use-schedules';
+import { useRereadForRole } from './use-caller';
 import { useLive } from './use-live';
 
 /** A rule changes when somebody edits one, which is rarely. */
@@ -117,6 +118,7 @@ export function useRules(): UseRules {
   const refresh = useCallback(() => load(true), [load]);
 
   useLive(() => load(false), RULES_MS, hydrated && real);
+  useRereadForRole(() => load(false));
 
   const create = useCallback(
     async (req: RuleRequest) => {
@@ -202,7 +204,7 @@ export function useRules(): UseRules {
         showSnackbar({
           message: describeScheduleError(e) ?? i18n.t('schedule.errors.saveFailed'),
           tone: 'danger',
-          action: { label: i18n.t('common.retry'), onPress: () => void retryPause.current(rule, paused) },
+          action: retryAction(e, () => void retryPause.current(rule, paused)),
         });
       }
     },

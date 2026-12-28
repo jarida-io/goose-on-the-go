@@ -14,11 +14,14 @@ const KEYS = {
   settings: '@goose/settings',
   devScreenModes: '@goose/dev-screen-modes',
   themePreference: '@goose/theme-preference',
+  /** The accent colour the whole app is drawn in. A preference of this phone, never sent to the Pond. */
   accentPreference: '@goose/accent-preference',
   /** Whether this phone plays haptic feedback. A preference of the phone, not of the Pond. */
   hapticsEnabled: '@goose/haptics-enabled',
   /** Whether this phone keeps its notification stream open in the background (Android). Not a secret. */
   stayConnected: '@goose/stay-connected',
+  /** The Pond outage this phone last told about in the background, as `kind:since`. Not a secret. */
+  pondOfflineTold: '@goose/pond-offline-told',
   replyNotices: '@goose/reply-notices',
   /** Whether this phone tells Goose where it is with each message. Not a place: on or off. */
   phonePlace: '@goose/phone-place',
@@ -39,12 +42,18 @@ const KEYS = {
   homeIdeasCollapsed: '@goose/home-ideas-collapsed',
   /** What the paired Pond said it can do, with its pin. Not a secret. */
   pondCapabilities: '@goose/pond-capabilities',
+  /** What the household calls the paired Pond, with its pin, for when it cannot be asked. Not a secret. */
+  pondName: '@goose/pond-name',
   /** The story reader's text size, a preference of this phone. */
   readerTextSize: '@goose/reader-text-size',
   /** The order the member put their interests in on My Goose; the Pond keeps no order. */
   interestOrder: '@goose/interest-order',
+  /** The paired device that answered as this phone's Pond over classic Bluetooth, tried first next time. */
+  classicPond: '@goose/classic-pond',
   /** Which of My Goose's following groups the member folded away. */
   followingFolded: '@goose/following-folded',
+  /** Cameras this phone shows mirrored, by id: a preference of how this phone shows them. */
+  mirroredCameras: '@goose/mirrored-cameras',
 } as const;
 
 /**

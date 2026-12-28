@@ -56,7 +56,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NAVBAR_DEFAULTS, NavbarBehaviour, type NavbarStage } from '@jarida/ink/headless';
-import { InkChoice, InkNavbar, InkNotice, InkSpinner, inkText, useInkTheme, useReduceMotion } from '@/components/ui/ink';
+import { InkNavbar, InkNotice, InkSpinner, inkText, useInkTheme, useReduceMotion } from '@/components/ui/ink';
 import { api } from '@/services/api-client';
 
 import { ChatDock } from '@/components/patterns/chat-dock';
@@ -217,7 +217,9 @@ export default function ChatScreen() {
   }>();
   const isIncognito = incognito === '1';
   const incognitoSessionRef = useRef<string | null>(null);
-  incognitoSessionRef.current = sessionId;
+  useEffect(() => {
+    incognitoSessionRef.current = sessionId;
+  }, [sessionId]);
   useEffect(() => {
     if (!isIncognito) return;
     return () => {
@@ -563,7 +565,7 @@ export default function ChatScreen() {
             title ? (
               <ConversationTitle title={title} onPress={sessionId && !isIncognito ? () => setRenaming(true) : null} />
             ) : isIncognito ? (
-              <ConversationTitle title="Incognito" onPress={null} />
+              <ConversationTitle title={t('dock.incognito.title')} onPress={null} />
             ) : undefined
           }
           actions={[
@@ -590,7 +592,7 @@ export default function ChatScreen() {
 
         {isIncognito ? (
           <View style={styles.notice}>
-            <InkNotice tone="neutral">Incognito session · Not saved when you leave</InkNotice>
+            <InkNotice tone="neutral">{t('dock.incognito.notice')}</InkNotice>
           </View>
         ) : null}
 

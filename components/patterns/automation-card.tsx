@@ -4,12 +4,15 @@
  * and the Pond's `/rules` routes have no way to fire one by hand.
  *
  * The top of the card opens the rule for editing; the switch sits below it,
- * not inside the same pressable, as on a schedule's card.
+ * not inside the same pressable, as on a schedule's card. Somebody who may not
+ * change it sees whether it is on, without a switch. When it last fired is kept back from a
+ * visitor's phone, so nothing is said of it there.
  */
 
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { InkBadge, InkCard, InkText } from '@/components/ui/ink';
 
 import { LabelledSwitch } from '@/components/patterns/labelled-switch';
@@ -20,6 +23,7 @@ import { toggle } from '@/services/haptics';
 import type { TranslationKey } from '@/services/i18n';
 import type { Rule, TriggerCondition, TriggerSource } from '@/services/types';
 import { Spacing } from '@/constants/spacing';
+import { useRefusal } from '@/view-models/use-caller';
 
 export interface AutomationCardProps {
   rule: Rule;
@@ -29,6 +33,8 @@ export interface AutomationCardProps {
   nameOf?: (profileId: string) => string | null;
   /** False draws the card on a hairline, for a list in which every card raised would leave none standing out. */
   raised?: boolean;
+  /** "Made by ...", where there is somebody to name. */
+  madeBy?: string | null;
 }
 
 const NO_NAMES = () => null;
@@ -60,23 +66,28 @@ export function sourceKey(kind: TriggerSource['kind']): TranslationKey {
   }
 }
 
+/** What a rule listens for, as a sentence. */
+export function describeTrigger(rule: Rule, nameOf: (profileId: string) => string | null, t: TFunction): string {
+  // A camera's signal is a kind of thing and its confidence a fraction, so it has words of its own.
+  if (rule.source.kind === 'camera') return describeCameraTrigger(rule, nameOf);
+  const subject = rule.source.signal ?? rule.source.device_id ?? t(sourceKey(rule.source.kind));
+  const { op, value } = rule.condition ?? {};
+  return op && value != null
+    ? t('schedule.card.whenCompared', { subject, op: opSymbol(op), value })
+    : t('schedule.card.when', { subject });
+}
+
 export const AutomationCard = React.memo(function AutomationCard({
   rule,
   onOpen,
   onSetPaused,
   nameOf = NO_NAMES,
   raised = true,
+  madeBy = null,
 }: AutomationCardProps) {
   const { t } = useTranslation();
-  const subject = rule.source.signal ?? rule.source.device_id ?? t(sourceKey(rule.source.kind));
-  const { op, value } = rule.condition ?? {};
-  // A camera's signal is a kind of thing and its confidence a fraction, so it reads as a sentence.
-  const trigger =
-    rule.source.kind === 'camera'
-      ? describeCameraTrigger(rule, nameOf)
-      : op && value != null
-        ? t('schedule.card.whenCompared', { subject, op: opSymbol(op), value })
-        : t('schedule.card.when', { subject });
+  const refusal = useRefusal();
+  const state = rule.paused ? t('schedule.card.paused') : t('schedule.card.enabled');
 
   return (
     <InkCard raised={raised} style={rule.paused ? styles.paused : undefined}>
@@ -85,8 +96,9 @@ export const AutomationCard = React.memo(function AutomationCard({
           <View style={styles.title}>
             <InkText weight="semibold">{rule.name}</InkText>
             <InkText size="sm" tone="secondary">
-              {trigger} · {t('schedule.card.actions', { count: rule.actions.length })}
+              {describeTrigger(rule, nameOf, t)} · {t('schedule.card.actions', { count: rule.actions.length })}
             </InkText>
+            {madeBy ? <InkText size="sm" tone="tertiary">{madeBy}</InkText> : null}
           </View>
           <InkBadge tone="neutral">{t(sourceKey(rule.source.kind))}</InkBadge>
         </View>
@@ -94,7 +106,7 @@ export const AutomationCard = React.memo(function AutomationCard({
         <View style={styles.status}>
           {rule.currently_running ? (
             <InkBadge tone="brand">{t('schedule.card.running')}</InkBadge>
-          ) : (
+          ) : !rule.last_fired && refusal('member') ? null : (
             <InkText size="sm" tone="tertiary">
               {rule.last_fired
                 ? t('schedule.card.lastFired', { when: formatScheduleTime(rule.last_fired) })
@@ -108,14 +120,18 @@ export const AutomationCard = React.memo(function AutomationCard({
       </GPressable>
 
       <View style={styles.actions}>
-        <LabelledSwitch
-          label={rule.paused ? t('schedule.card.paused') : t('schedule.card.enabled')}
-          checked={!rule.paused}
-          onChange={(on) => {
-            void toggle();
-            onSetPaused(rule, !on);
-          }}
-        />
+        {refusal({ maker: rule.made_by }) ? (
+          <InkText size="sm" tone="secondary">{state}</InkText>
+        ) : (
+          <LabelledSwitch
+            label={state}
+            checked={!rule.paused}
+            onChange={(on) => {
+              void toggle();
+              onSetPaused(rule, !on);
+            }}
+          />
+        )}
       </View>
     </InkCard>
   );

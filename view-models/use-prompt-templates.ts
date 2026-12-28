@@ -1,6 +1,10 @@
 /**
  * Agent prompt templates: view, edit, save, and reset core agent instructions
  * (soul, heartbeat, scratchpad, and prompt styles) via `GET/PUT /api/v1/prompts`.
+ *
+ * The Pond gives a visitor the shipped text of a template the household edited, so nothing read or
+ * typed as a visitor stays when the phone stops being one: saved, it would replace their words. Nor is
+ * anything read until the Pond has said who this is.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,6 +17,7 @@ import i18n from '@/services/i18n';
 import { showSnackbar } from '@/services/snackbar';
 import type { PromptTemplate } from '@/services/types';
 import { describeApiError } from './describe-error';
+import { knowCaller, useRereadForRole } from './use-caller';
 
 export interface UsePromptTemplates {
   data: {
@@ -57,6 +62,8 @@ export function usePromptTemplates(): UsePromptTemplates {
   }, [templates, activeName]);
 
   const loaded = useRef(false);
+  /** Counts the changes of reader, so an answer to the one before is not taken. */
+  const reader = useRef(0);
   useEffect(() => {
     loaded.current = false;
   }, [real]);
@@ -64,23 +71,27 @@ export function usePromptTemplates(): UsePromptTemplates {
   const load = useCallback(
     async (loud: boolean) => {
       if (!real) return;
+      const mine = reader.current;
       if (loud) {
         setLoading(true);
         setError(null);
       }
       try {
+        await knowCaller();
         const list = await api.listPromptTemplates();
+        if (mine !== reader.current) return;
         const sorted = sortTemplates(list);
         setTemplates(sorted);
         loaded.current = true;
         setError(null);
         setFailed(false);
       } catch (e) {
+        if (mine !== reader.current) return;
         if (loud || !loaded.current) setError(describeApiError(e));
         else console.warn('[prompt-templates] refresh failed', e instanceof ApiError ? e.status : 'network');
         if (!loaded.current) setFailed(true);
       } finally {
-        setLoading(false);
+        if (mine === reader.current) setLoading(false);
       }
     },
     [real],
@@ -106,6 +117,16 @@ export function usePromptTemplates(): UsePromptTemplates {
     setDraftKey(templateKey);
     if (activeTemplate) setDraftContent(activeTemplate.content);
   }
+
+  useRereadForRole(() => {
+    if (!real) return;
+    reader.current += 1;
+    loaded.current = false;
+    setTemplates([]);
+    // What was typed goes too, though the template may come back with the same date.
+    setDraftKey(null);
+    void load(true);
+  });
 
   const select = useCallback(
     (name: string) => {

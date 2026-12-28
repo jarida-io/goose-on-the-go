@@ -3,7 +3,21 @@
  * nothing on the Pond reads are left out, as the desktop hides them, so no switch does nothing.
  */
 
+import type { Need } from '@/models/caller';
 import type { SettingsPage, SettingsPageId } from '@/models/pond-settings';
+
+/**
+ * Pages the Pond refuses even to show some callers: left out of the menus, of search and of Help for
+ * them. `MembersOnly` still stands in each, for a phone that gets there some other way.
+ */
+export const ROUTE_NEEDS: Partial<Record<string, Need>> = {
+  '/(stack)/secrets': 'member',
+  '/(stack)/settings-cameras': 'member',
+  '/(stack)/vision-events': 'member',
+  '/(stack)/faces': 'member',
+  '/(stack)/vision-automations': 'member',
+  '/(stack)/logs': 'member',
+};
 
 const assistant: SettingsPage = {
   id: 'assistant',
@@ -16,31 +30,14 @@ const assistant: SettingsPage = {
       titleKey: 'settings.section.nameAndManner',
       items: [
         { kind: 'text', key: 'assistant_name', labelKey: 'settings.field.assistant_name.label', hintKey: 'settings.field.assistant_name.hint', placeholderKey: 'settings.field.assistant_name.placeholder' },
-        { kind: 'text', key: 'assistant_personality', multiline: true, labelKey: 'settings.field.assistant_personality.label', hintKey: 'settings.field.assistant_personality.hint', placeholderKey: 'settings.field.assistant_personality.placeholder' },
-      ],
-    },
-    {
-      titleKey: 'settings.section.writingStyle',
-      items: [
-        {
-          kind: 'choice',
-          key: 'prompt_style',
-          display: 'radio',
-          labelKey: 'settings.field.prompt_style.label',
-          options: [
-            { value: 'balanced', labelKey: 'settings.option.prompt_style.balanced.label', hintKey: 'settings.option.prompt_style.balanced.hint' },
-            { value: 'concise', labelKey: 'settings.option.prompt_style.concise.label', hintKey: 'settings.option.prompt_style.concise.hint' },
-            { value: 'technical', labelKey: 'settings.option.prompt_style.technical.label', hintKey: 'settings.option.prompt_style.technical.hint' },
-            { value: 'warm', labelKey: 'settings.option.prompt_style.warm.label', hintKey: 'settings.option.prompt_style.warm.hint' },
-          ],
-        },
+        { kind: 'text', key: 'assistant_personality', multiline: true, membersOnly: true, labelKey: 'settings.field.assistant_personality.label', hintKey: 'settings.field.assistant_personality.hint', placeholderKey: 'settings.field.assistant_personality.placeholder' },
       ],
     },
     {
       titleKey: 'settings.section.standingInstructions',
       footerKey: 'settings.footer.standingInstructions',
       items: [
-        { kind: 'text', key: 'prompt_addendum', multiline: true, labelKey: 'settings.field.prompt_addendum.label', placeholderKey: 'settings.field.prompt_addendum.placeholder' },
+        { kind: 'text', key: 'prompt_addendum', multiline: true, membersOnly: true, labelKey: 'settings.field.prompt_addendum.label', placeholderKey: 'settings.field.prompt_addendum.placeholder' },
         { kind: 'link', route: '/(stack)/settings-prompt-templates', icon: 'sparkle', tile: 'amber', labelKey: 'screens.settingsPromptTemplates' },
       ],
     },
@@ -48,7 +45,7 @@ const assistant: SettingsPage = {
       titleKey: 'settings.section.advanced',
       footerKey: 'settings.footer.customPrompt',
       items: [
-        { kind: 'text', key: 'custom_system_prompt', multiline: true, nullable: true, labelKey: 'settings.field.custom_system_prompt.label', placeholderKey: 'settings.field.custom_system_prompt.placeholder' },
+        { kind: 'text', key: 'custom_system_prompt', multiline: true, nullable: true, membersOnly: true, labelKey: 'settings.field.custom_system_prompt.label', placeholderKey: 'settings.field.custom_system_prompt.placeholder' },
       ],
     },
   ],
@@ -407,8 +404,8 @@ const home: SettingsPage = {
       titleKey: 'settings.section.exactPosition',
       footerKey: 'settings.footer.exactPosition',
       items: [
-        { kind: 'number', key: 'weather_latitude', min: -90, max: 90, step: 0.0001, unitKey: 'settings.unit.degrees', restart: true, labelKey: 'settings.field.weather_latitude.label' },
-        { kind: 'number', key: 'weather_longitude', min: -180, max: 180, step: 0.0001, unitKey: 'settings.unit.degrees', restart: true, labelKey: 'settings.field.weather_longitude.label' },
+        { kind: 'number', key: 'weather_latitude', membersOnly: true, min: -90, max: 90, step: 0.0001, unitKey: 'settings.unit.degrees', restart: true, labelKey: 'settings.field.weather_latitude.label' },
+        { kind: 'number', key: 'weather_longitude', membersOnly: true, min: -180, max: 180, step: 0.0001, unitKey: 'settings.unit.degrees', restart: true, labelKey: 'settings.field.weather_longitude.label' },
       ],
     },
   ],
@@ -427,9 +424,15 @@ const household: SettingsPage = {
     {
       titleKey: 'settings.section.you',
       items: [
-        { kind: 'text', key: 'user_name', labelKey: 'settings.field.user_name.label', hintKey: 'settings.field.user_name.hint', placeholderKey: 'settings.field.user_name.placeholder' },
+        { kind: 'text', key: 'user_name', membersOnly: true, labelKey: 'settings.field.user_name.label', hintKey: 'settings.field.user_name.hint', placeholderKey: 'settings.field.user_name.placeholder' },
         { kind: 'special', id: 'timezone' },
         { kind: 'link', route: '/(stack)/settings-speaking', icon: 'speaker', tile: 'pink', labelKey: 'screens.settingsSpeaking', summary: 'speaking' },
+      ],
+    },
+    {
+      titleKey: 'settings.section.inTheRoom',
+      items: [
+        { kind: 'switch', key: 'lone_voice_sets_reminders', labelKey: 'settings.field.lone_voice_sets_reminders.label', hintKey: 'settings.field.lone_voice_sets_reminders.hint' },
       ],
     },
     {
@@ -484,6 +487,7 @@ const cameras: SettingsPage = {
         { kind: 'switch', key: 'picture_support_download_enabled', labelKey: 'settings.field.picture_support_download_enabled.label', hintKey: 'settings.field.picture_support_download_enabled.hint' },
         { kind: 'text', key: 'vision_camera_url', address: true, labelKey: 'settings.field.vision_camera_url.label', hintKey: 'settings.field.vision_camera_url.hint', placeholderKey: 'settings.field.vision_camera_url.placeholder' },
         { kind: 'text', key: 'vision_camera_id', labelKey: 'settings.field.vision_camera_id.label', hintKey: 'settings.field.vision_camera_id.hint', placeholderKey: 'settings.field.vision_camera_id.placeholder' },
+        { kind: 'special', id: 'mainCameraMirror' },
         { kind: 'number', key: 'vision_fps', min: 1, max: 30, step: 1, stops: [1, 2, 3, 5, 10, 15, 24, 30], unitKey: 'settings.unit.fps', labelKey: 'settings.field.vision_fps.label', hintKey: 'settings.field.vision_fps.hint' },
         { kind: 'slider', key: 'vision_motion_threshold', min: 0.01, max: 0.5, step: 0.01, format: 'fraction', labelKey: 'settings.field.vision_motion_threshold.label', hintKey: 'settings.field.vision_motion_threshold.hint' },
         // The contract's live list leaves the detector out, so a change still waits for a restart.
@@ -506,6 +510,19 @@ const cameras: SettingsPage = {
         { kind: 'switch', key: 'vision_face_recognition_enabled', labelKey: 'settings.field.vision_face_recognition_enabled.label', hintKey: 'settings.field.vision_face_recognition_enabled.hint' },
         { kind: 'switch', key: 'vision_face_on_motion', labelKey: 'settings.field.vision_face_on_motion.label', hintKey: 'settings.field.vision_face_on_motion.hint' },
       ],
+    },
+    {
+      titleKey: 'settings.section.deliveries',
+      footerKey: 'settings.footer.deliveries',
+      items: [
+        { kind: 'switch', key: 'vision_listen_for_deliveries', labelKey: 'settings.field.vision_listen_for_deliveries.label', hintKey: 'settings.field.vision_listen_for_deliveries.hint' },
+        { kind: 'text', key: 'vision_audio_url', address: true, labelKey: 'settings.field.vision_audio_url.label', hintKey: 'settings.field.vision_audio_url.hint', placeholderKey: 'settings.field.vision_audio_url.placeholder' },
+      ],
+    },
+    {
+      titleKey: 'settings.section.extraCameras',
+      footerKey: 'settings.footer.extraCameras',
+      items: [{ kind: 'special', id: 'extraCameras' }],
     },
     {
       titleKey: 'settings.section.smartHome',
@@ -653,7 +670,7 @@ const appearance: SettingsPage = {
   descriptionKey: 'settings.page.appearance',
   sections: [
     { items: [{ kind: 'special', id: 'theme' }] },
-    { items: [{ kind: 'special', id: 'accent' }] },
+    { titleKey: 'settings.section.accent', footerKey: 'settings.footer.accent', items: [{ kind: 'special', id: 'accent' }] },
     { footerKey: 'settings.footer.haptics', items: [{ kind: 'special', id: 'haptics' }] },
   ],
 };
@@ -668,7 +685,8 @@ const phoneNotifications: SettingsPage = {
   sections: [
     { footerKey: 'settings.footer.stayConnected', items: [{ kind: 'special', id: 'stayConnected' }] },
     { footerKey: 'settings.footer.replyNotices', items: [{ kind: 'special', id: 'replyNotices' }] },
-    ...announcements.sections,
+    // Each setting has one page: what the Pond says out loud and when lives on Announcements.
+    { items: [{ kind: 'link', route: '/(stack)/settings-announcements', icon: 'bell', tile: 'red', labelKey: 'screens.settingsAnnouncements', summary: 'announcements' }] },
   ],
 };
 

@@ -88,7 +88,7 @@ export default function GooseAnchorScreen() {
   const [stopping, setStopping] = useState(false);
   const [sharing, setSharing] = useState(false);
   const anchor = vm.data;
-  const state = useContentState({ loading: vm.loading, failed: vm.failed || !id, hasContent: anchor !== null });
+  const state = useContentState({ refused: vm.refused, loading: vm.loading, failed: vm.failed || !id, hasContent: anchor !== null });
 
   useEffect(() => {
     if (anchor) navigation.setOptions({ title: anchor.title });
@@ -173,7 +173,7 @@ export default function GooseAnchorScreen() {
                 }
                 style={styles.left}
               >
-                Chat about this goal
+                {t('gooseHub.chatAboutGoal')}
               </InkButton>
               {owner && live ? (
                 <>

@@ -246,6 +246,9 @@ export interface MessageNote {
   from?: MessageNoteFrom;
   receipts?: MessageReceipt[];
   suggestion?: MessageSuggestion;
+  interrupted?: boolean;
+  /** On a voice note: the words the Pond's transcriber gave the model in place of the sound. None when the model heard it. */
+  heard?: { text: string; by: 'whisper' };
 }
 
 /** The Pond's answer to an offer: where it now stands, and what to send when it was taken. */
@@ -376,6 +379,10 @@ export interface ChatFrame {
   batch_id?: string;
   /** The `done` frame of such a message's stream: it answered a question and started no turn. */
   question_answered?: boolean;
+  /** `done`: the saved row of what was asked. */
+  user_message_id?: string;
+  /** `done`: that row is a voice note, and its saved note already holds the words heard in it. */
+  hearing?: boolean;
   run_id?: string;
   session_id?: string;
   epoch?: number | string;
@@ -847,8 +854,9 @@ export type TaskKind =
   /** A fixed list of actions the Pond runs itself, without Goose: a morning routine. */
   | { type: 'routine'; actions: TriggerAction[] }
   /**
-   * A reminder one person set for themselves, by voice. It runs as them and goes only to their
-   * phones. Lists always carry an empty `prompt`, because the Pond cannot tell who is asking.
+   * A schedule one person set for themselves. It runs as them and goes only to their phones. A list
+   * carries its `prompt` only to that person; anyone else gets it empty. Made here with an empty
+   * `profile_id`, which the Pond fills with the member this phone is linked to.
    */
   | { type: 'member_reminder'; profile_id: string; prompt: string }
   | {
@@ -880,6 +888,11 @@ export interface Schedule {
   ask_if_missed?: boolean;
   /** A missed run waiting for somebody to say run it or skip it. */
   missed_run?: { due_at: string } | null;
+  /**
+   * The profile id of the member who made it, or null when it is the household's. They and the
+   * owner may change it. Absent on a Pond that does not keep it.
+   */
+  made_by?: string | null;
 }
 
 /** `POST /schedules`. `name` is the label; `once` removes it after its first run. */
@@ -947,6 +960,8 @@ export interface Rule {
   source: TriggerSource;
   condition?: TriggerCondition;
   actions: TriggerAction[];
+  /** Who made it, as on a {@link Schedule}. */
+  made_by?: string | null;
 }
 
 /** `POST /rules` and `PUT /rules/{id}`. A rule needs at least one action. */
@@ -980,13 +995,29 @@ export interface CameraEventMetadata {
   identified_profile?: string;
   /** How closely the face matched, 0 to 1; for an unknown face, its nearest candidate. */
   face_confidence?: number;
+  /** `package` and `package_removed`: which counted parcel this is. */
+  parcel_id?: number | string;
+  /** `package` and `package_removed`: `detector` found it, or `scene` noticed it in the picture's change. */
+  parcel_source?: string;
+  /**
+   * `package` and `delivery_speech`: the Pond's own picture check agreed. For a parcel, false means
+   * the Pond could not check.
+   */
+  confirmed?: boolean;
+  /** The check's short reason. */
+  judge_reason?: string;
+  /** `delivery_speech`: the delivery word that was matched. */
+  phrase?: string;
+  /** `delivery_speech`: what was said at the door. Shown on the event's own page only. */
+  transcript?: string;
 }
 
 /**
  * One thing a camera saw.
  *
  * `event_type` is the Pond's own free-form string; its documented values are
- * `motion`, `person`, `pet`, `package` and `vehicle`. `confidence` is the detector's score,
+ * `motion`, `person`, `pet`, `vehicle`, `package`, `package_removed`, `delivery_speech` and the
+ * three `face_*` kinds. `confidence` is the detector's score,
  * except for plain `motion`, where it is the fraction of the picture that changed.
  * `snapshot_path` is a file path on the Pond itself and is never shown: the picture is
  * `snapshot_url`, and the client reads both as null on a Pond that sends neither.
@@ -1061,6 +1092,56 @@ export interface VisionConfig {
   supported_signals: string[];
   active_cameras: string[];
   event_listener_count: number;
+  /** Absent on a Pond older than doorstep listening. */
+  vision_listen_for_deliveries?: boolean;
+  /** Whether an audio address is set, never the address: it can carry a password. */
+  vision_audio_url_set?: boolean;
+  vision_extra_cameras?: VisionCameraStatus[];
+  /** One per doorstep ear that is running. */
+  ears?: VisionEar[];
+}
+
+/** `PUT /vision/config`. The extra cameras replace the whole list. */
+export type VisionConfigUpdate = Partial<
+  Omit<
+    VisionConfig,
+    'supported_signals' | 'active_cameras' | 'event_listener_count' | 'vision_audio_url_set' | 'vision_extra_cameras' | 'ears'
+  >
+> & { vision_audio_url?: string; vision_extra_cameras?: VisionExtraCamera[] };
+
+/**
+ * A camera beside the main one, as the `vision_extra_cameras` setting stores it. Its events carry
+ * `id` as their `camera_id`. The Pond drops one with an empty `id` or `url`, a repeated `id`, or
+ * the main camera's `id`.
+ */
+export interface VisionExtraCamera {
+  id: string;
+  /** An RTSP or HTTP address, or a device path such as `/dev/video2`. May carry a password. */
+  url: string;
+  /** Where its audio comes from; empty takes it from `url`. `alsa:<device>` or `pulse:<source>` names a microphone. */
+  audio_url: string;
+  listen_for_deliveries: boolean;
+}
+
+/** An extra camera as `GET /vision/config` reports it: no password, and whether frames arrive. */
+export interface VisionCameraStatus {
+  id: string;
+  /** The address with any password taken out. */
+  url: string;
+  audio_url_set: boolean;
+  listen_for_deliveries: boolean;
+  live: boolean;
+}
+
+/** One running doorstep ear: a camera's audio, listened to for a delivery announced at the door. */
+export interface VisionEar {
+  camera_id: string;
+  /** Loudness over the last second in dBFS (0 is the loudest), or null before any sound arrived. */
+  level_dbfs: number | null;
+  /** A person was seen recently enough for it to listen. */
+  listening: boolean;
+  /** RFC 3339, or null when it has heard none. */
+  last_speech_at: string | null;
 }
 
 /** One household member as `GET /faces` lists them, whether or not the pond knows their face. */
@@ -1190,6 +1271,8 @@ export interface ActivitySummary {
   window: ActivityWindow;
   since: string;
   total: number;
+  /** The Pond stopped counting at its cap, so `total` is a floor. Absent on older Ponds. */
+  truncated?: boolean;
   by_category: Partial<Record<EventCategory, number>>;
 }
 
@@ -1375,6 +1458,8 @@ export interface Profile {
   id: string;
   display_name: string;
   avatar_emoji: string;
+  /** The version of their picture; null without one, absent from a Pond that keeps none. */
+  picture?: string | null;
 }
 
 /**
@@ -1386,7 +1471,12 @@ export interface Profile {
  */
 export interface DeviceSelf {
   device_id: string;
-  profile: { id: string; display_name: string } | null;
+  profile: { id: string; display_name: string; picture?: string | null } | null;
+  /**
+   * The role the Pond's permission checks give this device; null when it is linked to nobody in a
+   * home of several. An older Pond leaves it out.
+   */
+  role?: 'owner' | 'member' | 'guest' | 'developer' | null;
 }
 
 /**
@@ -1665,8 +1755,14 @@ export interface PondSettings {
   vision_classifier_confidence: number;
   vision_face_recognition_enabled: boolean;
   vision_face_on_motion: boolean;
-  /** Which kinds of event the pond records. Empty means every kind. */
+  /** Which kinds of event the pond records. Empty means every kind; `package` also lets its companions through. */
   vision_event_types: string[];
+  /** Listen to the main camera's audio for a delivery announced at the door. Hears passers-by too. */
+  vision_listen_for_deliveries: boolean;
+  /** Where the main camera's audio comes from; empty takes it from the camera's address. May carry a password. */
+  vision_audio_url: string;
+  /** Cameras beside the main one. Saving replaces the whole list. */
+  vision_extra_cameras: VisionExtraCamera[];
   picture_support_download_enabled: boolean;
   matter_ws_url: string;
   matter_ble_enabled: boolean;
@@ -1805,7 +1901,7 @@ export interface WarmupStatus {
   elapsed_ms: number;
 }
 
-/** `PATCH /api/v1/profiles/{id}`. The map sent replaces the stored one whole. */
+/** `PATCH /api/v1/profiles/{id}`: `preferences` are the ones sent, as the Pond now holds them. */
 export interface ProfilePrefs {
   id: string;
   display_name: string;
@@ -1861,7 +1957,8 @@ export type RoomVoiceEvent =
   | { event: 'turn_complete'; session_id: string }
   | { event: 'error'; message: string }
   | { event: 'wake'; who: VoiceSpeaker | null }
-  | { event: 'interrupt'; why: 'voice' | 'wake_word' | 'button' };
+  | { event: 'interrupt'; why: 'voice' | 'wake_word' | 'button' }
+  | { event: 'heard'; text: string };
 
 export interface VoiceAgentExample {
   brief: string;
@@ -2250,6 +2347,15 @@ export interface AdminTask {
 export type AdminCheckId = 'disk_space' | 'memory' | 'temperature' | 'other';
 export type AdminCheckStatus = 'ok' | 'warning' | 'critical';
 
+/** A stretch the Pond went without power or without the internet. */
+export interface AdminOutage {
+  kind: 'power' | 'internet';
+  /** When it was back, RFC 3339. */
+  ended_at: string;
+  /** Null when the Pond could not tell how long it lasted. */
+  lasted_secs: number | null;
+}
+
 /** `GET /admin/reliability?days=`: whether notices arrived and messages were answered over a stretch of days. */
 export interface AdminReliability {
   days: number;
@@ -2267,6 +2373,8 @@ export interface AdminReliability {
   phones: { paired: number; test: number; unseen: number; with_push_token: number };
   /** Times the Pond was told to stop. */
   stops: number;
+  /** Power and internet cuts that ended in these days, newest first; absent from a Pond before 2026-12-24. */
+  outages?: AdminOutage[];
   android_push_key: boolean;
   apple_push_key: boolean;
 }
@@ -2617,6 +2725,22 @@ export interface FactPatchWire {
 export type LedgerCategoryWire =
   | 'groceries' | 'eating_out' | 'transport' | 'bills' | 'rent' | 'health' | 'shopping' | 'travel'
   | 'entertainment' | 'transfers' | 'other';
+
+/** `PUT /me/check-ins/plan`: the whole plan. `days` are 1 (Monday) to 7, for `week` only. */
+export interface CheckInPlanWire {
+  on: boolean;
+  every: 'day' | 'weekday' | 'week';
+  at: string;
+  days: number[];
+  questions: ('sleep' | 'energy' | 'mood' | 'pain')[];
+}
+
+/** `POST /me/check-ins`: today or yesterday; a question left out was skipped. */
+export interface CheckInWire {
+  asked_on: string;
+  answers: Partial<Record<'sleep' | 'energy' | 'mood' | 'pain', number>>;
+  note: string | null;
+}
 
 /** An amount is a decimal string in the currency's major unit; `note` and `anchor_id` sent as null are cleared. */
 export interface LedgerPatchWire {

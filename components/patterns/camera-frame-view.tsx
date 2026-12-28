@@ -45,10 +45,14 @@ export interface CameraFrameViewProps {
   camera: string;
   /** The first read has not answered, so a stand-in's words would be a guess. */
   loading?: boolean;
+  /** Show the picture flipped left to right, as this phone's owner chose for this camera. */
+  mirrored?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
-export function CameraFrameView({ frame, state, sentence, camera, loading, style }: CameraFrameViewProps) {
+const MIRRORED = { transform: [{ scaleX: -1 }] };
+
+export function CameraFrameView({ frame, state, sentence, camera, loading, mirrored, style }: CameraFrameViewProps) {
   const { t } = useTranslation();
   const styles = useSettingsStyles(makeStyles);
   const colors = useSettingsColors();
@@ -58,7 +62,7 @@ export function CameraFrameView({ frame, state, sentence, camera, loading, style
       {frame.uri ? (
         <Image
           source={{ uri: frame.uri }}
-          style={StyleSheet.absoluteFill}
+          style={[StyleSheet.absoluteFill, mirrored ? MIRRORED : null]}
           contentFit="contain"
           transition={0}
           accessibilityLabel={t('vision.frame.alt', { camera })}

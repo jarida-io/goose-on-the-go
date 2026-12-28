@@ -8,11 +8,12 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Platform, RefreshControl, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { InkButton, InkCard, InkChoice, InkInput, InkSheet, InkSpinner, InkText, InkTextArea, inkText, useInkTheme } from '@/components/ui/ink';
+import { Labelled } from './labelled';
 
 import { ChromePuck, PUCK_SIZE } from '@/components/patterns/chrome-puck';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
@@ -25,6 +26,7 @@ import type { ThemeColors } from '@/constants/colors';
 import { iconOr, type IconName } from '@/constants/icons';
 import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
+import { useToday } from '@/hooks/use-today';
 import { catalogHref, type CatalogItem } from '@/models/catalog';
 import { inUse } from '@/models/connectors';
 import { ADDABLE_KINDS, anchorKindKey, candidates, followed, readyWork } from '@/models/anchors';
@@ -39,12 +41,13 @@ import type { WebWatch } from '@/models/web-watches';
 import { useBottomBarInset, useChromeScroll } from '@/providers/chrome-provider';
 import { useTheme } from '@/providers/theme-provider';
 import { selectionTick, tap } from '@/services/haptics';
+import type { TranslationKey } from '@/services/i18n';
 import { Storage } from '@/services/storage';
 import { useContentState } from '@/view-models/use-content-state';
 import { useGooseActivity } from '@/view-models/use-goose-activity';
 import { useIdeaCards, type UseIdeaCards } from '@/view-models/use-idea-cards';
 import { AddIdeaSheet } from './idea-cards';
-import { ideaKindKey } from '@/models/idea-cards';
+import { ideaKindKey, makingWords } from '@/models/idea-cards';
 import { useMyGooseHub, type UseMyGooseHub } from '@/view-models/use-my-goose';
 import { useListen, useStoryActions } from '@/view-models/use-news';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
@@ -104,7 +107,7 @@ function Header({ working, out }: { working: boolean; out: boolean }) {
   // The tab stays mounted behind the others, and a goose moving there costs the screen in front.
   const focused = useIsFocused();
   const title = inkText(theme, { role: 'display', size: '3xl', weight: 700, tracking: 'title', color: theme.color.text }).style;
-  const today = new Date().toLocaleDateString(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' });
+  const today = useToday().toLocaleDateString(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <View style={styles.head}>
       <View style={styles.headText}>
@@ -149,20 +152,20 @@ function InterviewInvite({ hub }: { hub: MeHub }) {
 type HubChipKey = 'plans' | 'todos' | 'ideas' | 'news' | 'watching' | 'you' | 'following';
 type Jump = { key: HubChipKey; icon: IconName; label: string };
 
-function clauseChipLabel(clause: HubClause): { icon: IconName; label: string } {
+function clauseChipLabel(clause: HubClause): { icon: IconName; labelKey: TranslationKey } {
   switch (clause.target.to) {
     case 'todos':
-      return { icon: 'checklist', label: 'Reminders & To-dos' };
+      return { icon: 'checklist', labelKey: 'goose.find.todos' };
     case 'interview':
-      return { icon: 'chat', label: 'Interview' };
+      return { icon: 'chat', labelKey: 'goose.you.interview' };
     case 'news':
-      return { icon: 'news', label: 'News' };
+      return { icon: 'news', labelKey: 'goose.find.news' };
     case 'digest':
-      return { icon: 'news', label: 'Open digest' };
+      return { icon: 'news', labelKey: 'gooseHub.chip.digest' };
     case 'cart':
-      return { icon: 'cart', label: 'Tracked item' };
+      return { icon: 'cart', labelKey: 'gooseHub.chip.trackedItem' };
     case 'ideas':
-      return { icon: 'light', label: 'Ideas' };
+      return { icon: 'light', labelKey: 'goose.find.ideas' };
   }
 }
 
@@ -186,13 +189,13 @@ function HubChips({
   const [expanded, setExpanded] = useState(false);
   const [chipLayouts, setChipLayouts] = useState<Record<string, { y: number; height: number }>>({});
   const all: (Jump & { shown: boolean })[] = [
-    { shown: hub.anchors, key: 'plans', icon: 'calendar', label: 'Goals' },
-    { shown: hub.todos, key: 'todos', icon: 'checklist', label: 'Reminders & To-dos' },
+    { shown: hub.anchors, key: 'plans', icon: 'calendar', label: t('goose.find.plans') },
+    { shown: hub.todos, key: 'todos', icon: 'checklist', label: t('goose.find.todos') },
     { shown: hub.ideas || hub.ideaCards, key: 'ideas', icon: 'light', label: t('goose.find.ideas') },
     { shown: hub.news, key: 'news', icon: 'news', label: t('goose.find.news') },
     { shown: true, key: 'watching', icon: 'eye', label: t('goose.find.watching') },
-    { shown: true, key: 'you', icon: 'profile', label: 'You & Goose' },
-    { shown: true, key: 'following', icon: 'sparkle', label: 'Following' },
+    { shown: true, key: 'you', icon: 'profile', label: t('gooseHub.chip.you') },
+    { shown: true, key: 'following', icon: 'sparkle', label: t('goose.following.title') },
   ];
   const jumps = all
     .filter((jump) => jump.shown)
@@ -267,11 +270,11 @@ function HubChips({
             setExpanded((v) => !v);
           }}
           accessibilityRole="button"
-          accessibilityLabel={expanded ? 'Show fewer' : 'Show more'}
+          accessibilityLabel={expanded ? t('gooseHub.chip.showFewer') : t('gooseHub.chip.showMore')}
           style={styles.jumpsToggle}
         >
           <InkText size="xs" weight="semibold" style={{ color: theme.color.accentLine }}>
-            {expanded ? 'Show less' : 'More'}
+            {expanded ? t('gooseHub.chip.showLess') : t('goose.find.more')}
           </InkText>
           <View style={{ transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }}>
             <GIcon name="chevron-right" size={14} color={theme.color.accentLine} />
@@ -291,7 +294,7 @@ function YouAndGoose({ hub, g }: { hub: MeHub; g: UseMyGooseHub }) {
   const { t } = useTranslation();
   const styles = useThemedStyles(makeStyles);
   const activity = useGooseActivity(hub.activity);
-  if (!hub.about && !hub.interview && !hub.screenshots && !hub.activity && !hub.facts && !hub.agents && !hub.captures && !hub.engine_log && !hub.intentions) return null;
+  if (!hub.about && !hub.interview && !hub.screenshots && !hub.activity && !hub.facts && !hub.agents && !hub.captures && !hub.engine_log && !hub.intentions && !hub.checkIns) return null;
   const { items, unseen } = activity.data;
   // What it did last says more than a caption; a count says there is something new to read.
   const did = unseen > 0 ? t('goose.you.activityNew', { count: unseen }) : (items[0]?.summary ?? t('goose.you.activityDetail'));
@@ -305,6 +308,7 @@ function YouAndGoose({ hub, g }: { hub: MeHub; g: UseMyGooseHub }) {
     { shown: hub.about, key: 'about', icon: hub.facts ? 'memory' : 'profile', label: hub.facts ? t('goose.you.remembers') : t('goose.you.about'), detail: null, href: '/(stack)/goose-about' },
     { shown: hub.agents, key: 'specialists', icon: 'agent', label: t('goose.you.specialists'), detail: offered ? t('goose.you.specialistsOffered') : t('goose.you.specialistsDetail'), href: '/(stack)/goose-specialists' },
     { shown: hub.ledger && g.specialists.budgetOn, key: 'budget', icon: 'wallet', label: t('goose.you.budget'), detail: t('goose.you.budgetDetail'), href: '/(stack)/goose-ledger' },
+    { shown: hub.checkIns, key: 'checkIns', icon: 'checklist', label: t('goose.you.checkIns'), detail: t('goose.you.checkInsDetail'), href: '/(stack)/goose-check-ins' },
     { shown: hub.interview, key: 'interview', icon: 'chat', label: t('goose.you.interview'), detail: t('goose.you.interviewStart'), href: '/(stack)/goose-member-interview' },
     { shown: hub.about, key: 'notes', icon: 'file-text', label: t('goose.you.notes'), detail: t('goose.you.notesDetail'), href: '/(stack)/goose-notes' },
     { shown: hub.about, key: 'instructions', icon: 'prompts', label: t('goose.you.instructions'), detail: t('goose.you.instructionsDetail'), href: '/(stack)/settings-prompt-templates' },
@@ -329,13 +333,14 @@ function IdeaCards({ cards }: { cards: UseIdeaCards }) {
   const { t } = useTranslation();
   const styles = useThemedStyles(makeStyles);
   const [adding, setAdding] = useState(false);
+  const waiting = makingWords(cards.data.set);
   const rows = [...cards.fresh, ...cards.saved];
   if (cards.loading && rows.length === 0) return null;
   const open = () => go('/(stack)/goose-cards');
   return (
     <View style={styles.section}>
       <SectionHead
-        fact={cards.making ? t('goose.ideaCards.making') : null}
+        fact={cards.making ? t(waiting.key, { count: waiting.count }) : null}
         title={t('goose.ideaCards.title')}
         subtitle={t('goose.ideaCards.subtitle')}
         onOpen={open}
@@ -343,7 +348,7 @@ function IdeaCards({ cards }: { cards: UseIdeaCards }) {
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <RoundButton
               icon="chat"
-              label="Brainstorm ideas"
+              label={t('gooseHub.idea.brainstorm')}
               onPress={() =>
                 go({
                   pathname: '/conversation',
@@ -353,7 +358,7 @@ function IdeaCards({ cards }: { cards: UseIdeaCards }) {
                 })
               }
             />
-            <RoundButton icon="plus" label="Add idea" onPress={() => setAdding(true)} />
+            <RoundButton icon="plus" label={t('gooseHub.idea.add')} onPress={() => setAdding(true)} />
             <RoundButton icon="refresh" label={t('goose.ideaCards.refreshLabel')} onPress={() => void (cards.making ? undefined : cards.actions.refresh())} />
           </View>
         }
@@ -523,12 +528,12 @@ function News({ g }: { g: UseMyGooseHub }) {
   const styles = useThemedStyles(makeStyles);
   const ago = useAgo();
   const actions = useStoryActions();
-  const listen = useListen();
   const { data, loading } = g.news;
   const followed = useMemo(() => new Map(g.interests.data.map((i) => [i.id, i.news !== 'off'])), [g.interests.data]);
   const { news } = splitStories(data.stories);
   const hero = news[0];
   const digest = data.digest;
+  const listen = useListen(digest);
 
   if (loading && news.length === 0 && !digest) return null;
 
@@ -573,7 +578,7 @@ function News({ g }: { g: UseMyGooseHub }) {
         <CompactStory key={story.id} story={story} actions={actions} followed={story.interest ? (followed.get(story.interest.id) ?? null) : null} />
       ))}
       {digest ? (
-        <DigestCard digest={digest} listen={listen.state} onPlay={() => digest.listen && void listen.play(digest.listen)} onStop={listen.stop} />
+        <DigestCard digest={digest} listen={listen} />
       ) : null}
       {news.length > COMPACT_STORIES || digest ? <MoreLink label={t('goose.news.more')} onPress={() => router.push('/(stack)/goose-news')} /> : null}
     </View>
@@ -889,11 +894,14 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
   const [goalNotes, setGoalNotes] = useState('');
   const [savingGoal, setSavingGoal] = useState(false);
 
-  const clauses = g.clauses.map((clause) => ({
-    text: t(clause.key as never, clause.params) as string,
-    chip: clauseChipLabel(clause),
-    onPress: () => go(targetHref(clause)),
-  }));
+  const clauses = g.clauses.map((clause) => {
+    const { icon, labelKey } = clauseChipLabel(clause);
+    return {
+      text: t(clause.key as never, clause.params) as string,
+      chip: { icon, label: t(labelKey) },
+      onPress: () => go(targetHref(clause)),
+    };
+  });
 
   const anything =
     g.news.data.stories.length +
@@ -1028,7 +1036,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
         />
         <ChromePuck
           icon="plus"
-          label="Add or change"
+          label={t('gooseHub.add.title')}
           onPress={handlePlus}
         />
       </View>
@@ -1056,7 +1064,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
           >
             <View style={[styles.sheetGrabber, { backgroundColor: theme.color.textDisabled }]} />
             <InkText size="xl" weight="bold" style={styles.sheetTitle}>
-              Add or change
+              {t('gooseHub.add.title')}
             </InkText>
             <View style={styles.modalList}>
               {hub.anchors ? (
@@ -1068,7 +1076,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
                     setGoalModalOpen(true);
                   }}
                 >
-                  Add Goal or Plan
+                  {t('gooseHub.add.goal')}
                 </InkButton>
               ) : null}
               {hub.todos ? (
@@ -1080,7 +1088,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
                     openTodo(null);
                   }}
                 >
-                  Add Reminder or To-do
+                  {t('gooseHub.add.todo')}
                 </InkButton>
               ) : null}
               <InkButton
@@ -1091,7 +1099,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
                   setWatchModalOpen(true);
                 }}
               >
-                Add Web Watch
+                {t('gooseHub.add.watch')}
               </InkButton>
               {hub.interests ? (
                 <InkButton
@@ -1102,7 +1110,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
                     go({ pathname: '/(stack)/goose-interests', params: { add: '1' } });
                   }}
                 >
-                  Add Interest
+                  {t('gooseHub.add.interest')}
                 </InkButton>
               ) : null}
               {hub.ideaCards ? (
@@ -1114,7 +1122,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
                     setIdeaModalOpen(true);
                   }}
                 >
-                  Add Idea
+                  {t('gooseHub.add.idea')}
                 </InkButton>
               ) : null}
               <InkButton
@@ -1125,7 +1133,7 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
                   go('/conversation');
                 }}
               >
-                Ask Goose
+                {t('pond.askGoose')}
               </InkButton>
             </View>
           </View>
@@ -1143,26 +1151,32 @@ export function HubMyGoose({ hub }: { hub: MeHub }) {
               </InkChoice>
             ))}
           </View>
-          <InkInput
-            label={t('goose.plans.addWhat')}
-            value={goalTitle}
-            onChange={setGoalTitle}
-            placeholder={t('goose.plans.addWhatPlaceholder')}
-          />
-          <InkInput
-            label={t('goose.plans.addPlace')}
-            value={goalPlace}
-            onChange={setGoalPlace}
-            placeholder={t('goose.plans.addPlacePlaceholder')}
-          />
-          <InkTextArea
-            label={t('goose.plans.addNotes')}
-            value={goalNotes}
-            onChange={setGoalNotes}
-            placeholder={t('goose.plans.addNotesPlaceholder')}
-            rows={2}
-            maxRows={4}
-          />
+          <Labelled label={t('goose.plans.addWhat')}>
+            <InkInput
+              label={t('goose.plans.addWhat')}
+              value={goalTitle}
+              onChange={setGoalTitle}
+              placeholder={t('goose.plans.addWhatPlaceholder')}
+            />
+          </Labelled>
+          <Labelled label={t('goose.plans.addPlace')}>
+            <InkInput
+              label={t('goose.plans.addPlace')}
+              value={goalPlace}
+              onChange={setGoalPlace}
+              placeholder={t('goose.plans.addPlacePlaceholder')}
+            />
+          </Labelled>
+          <Labelled label={t('goose.plans.addNotes')}>
+            <InkTextArea
+              label={t('goose.plans.addNotes')}
+              value={goalNotes}
+              onChange={setGoalNotes}
+              placeholder={t('goose.plans.addNotesPlaceholder')}
+              rows={2}
+              maxRows={4}
+            />
+          </Labelled>
           <InkButton
             variant="primary"
             block

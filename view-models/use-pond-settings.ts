@@ -3,15 +3,17 @@
  * sent alone the moment a control moves, and the Pond's answer replaces the record.
  */
 
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 import { useServer } from '@/providers/server-provider';
 import { ApiError, api } from '@/services/api-client';
 import { reject } from '@/services/haptics';
 import i18n from '@/services/i18n';
 import type { PondSettingKey, PondSettings } from '@/services/types';
+import { refusalFor } from '@/models/caller';
 import { SAMPLE_SETTINGS, readSettings } from '@/models/pond-settings';
 import { describeApiError, logFailure } from './describe-error';
+import { isRefused, useCaller } from './use-caller';
 import { useLive } from './use-live';
 
 /** Settings change from other screens too, but rarely; a minute keeps the menu honest. */
@@ -23,6 +25,11 @@ type KeyMessages = Partial<Record<PondSettingKey, string>>;
 
 interface Store {
   source: Source | null;
+  /**
+   * Read by a visitor's phone, for which the Pond blanks what the household keeps to itself. Such a
+   * record never stands in for the real one, which a form would save back, nor the real one for it.
+   */
+  asVisitor: boolean;
   settings: PondSettings | null;
   loading: boolean;
   /** The last read somebody asked for, or the first, failed. */
@@ -36,6 +43,7 @@ interface Store {
 
 const EMPTY: Store = {
   source: null,
+  asVisitor: false,
   settings: null,
   loading: false,
   readFailed: false,
@@ -78,12 +86,19 @@ function adopt(answer: PondSettings, except?: PondSettingKey): PondSettings {
   return merged as unknown as PondSettings;
 }
 
+/** Start over for another reader. A save still on its way answers to the reader before, so it is not taken. */
+function startOver(asVisitor: boolean): void {
+  for (const [key, seq] of writes) writes.set(key, seq + 1);
+  setStore({ ...EMPTY, source: 'real', asVisitor, loading: true });
+}
+
 async function load(source: Source, loud: boolean): Promise<void> {
   if (source === 'mock') {
     if (store.source !== 'mock') setStore({ ...EMPTY, source: 'mock', settings: { ...SAMPLE_SETTINGS } });
     return;
   }
-  if (store.source !== 'real') setStore({ ...EMPTY, source: 'real', loading: true });
+  const asVisitor = isRefused('member');
+  if (store.source !== 'real' || store.asVisitor !== asVisitor) startOver(asVisitor);
   else if (loud) setStore({ loading: true, readFailed: false, error: null });
   const mine = ++reads;
   try {
@@ -187,10 +202,16 @@ export function usePondSettings(): UsePondSettings {
   const { hydrated, isScreenReal } = useServer();
   const source: Source = isScreenReal('settings') ? 'real' : 'mock';
   const snap = useSyncExternalStore(subscribe, () => store);
-  // Until this source's first read lands, the record held is another source's.
-  const current = snap.source === source ? snap : { ...EMPTY, loading: source === 'real' };
+  const asVisitor = refusalFor(useCaller(), 'member') !== null;
+  // Until this source's first read lands, the record held is another source's, or another reader's.
+  const ours = snap.source === source && (source === 'mock' || snap.asVisitor === asVisitor);
+  const current = ours ? snap : { ...EMPTY, loading: source === 'real' };
 
   useLive(() => load(source, false), SETTINGS_MS, hydrated || source === 'mock');
+  // Who holds the phone changed while a page was open: whichever page hears first reads again for all.
+  useEffect(() => {
+    if (store.source === 'real' && source === 'real' && store.asVisitor !== asVisitor) void load('real', false);
+  }, [asVisitor, source]);
   const refresh = useCallback(() => load(source, true), [source]);
 
   return {

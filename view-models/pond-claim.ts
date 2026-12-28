@@ -51,7 +51,8 @@ export function bleClaim(
     const next = new SetupChannel(link, random);
     const hello = await next.greet();
     // The name was only a claim made over the air; hello is the Pond's own answer, after connecting.
-    if (hello.pondId && hello.pondId !== pond.id) {
+    // A paired device made no claim about which card it is, so there is nothing to hold it to.
+    if (pond.id && hello.pondId && hello.pondId !== pond.id) {
       await next.close();
       throw new WrongPondError(pond.id, hello.pondId);
     }
@@ -76,7 +77,7 @@ export function bleClaim(
       const resp = await session.exchange(input);
       if (!resp.accepted) return resp;
       const status = await session.status().catch(() => null);
-      deps.hold({ channel: session, cardId: pond.id, pin: session.hello?.pin ?? '', tokens: resp, status });
+      deps.hold({ channel: session, cardId: session.hello?.pondId ?? pond.id, peripheral: pond.peripheral ?? '', pin: session.hello?.pin ?? '', tokens: resp, status });
       // The channel belongs to the Wi-Fi step now; closing this driver must not close it.
       channel = null;
       return resp;

@@ -24,6 +24,7 @@ import {
   draftFromPond,
   finishPatch,
   firstStepFor,
+  answeredPrefs,
   profilePrefs,
   resumeIndex,
   settingsPatch,
@@ -35,6 +36,7 @@ import {
   type SetupStep,
 } from '@/models/owner-setup';
 import { genericPhoneName } from '@/models/ble-setup';
+import { refreshCaller } from './use-caller';
 import { describeApiError } from './describe-error';
 import { openSetupChecklist } from './use-setup-checklist';
 import { markGettingReady, markSetupDone } from './use-setup-gate';
@@ -211,6 +213,8 @@ export function useOwnerSetup(): UseOwnerSetup {
   const [place, setPlace] = useState<UseOwnerSetup['place']>({ busy: false, note: null, tone: 'neutral' });
   // Read in the actions without making them change identity on every keystroke.
   const owner = useRef<{ id: string | null }>({ id: null });
+  /** The preferences this phone has sent, answered or not: a request can land and its answer be lost. */
+  const sentPrefs = useRef(new Set<string>());
   const draftRef = useRef(draft);
   useEffect(() => {
     draftRef.current = draft;
@@ -244,6 +248,7 @@ export function useOwnerSetup(): UseOwnerSetup {
       const base = saved?.draft ? { ...phoneDraft(), ...saved.draft } : phoneDraft();
       setDraft(draftFromPond(base, settings, resumeAt));
       owner.current = { id: settings?.primary_profile_id ?? saved?.ownerId ?? null };
+      sentPrefs.current = new Set(saved?.draft ? answeredPrefs(base) : []);
       setSystem(info);
       setIndex(resumeAt);
       setPhase('wizard');
@@ -276,7 +281,8 @@ export function useOwnerSetup(): UseOwnerSetup {
       if (patch) await api.updateSettings(patch);
       if (writesProfile(step)) {
         const id = await ensureOwner(d.userName.trim());
-        await api.setProfilePrefs(id, profilePrefs(d));
+        answeredPrefs(d).forEach((key) => sentPrefs.current.add(key));
+        await api.setProfilePrefs(id, profilePrefs(d, sentPrefs.current));
       }
       // Progress is only a bookmark; a Pond that will not record it has still saved the step.
       for (const record of stepRecords(step)) {
@@ -338,6 +344,8 @@ export function useOwnerSetup(): UseOwnerSetup {
           void drafts.remove([profileId]).catch(() => {});
         }
         if (result.interview) setInterview(await openingInterview(result.interview.profileId));
+        // The Pond has just linked this phone to its owner, and Home must not call it nobody's.
+        await refreshCaller();
         setPhase('finished');
         return true;
       }

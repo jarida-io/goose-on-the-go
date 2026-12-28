@@ -5,6 +5,9 @@
  * Above them, the member's own notes, which only their conversations carry and which the setup
  * interview writes: the same card, and a way into the interview to write or rewrite them.
  *
+ * A visitor's phone is sent the household's notes with their words blank: each says so, and offers no
+ * control, since a change would send the blank back.
+ *
  * Reached from the Assistant page's standing instructions. `models/prompt-extras.ts` has how a note
  * reaches the model and why the length advice exists.
  */
@@ -25,6 +28,7 @@ import { topicNameKey } from '@/models/interview';
 import { noteName } from '@/models/prompt-extras';
 import { useConfirm } from '@/providers/confirm-provider';
 import type { PromptExtra } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 import { useMemberNotes } from '@/view-models/use-member-notes';
 import { usePromptExtras } from '@/view-models/use-prompt-extras';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
@@ -34,32 +38,44 @@ import { Spacing } from '@/constants/spacing';
 function NoteCard({
   name,
   extra,
-  onActive,
-  onEdit,
-  onDelete,
+  actions,
 }: {
   name: string;
   extra: PromptExtra;
-  onActive: (active: boolean) => void;
-  onEdit: () => void;
-  onDelete: () => void;
+  /** What can be done with it; left out where the Pond would refuse all three, and unused on a note kept back. */
+  actions?: { onActive: (active: boolean) => void; onEdit: () => void; onDelete: () => void };
 }) {
   const { t } = useTranslation();
   const styles = useThemedStyles(makeStyles);
+  const state = extra.active ? t('promptNotes.card.on') : t('promptNotes.card.off');
+  // The Pond stores no blank note, so a blank one is one it kept back.
+  const withheld = !extra.instruction.trim();
   return (
     <InkCard>
       <InkText weight="semibold">{name}</InkText>
-      <InkText tone={extra.active ? 'default' : 'tertiary'}>{extra.instruction}</InkText>
+      {withheld ? (
+        <InkText tone="secondary">{t('caller.notShown')}</InkText>
+      ) : (
+        <InkText tone={extra.active ? 'default' : 'tertiary'}>{extra.instruction}</InkText>
+      )}
       <View style={styles.footer}>
-        <LabelledSwitch label={extra.active ? t('promptNotes.card.on') : t('promptNotes.card.off')} checked={extra.active} onChange={onActive} />
-        <View style={styles.actions}>
-          <InkButton variant="quiet" icon="edit" onPress={onEdit}>
-            {t('promptNotes.card.edit')}
-          </InkButton>
-          <InkButton variant="quiet" icon="trash" onPress={onDelete}>
-            {t('promptNotes.card.delete')}
-          </InkButton>
-        </View>
+        {actions && !withheld ? (
+          <>
+            <LabelledSwitch label={state} checked={extra.active} onChange={actions.onActive} />
+            <View style={styles.actions}>
+              <InkButton variant="quiet" icon="edit" onPress={actions.onEdit}>
+                {t('promptNotes.card.edit')}
+              </InkButton>
+              <InkButton variant="quiet" icon="trash" onPress={actions.onDelete}>
+                {t('promptNotes.card.delete')}
+              </InkButton>
+            </View>
+          </>
+        ) : (
+          <InkText size="sm" tone="secondary">
+            {state}
+          </InkText>
+        )}
       </View>
     </InkCard>
   );
@@ -72,6 +88,8 @@ export default function AssistantNotesScreen() {
   const router = useRouter();
   const { data, loading, error, failed, actions } = usePromptExtras();
   const mine = useMemberNotes();
+  // The household's notes only: a member's own are theirs, guest or not.
+  const refused = useRefusal()('member');
   // A refused refresh with the list still on screen is said above it; a list that never arrived is
   // said once, in its place.
   const state = useContentState({ loading, failed: failed || error !== null, hasContent: data.extras.length > 0 });
@@ -154,9 +172,11 @@ export default function AssistantNotesScreen() {
               key={extra.key}
               name={nameOf(extra, true)}
               extra={extra}
-              onActive={(active) => void mine.actions.setActive(extra, active)}
-              onEdit={() => openSheet(extra, true)}
-              onDelete={() => confirmDelete(extra, true)}
+              actions={{
+                onActive: (active) => void mine.actions.setActive(extra, active),
+                onEdit: () => openSheet(extra, true),
+                onDelete: () => confirmDelete(extra, true),
+              }}
             />
           ))}
           <View style={styles.header}>
@@ -170,11 +190,15 @@ export default function AssistantNotesScreen() {
 
       <InkText tone="secondary">{t('promptNotes.intro')}</InkText>
 
-      <View style={styles.header}>
-        <InkButton variant="primary" icon="plus" onPress={() => openSheet(null)}>
-          {t('promptNotes.add')}
-        </InkButton>
-      </View>
+      {refused ? (
+        <InkNotice tone="info">{refused}</InkNotice>
+      ) : (
+        <View style={styles.header}>
+          <InkButton variant="primary" icon="plus" onPress={() => openSheet(null)}>
+            {t('promptNotes.add')}
+          </InkButton>
+        </View>
+      )}
 
       {loading ? <InkSpinner label={t('promptNotes.loading')} /> : null}
 
@@ -186,7 +210,7 @@ export default function AssistantNotesScreen() {
 
       {state === 'empty' ? (
         <InkEmptyState icon="prompts" title={t('promptNotes.emptyTitle')}>
-          <InkText>{t('promptNotes.emptyBody')}</InkText>
+          {refused ? null : <InkText>{t('promptNotes.emptyBody')}</InkText>}
         </InkEmptyState>
       ) : null}
 
@@ -195,9 +219,15 @@ export default function AssistantNotesScreen() {
           key={extra.key}
           name={nameOf(extra, false)}
           extra={extra}
-          onActive={(active) => void actions.setActive(extra, active)}
-          onEdit={() => openSheet(extra)}
-          onDelete={() => confirmDelete(extra)}
+          actions={
+            refused
+              ? undefined
+              : {
+                  onActive: (active) => void actions.setActive(extra, active),
+                  onEdit: () => openSheet(extra),
+                  onDelete: () => confirmDelete(extra),
+                }
+          }
         />
       ))}
 

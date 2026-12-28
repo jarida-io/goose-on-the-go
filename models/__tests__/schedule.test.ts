@@ -5,6 +5,7 @@
  */
 
 import {
+  actionsWithheld,
   createRequest,
   describeRoutine,
   describeCron,
@@ -266,6 +267,7 @@ describe('the schedule form', () => {
       name: 'Daily Brief',
       does: 'prompt',
       prompt: 'Brief me',
+      justMe: false,
       devices: {},
       timing: 'daily',
       date: null,
@@ -594,5 +596,58 @@ describe('private reminders', () => {
 
   it('opens an edit with nothing changed when nothing was', () => {
     expect(updateRequest(medicine, draftFrom(medicine), now)).toEqual({ ok: true, req: {} });
+  });
+});
+
+describe('a schedule for one person alone', () => {
+  const draft: ScheduleDraft = {
+    ...emptyDraft('Africa/Nairobi'),
+    name: 'Brief',
+    prompt: 'What did I plan for today?',
+    timing: 'daily',
+    time: { hour: 7, minute: 0 },
+  };
+
+  it('is sent as their own, leaving the Pond to say who they are', () => {
+    const built = createRequest({ ...draft, justMe: true });
+    expect(built.ok && built.req.kind).toEqual({
+      type: 'member_reminder',
+      profile_id: '',
+      prompt: 'What did I plan for today?',
+    });
+    expect(built.ok && built.req.prompt).toBeUndefined();
+  });
+
+  it('is an ordinary prompt when it is for everyone', () => {
+    const built = createRequest(draft);
+    expect(built.ok && built.req.kind).toBeUndefined();
+    expect(built.ok && built.req.prompt).toBe('What did I plan for today?');
+  });
+});
+
+describe('words the Pond kept back from this phone', () => {
+  const lamp = { type: 'device_power', device_id: 'lamp', on: true } as const;
+  const routine = (title: string, prompt: string, body = '') =>
+    schedule({ kind: { type: 'routine', actions: [lamp, { type: 'notify', title, body }, { type: 'agent_prompt', prompt }] } });
+
+  it('knows a blank prompt or a notice that says nothing for one kept back, and not a notice with only a title or only a body', () => {
+    expect(actionsWithheld([lamp, { type: 'notify', title: 'Up', body: '' }, { type: 'agent_prompt', prompt: 'Brief me' }])).toBe(false);
+    expect(actionsWithheld([lamp, { type: 'notify', title: '', body: 'Lights on' }])).toBe(false);
+    expect(actionsWithheld([lamp, { type: 'notify', title: '', body: '' }])).toBe(true);
+    expect(actionsWithheld([{ type: 'notify', title: ' ', body: ' ' }])).toBe(true);
+    expect(actionsWithheld([{ type: 'agent_prompt', prompt: ' ' }])).toBe(true);
+  });
+
+  it('never saves a routine with them blank, which would lose the household’s', () => {
+    const blank = routine('', '');
+    expect(updateRequest(blank, { ...draftFrom(blank), devices: { lamp: false } })).toEqual({
+      ok: false,
+      error: 'schedule.errors.withheld',
+    });
+    // Its name goes alone, so nothing blank goes with it.
+    expect(updateRequest(blank, { ...draftFrom(blank), name: 'Dawn' })).toEqual({ ok: true, req: { name: 'Dawn' } });
+    for (const whole of [routine('Up', 'Brief me'), routine('', 'Brief me', 'Lights on')]) {
+      expect(updateRequest(whole, { ...draftFrom(whole), devices: { lamp: false } }).ok).toBe(true);
+    }
   });
 });

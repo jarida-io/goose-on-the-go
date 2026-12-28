@@ -10,6 +10,9 @@
  * angle recognition will, or from a photo on the phone. Neither keeps anything here: the photo is
  * sent to the pond and the pond keeps the face data.
  *
+ * The Pond shows the household's faces to nobody but the people who live here, so nothing is asked
+ * for, or kept, on a guest's phone or one linked to nobody.
+ *
  * Real Pond only, like Devices: there is no Developer toggle and no sample data behind it.
  */
 
@@ -22,6 +25,7 @@ import { AttachError, pickAttachments } from '@/services/media';
 import type { FaceOverview, FacePerson } from '@/services/types';
 import { knownByFace, orderPeople } from '@/models/faces';
 import { describeApiError, refusalReason } from './describe-error';
+import { refusedForRole, useRefusal } from './use-caller';
 import { useLive } from './use-live';
 
 /** Who is known by face changes when somebody enrols, which is on this phone or on the desktop. */
@@ -43,6 +47,8 @@ export interface UseFaces {
   error: string | null;
   /** The first read failed: who the pond knows is unknown, not nobody. */
   failed: boolean;
+  /** `failed`, because the Pond does not show faces to whoever holds this phone; `error` says so. */
+  refused: boolean;
   /** A person's name from their profile id, or null for one the household no longer has. */
   nameOf: (profileId: string) => string | null;
   actions: {
@@ -74,10 +80,13 @@ async function peopleFromProfiles(): Promise<FacePerson[]> {
 
 export function useFaces(): UseFaces {
   const { hydrated } = useServer();
-  const [overview, setOverview] = useState<FaceOverview>(NONE);
+  const notTheirs = useRefusal()('member') !== null;
+  const [read, setRead] = useState<FaceOverview>(NONE);
+  const overview = notTheirs ? NONE : read;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [refused, setRefused] = useState(false);
   const loaded = useRef(false);
 
   const load = useCallback(async (loud: boolean) => {
@@ -97,11 +106,21 @@ export function useFaces(): UseFaces {
         // A pond with no face model may list nobody, and its events can still name who they saw.
         next = { ...next, people: await peopleFromProfiles().catch(() => []) };
       }
-      setOverview(next);
+      setRead(next);
       loaded.current = true;
       setError(null);
       setFailed(false);
+      setRefused(false);
     } catch (e) {
+      const why = refusedForRole('faces', e);
+      if (why !== null) {
+        setRead(NONE);
+        loaded.current = false;
+        setError(why);
+        setFailed(true);
+        setRefused(true);
+        return;
+      }
       if (loud || !loaded.current) setError(describeApiError(e));
       else console.warn('[faces] refresh failed; showing the last result', e instanceof ApiError ? e.status : 'network');
       if (!loaded.current) setFailed(true);
@@ -112,7 +131,7 @@ export function useFaces(): UseFaces {
 
   const refresh = useCallback(() => load(true), [load]);
 
-  useLive(() => load(false), FACES_MS, hydrated);
+  useLive(() => load(false), FACES_MS, hydrated && !notTheirs);
 
   const people = useMemo(() => orderPeople(overview.people), [overview.people]);
   const names = useMemo(() => new Map(overview.people.map((p) => [p.profile_id, p.name])), [overview.people]);
@@ -179,6 +198,7 @@ export function useFaces(): UseFaces {
     loading,
     error,
     failed,
+    refused,
     nameOf,
     actions: { refresh, forget, forgetWithVoice, setStrictness },
   };

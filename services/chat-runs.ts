@@ -167,6 +167,8 @@ export interface TurnEnd {
   errorText: string | null;
   /** The Pond no longer held every frame, so the saved conversation is the better copy. */
   stale: boolean;
+  /** The saved row of a voice note whose note holds the words heard in it, or null. */
+  hearing: string | null;
   /** The Pond had forgotten the run, which it does only once it has ended (404). */
   gone: boolean;
 }
@@ -205,6 +207,8 @@ interface Held {
   stale: boolean;
   /** Followed from a run already running, rather than asked here. */
   resumed: boolean;
+  /** See `TurnEnd.hearing`. */
+  hearing: string | null;
   title: string | null;
   onText?: (text: string) => void;
   /** Cards that landed before the Pond named a new conversation. */
@@ -359,6 +363,7 @@ export class ChatRuns {
       done: false,
       failed: false,
       stale: false,
+      hearing: null,
       resumed: run !== null,
       title,
       onText,
@@ -392,6 +397,7 @@ export class ChatRuns {
     if (frame.done) {
       held.done = true;
       if (frame.session_id) this.name(held, frame.session_id);
+      held.hearing = frame.hearing === true ? (frame.user_message_id ?? null) : null;
       return;
     }
     if (!frame.type && frame.error) {
@@ -495,7 +501,7 @@ export class ChatRuns {
     this.turns.delete(key);
     if (sessionId && this.bySession.get(sessionId) === key) this.bySession.delete(sessionId);
     this.recount();
-    const end: TurnEnd = { key, outcome, sessionId, reply, error, errorText, stale: held.stale, gone };
+    const end: TurnEnd = { key, outcome, sessionId, reply, error, errorText, stale: held.stale, hearing: held.hearing, gone };
     void this.tell(held, end);
     return end;
   }

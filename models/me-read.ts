@@ -17,6 +17,16 @@ export function routeId(param: string | string[] | undefined): string {
   return id && /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : '';
 }
 
+/**
+ * A camera's id, or null when it is not a usable one. It is no minted id but the "Camera name" typed
+ * in settings, "Back yard" included, which the Pond only trims. It may be a query value or a label,
+ * never a path.
+ */
+export function cameraIdOf(raw: unknown): string | null {
+  const id = text(raw);
+  return id && [...id].length <= 128 && !/[\u0000-\u001f\u007f-\u009f]/.test(id) ? id : null;
+}
+
 /** A string with something in it, or null. */
 export function textOrNull(raw: unknown): string | null {
   return text(raw) || null;

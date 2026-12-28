@@ -24,7 +24,8 @@ import i18n from '@/services/i18n';
 import { showSnackbar } from '@/services/snackbar';
 import type { CameraEvent } from '@/services/types';
 import { matchesFilter, unacknowledgedCount, type EventFilter } from '@/models/vision';
-import { describeApiError, refusalReason } from './describe-error';
+import { describeApiError, describeRoleRefusal, refusalReason } from './describe-error';
+import { refusedForRole } from './use-caller';
 import { useLive } from './use-live';
 import { useScreenActive } from './use-screen-active';
 
@@ -57,6 +58,8 @@ export interface UseVisionEvents {
   error: string | null;
   /** A load failed and nothing has loaded yet: unknown, not empty. See useSchedules. */
   failed: boolean;
+  /** `failed`, because the Pond does not show the camera's events to whoever holds this phone; `error` says so. */
+  refused: boolean;
   /** Ids with an acknowledgement on its way to the Pond. */
   acknowledging: ReadonlySet<number>;
   actions: {
@@ -78,6 +81,8 @@ export interface StreamHandlers {
   onLive: (live: boolean) => void;
   /** Called with true when Privacy refuses the stream, and false once it opens. */
   onBlocked: (blocked: boolean) => void;
+  /** The Pond refuses the stream to this phone's role. It is not opened again. */
+  onRefused: (error: unknown) => void;
 }
 
 /**
@@ -95,6 +100,7 @@ export function openVisionStream(handlers: StreamHandlers, retryMs = STREAM_RETR
     let opened = false;
     void (async () => {
       let refused: 'unsupported' | 'blocked' | null = null;
+      let notTheirs: unknown = null;
       try {
         await api.streamVisionEvents(handlers.onEvent, signal, () => {
           opened = true;
@@ -105,9 +111,14 @@ export function openVisionStream(handlers: StreamHandlers, retryMs = STREAM_RETR
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) refused = 'unsupported';
         else if (e instanceof ApiError && e.status === 403 && refusalReason(e) === 'cameras_disabled') refused = 'blocked';
+        else if (describeRoleRefusal(e)) notTheirs = e;
       }
       if (signal.aborted) return;
       handlers.onLive(false);
+      if (notTheirs) {
+        handlers.onRefused(notTheirs);
+        return;
+      }
       // No such route: nothing to ask again for, and the poll has the list.
       if (refused === 'unsupported') return;
       if (refused === 'blocked') {
@@ -139,6 +150,7 @@ export function useVisionEvents(cameraId: string | null): UseVisionEvents {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [acknowledging, setAcknowledging] = useState<ReadonlySet<number>>(() => new Set());
   const [filter, setFilter] = useState<EventFilter>('all');
   const [live, setLive] = useState(false);
@@ -152,6 +164,7 @@ export function useVisionEvents(cameraId: string | null): UseVisionEvents {
     setLoading(true);
     setError(null);
     setFailed(false);
+    setRefused(false);
   }
 
   // The camera reads are for. Kept in step by the effect below, not during render.
@@ -159,6 +172,19 @@ export function useVisionEvents(cameraId: string | null): UseVisionEvents {
   const loadedFor = useRef<string | null>(null);
   // A read that started before an acknowledgement, or an arrival, must not undo it when it lands.
   const changes = useRef(0);
+
+  /** True when `e` was a refusal of this phone's role, which takes what was listed off the screen. */
+  const refuse = useCallback((e: unknown): boolean => {
+    const why = refusedForRole('vision-events', e);
+    if (why === null) return false;
+    changes.current += 1;
+    loadedFor.current = null;
+    setEvents([]);
+    setError(why);
+    setFailed(true);
+    setRefused(true);
+    return true;
+  }, []);
 
   const load = useCallback(async (loud: boolean) => {
     const id = camera.current;
@@ -175,8 +201,9 @@ export function useVisionEvents(cameraId: string | null): UseVisionEvents {
       loadedFor.current = id;
       setError(null);
       setFailed(false);
+      setRefused(false);
     } catch (e) {
-      if (camera.current !== id) return;
+      if (camera.current !== id || refuse(e)) return;
       const first = loadedFor.current !== id;
       if (loud || first) setError(describeApiError(e));
       else console.warn('[vision-events] refresh failed; showing the last result', e instanceof ApiError ? e.status : 'network');
@@ -184,7 +211,7 @@ export function useVisionEvents(cameraId: string | null): UseVisionEvents {
     } finally {
       if (camera.current === id) setLoading(false);
     }
-  }, []);
+  }, [refuse]);
 
   const refresh = useCallback(() => load(true), [load]);
 
@@ -213,12 +240,13 @@ export function useVisionEvents(cameraId: string | null): UseVisionEvents {
         if (up) void load(false);
       },
       onBlocked: setStreamBlocked,
+      onRefused: refuse,
     });
     return () => {
       stop();
       setLive(false);
     };
-  }, [hydrated, cameraId, active, load]);
+  }, [hydrated, cameraId, active, load, refuse]);
 
   // What the snackbar's Try again calls: the current `acknowledge`, set below once it is made.
   const retryAcknowledge = useRef<(event: CameraEvent) => Promise<void>>(async () => {});
@@ -268,6 +296,7 @@ export function useVisionEvents(cameraId: string | null): UseVisionEvents {
     loading,
     error,
     failed,
+    refused,
     acknowledging,
     actions: { refresh, acknowledge, setFilter },
   };

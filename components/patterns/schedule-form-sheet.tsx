@@ -47,6 +47,7 @@ import {
   draftFrom,
   emptyDraft,
   privateOwner,
+  promptOf,
   updateRequest,
   weekdayShortName,
   type ScheduleDraft,
@@ -64,6 +65,8 @@ export type ScheduleFormSheetProps = {
       onCreate: (req: CreateScheduleRequest) => Promise<string | null>;
       /** Whether the Pond can ask about a missed run, so the form offers it. */
       asksIfMissed: boolean;
+      /** Whether it can be for this person alone: the Pond takes that, and knows who they are. */
+      canBeJustMe?: boolean;
       schedule?: undefined;
       prefillName?: string;
       prefillPrompt?: string;
@@ -105,6 +108,7 @@ export function ScheduleFormSheet(props: ScheduleFormSheetProps) {
   const { t } = useTranslation();
   const [phoneZone] = useState(deviceTimeZone);
   const asksIfMissed = !editing && props.asksIfMissed;
+  const canBeJustMe = !editing && props.canBeJustMe === true;
   const [draft, setDraft] = useState<ScheduleDraft>(() =>
     editing ? draftFrom(editing) : emptyDraft(phoneZone, asksIfMissed),
   );
@@ -183,7 +187,7 @@ export function ScheduleFormSheet(props: ScheduleFormSheetProps) {
   // Without `today` the calendar opens on its own default month, January 2026.
   const today = todayCivil();
   // A webhook has no prompt to edit; see `updateRequest`. A routine can be given one.
-  const hasPrompt = !editing || editing.kind.type === 'agent_prompt' || editing.kind.type === 'routine';
+  const hasPrompt = !editing || promptOf(editing) != null || editing.kind.type === 'routine';
   // Routines came to the Pond with asking about missed runs, so one says the other is there. An
   // edit can switch between the two, but not a webhook, which the form cannot show.
   const offersRoutine = editing
@@ -342,7 +346,9 @@ export function ScheduleFormSheet(props: ScheduleFormSheetProps) {
                 checked={draft.askIfMissed}
                 onChange={set('askIfMissed')}
               />
-              <InkText size="sm" tone="tertiary">{t('schedule.form.askIfMissedHint')}</InkText>
+              <InkText size="sm" tone="tertiary">
+                {draft.justMe ? t('schedule.form.askIfMissedMineHint') : t('schedule.form.askIfMissedHint')}
+              </InkText>
             </>
           ) : null}
 
@@ -373,13 +379,32 @@ export function ScheduleFormSheet(props: ScheduleFormSheetProps) {
                 rows={3}
                 maxRows={6}
               />
-              {editing ? null : <InkText size="sm" tone="tertiary">{t('schedule.form.privateHint')}</InkText>}
+              {editing || canBeJustMe ? null : (
+                <InkText size="sm" tone="tertiary">{t('schedule.form.privateHint')}</InkText>
+              )}
             </InkFormField>
           ) : editing && privateOwner(editing) != null ? (
             <InkText size="sm" tone="secondary">{t('schedule.form.privateEdit')}</InkText>
           ) : (
             <InkText size="sm" tone="secondary">{t('schedule.detail.webhookNote')}</InkText>
           )}
+
+          {canBeJustMe && draft.does === 'prompt' ? (
+            <InkFormField label={t('schedule.form.whoFor')}>
+              <InkSegmented
+                label={t('schedule.form.whoFor')}
+                value={draft.justMe ? 'me' : 'everyone'}
+                options={[
+                  { value: 'everyone', label: t('schedule.form.everyone') },
+                  { value: 'me', label: t('schedule.form.justMe') },
+                ]}
+                onChange={(who) => set('justMe')(who === 'me')}
+              />
+              <InkText size="sm" tone="tertiary">
+                {draft.justMe ? t('schedule.form.justMeHint') : t('schedule.form.everyoneHint')}
+              </InkText>
+            </InkFormField>
+          ) : null}
 
           {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
 

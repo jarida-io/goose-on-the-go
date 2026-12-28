@@ -41,13 +41,14 @@ import type { BubblePosition } from '@/components/ui/ink';
 import type { Message, ToolCall } from '@/models/chat';
 import { isAskTool } from '@/models/questions';
 import { readNote, withOfferState } from '@/models/message-note';
+import { VOICE_MARKS } from '@/models/voice-mark';
 import { toolWords, humanizeTool } from '@/constants/tools';
 import { useServer, type MigrationScreen } from '@/providers/server-provider';
 import { ApiError, api } from '@/services/api-client';
 import { cardsFor, forgetCalls, type CardsByCall } from '@/services/card-cache';
 import { chatRuns, questionAnswered, type TurnHandle } from '@/services/chat-runs';
 import { markAskAnswered } from '@/services/answered-asks';
-import { changed, keepThread, newThread, threadFor, watchThread, type Thread } from '@/services/chat-threads';
+import { changed, forgetThreads, keepThread, newThread, threadFor, watchThread, type Thread } from '@/services/chat-threads';
 import { composeMessage, type Attachment } from '@/services/media';
 import type { AnswerShape, ChatFrame, ChatStreamRequest, SessionMessage } from '@/services/types';
 import { describeApiError, logFailure } from '@/view-models/describe-error';
@@ -58,6 +59,10 @@ import { researchRefusal } from '@/view-models/use-deep-research';
 
 /** How much of a long conversation is worth reading back on open. */
 const HISTORY_LIMIT = 100;
+/** When a voice note's words are read after its answer: at once, and once more if that read fails. */
+const HEARD_READS_MS = [0, 3_000];
+/** How far back the note can be: its turn saves a row for each tool result after it. */
+const HEARD_AMONG_LAST = 40;
 
 /**
  * Whether a failure is the request being given up on rather than refused.
@@ -104,6 +109,11 @@ export function describeTurnError(e: unknown, t: TFunction): string {
   return t('chat.failed');
 }
 
+/** The Pond's answer for a conversation that is gone, or that this phone may not read. */
+function isMissing(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 404;
+}
+
 /** A tool row's `content` parsed as the JSON blob it stores, or null for an older, bare row. */
 function readRow(content: string): Record<string, unknown> | null {
   try {
@@ -140,10 +150,7 @@ export function keptStubOf(m: SessionMessage): string | null {
  * addressed to the model rather than to the reader. Their results reach the
  * screen through `fromHistory`, folded into the call that asked for them.
  */
-/** What the Pond saves on a user row in place of a voice note's recording: its wire text, never shown. */
-// eslint-disable-next-line i18next/no-literal-string
-export const VOICE_NOTE_MARK = '[Voice note]';
-/** And for each PDF, with its name. */
+/** What the Pond saves on a user row in place of a PDF, with its name. */
 const DOCUMENT_MARK = /^\[Document: (.+)\]$/;
 /** And for an audio file, with its name. */
 const AUDIO_FILE_MARK = /^\[Audio: (.+)\]$/;
@@ -162,9 +169,9 @@ export function toMessage(m: SessionMessage): Message | null {
     const lines = m.content.split('\n');
     const audioFile = lines.map((line) => AUDIO_FILE_MARK.exec(line)?.[1]).find(Boolean);
     if (audioFile) message.voice = { uri: '', durationMs: 0, name: audioFile };
-    else if (lines.includes(VOICE_NOTE_MARK)) message.voice = { uri: '', durationMs: 0 };
+    else if (lines.some((line) => VOICE_MARKS.includes(line))) message.voice = { uri: '', durationMs: 0 };
     message.content = lines
-      .filter((line) => line !== VOICE_NOTE_MARK && !AUDIO_FILE_MARK.test(line))
+      .filter((line) => !VOICE_MARKS.includes(line) && !AUDIO_FILE_MARK.test(line))
       .map((line) => DOCUMENT_MARK.exec(line)?.[1] ?? line)
       .join('\n');
   }
@@ -596,6 +603,25 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
   }, []);
 
   /**
+   * The Pond has no such conversation for this phone: deleted since, or not this phone's to read,
+   * which it answers the same way. What was kept of it goes, but for a question just asked, and the
+   * next message starts a new conversation rather than failing in this one again.
+   */
+  const leave = useCallback(
+    (th: Thread, asked: Message[] = []) => {
+      if (!th.session) return;
+      console.info('[chat] the Pond has no such conversation for this phone; starting afresh', { kind: 'conversation_not_here' });
+      forgetThreads([th.session]);
+      th.session = null;
+      th.title = null;
+      th.messages = asked;
+      changed(th);
+      sayFor(th, t('chat.notHere'));
+    },
+    [sayFor, t],
+  );
+
+  /**
    * Read a thread back from the Pond. `loud` is a thread with nothing to show
    * yet: it shows the loading state and says when the read fails. Otherwise the
    * kept thread stays up, and a failed read leaves it there; the offline banner
@@ -624,15 +650,43 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
         changed(th);
         return endsUnanswered(rows);
       } catch (e) {
-        if (loud) sayFor(th, describeTurnError(e, t));
+        // A turn sent meanwhile holds the question, and says for itself how it was answered.
+        if (th.turn || th.turns !== turns) return false;
+        if (isMissing(e)) leave(th);
+        else if (loud) sayFor(th, describeTurnError(e, t));
         else console.warn('[chat] re-reading a kept conversation failed; showing what was kept', e instanceof ApiError ? e.status : 'network');
         return false;
       } finally {
         if (loud && viewRef.current === th) setLoading(false);
       }
     },
-    [sayFor, t],
+    [leave, sayFor, t],
   );
+
+  /**
+   * Put the words heard in a voice note under it, as the message the reply `replyId` answered. The
+   * Pond saves them in the note of row `rowId` before it ends the turn, so one read finds them, and a
+   * second is made only when the first fails. A conversation read back since has them already.
+   */
+  const showHeard = useCallback(async (th: Thread, rowId: string, replyId: string) => {
+    for (const wait of HEARD_READS_MS) {
+      if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+      const id = th.session;
+      if (!id) return;
+      try {
+        const rows = await api.listSessionMessages(id, HEARD_AMONG_LAST);
+        const heard = readNote(rows.find((row) => row.id === rowId)?.note)?.heard;
+        const asked = th.messages.findIndex((m) => m.id === replyId) - 1;
+        if (!heard || th.messages[asked]?.role !== 'user') return;
+        th.messages = th.messages.map((m, i) => (i === asked ? { ...m, note: { ...m.note, heard } } : m));
+        keepThread(th);
+        changed(th);
+        return;
+      } catch (e) {
+        console.warn('[chat] could not read what Goose heard', e instanceof ApiError ? e.status : 'network');
+      }
+    }
+  }, []);
 
   /**
    * Draw a turn `chat-runs.ts` holds into its thread until it ends, then settle
@@ -694,6 +748,11 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       changed(th);
       if (activeRef.current === th) activeRef.current = null;
       finish();
+      if (isMissing(end.error)) {
+        leave(th, th.messages.slice(-1));
+        return null;
+      }
+      if (end.hearing) void showHeard(th, end.hearing, replyId);
       if (end.outcome === 'done') {
         // A saved turn is when the Pond names a new conversation, and its
         // re-titling job may since have named an old one better.
@@ -705,7 +764,7 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       }
       return end.outcome === 'done' ? end.reply.content : null;
     },
-    [refreshTitle, reload, sayFor, t],
+    [leave, refreshTitle, reload, sayFor, showHeard, t],
   );
 
   const runJob = useCallback(

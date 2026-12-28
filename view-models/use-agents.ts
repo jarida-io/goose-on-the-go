@@ -11,6 +11,7 @@ import type { AgentPrefill, AgentRecipe, AgentSuggestion, PrefillBuilding } from
 import { builtInName } from './agent-words';
 import { isMissingRoute, useAgentsSource } from './agents-source';
 import { describeApiError } from './describe-error';
+import { useRereadForRole } from './use-caller';
 import { PREFILLS_SCREEN_MS, usePrefills } from './use-agent-prefills';
 import { useLive } from './use-live';
 
@@ -120,6 +121,7 @@ export function useAgents(): UseAgents {
   );
 
   useLive(() => load(false), AGENTS_MS, hydrated);
+  useRereadForRole(() => load(false));
 
   const refresh = useCallback(async () => {
     await Promise.all([load(true), reloadPrefills()]);

@@ -1,6 +1,7 @@
 /**
  * Agent prompt templates: view, edit, save, and reset the agent's core instructions
- * (soul, heartbeat, scratchpad, and conversation presets).
+ * (soul, heartbeat, scratchpad, and conversation presets). A visitor reads the ones this home left as
+ * they came, and is told that the others are not shown.
  */
 
 import React, { useCallback, useState } from 'react';
@@ -25,6 +26,7 @@ import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import { PRESET_DESCRIPTIONS, templateLabel } from '@/models/prompt-templates';
 import { useConfirm } from '@/providers/confirm-provider';
+import { useRefusal } from '@/view-models/use-caller';
 import { usePromptTemplates } from '@/view-models/use-prompt-templates';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import type { ThemeColors } from '@/constants/colors';
@@ -37,9 +39,13 @@ export default function SettingsPromptTemplatesScreen() {
 
   const { data, loading, saving, resetting, error, failed, actions } = usePromptTemplates();
   const pull = usePullToRefresh(actions.refresh);
+  const refused = useRefusal()('member');
   const [editorMode, setEditorMode] = useState<'visual' | 'raw'>('visual');
 
   const active = data.activeTemplate;
+  // The Pond gives a visitor the shipped text of one this home changed, which is not what Goose follows
+  // here. It leaves the date out of each one it did that to.
+  const kept = refused !== null && active !== null && (data.isCustomized || !active.updated_at);
 
   const handleReset = useCallback(async () => {
     if (!active) return;
@@ -64,6 +70,8 @@ export default function SettingsPromptTemplatesScreen() {
       refreshControl={<RefreshControl {...pull} />}
     >
       <InkNotice tone="info">{t('promptTemplates.lead')}</InkNotice>
+
+      {refused ? <InkNotice tone="info">{refused}</InkNotice> : null}
 
       {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
 
@@ -133,46 +141,54 @@ export default function SettingsPromptTemplatesScreen() {
                 </View>
               </View>
 
-              <View style={styles.modeRow}>
-                <InkChip selected={editorMode === 'visual'} onPress={() => setEditorMode('visual')}>
-                  Visual
-                </InkChip>
-                <InkChip selected={editorMode === 'raw'} onPress={() => setEditorMode('raw')}>
-                  Raw
-                </InkChip>
-              </View>
-
-              {editorMode === 'visual' ? (
-                <PromptVisualBuilder content={data.content} onChange={actions.setContent} />
+              {kept ? (
+                <InkText tone="secondary">{t('caller.notShown')}</InkText>
+              ) : refused ? (
+                <InkText>{active.content}</InkText>
               ) : (
-                <InkTextArea
-                  value={data.content}
-                  onChange={actions.setContent}
-                  rows={14}
-                  placeholder={templateLabel(active.name)}
-                />
-              )}
+                <>
+                  <View style={styles.modeRow}>
+                    <InkChip selected={editorMode === 'visual'} onPress={() => setEditorMode('visual')}>
+                      {t('promptTemplatesPage.modeVisual')}
+                    </InkChip>
+                    <InkChip selected={editorMode === 'raw'} onPress={() => setEditorMode('raw')}>
+                      {t('promptTemplatesPage.modeRaw')}
+                    </InkChip>
+                  </View>
 
-              <View style={styles.footer}>
-                <InkButton
-                  variant="quiet"
-                  icon="restore"
-                  loading={resetting}
-                  disabled={resetting || !data.isCustomized}
-                  onPress={handleReset}
-                >
-                  {t('promptTemplates.reset')}
-                </InkButton>
-                <InkButton
-                  variant="primary"
-                  icon="check"
-                  loading={saving}
-                  disabled={!data.isDirty || saving}
-                  onPress={() => void actions.save()}
-                >
-                  {t('promptTemplates.save')}
-                </InkButton>
-              </View>
+                  {editorMode === 'visual' ? (
+                    <PromptVisualBuilder content={data.content} onChange={actions.setContent} />
+                  ) : (
+                    <InkTextArea
+                      value={data.content}
+                      onChange={actions.setContent}
+                      rows={14}
+                      placeholder={templateLabel(active.name)}
+                    />
+                  )}
+
+                  <View style={styles.footer}>
+                    <InkButton
+                      variant="quiet"
+                      icon="restore"
+                      loading={resetting}
+                      disabled={resetting || !data.isCustomized}
+                      onPress={handleReset}
+                    >
+                      {t('promptTemplates.reset')}
+                    </InkButton>
+                    <InkButton
+                      variant="primary"
+                      icon="check"
+                      loading={saving}
+                      disabled={!data.isDirty || saving}
+                      onPress={() => void actions.save()}
+                    >
+                      {t('promptTemplates.save')}
+                    </InkButton>
+                  </View>
+                </>
+              )}
             </InkCard>
           ) : null}
         </>

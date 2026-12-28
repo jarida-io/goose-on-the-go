@@ -14,6 +14,7 @@ import { inPondOrder, keyFromName, newNote, nextSortOrder, noteName } from '@/mo
 import { ApiError, api } from '@/services/api-client';
 import { currentSnackbar, resetSnackbar } from '@/services/snackbar';
 import type { PromptExtra } from '@/services/types';
+import { setCaller } from '@/view-models/use-caller';
 import { describePromptExtraError, usePromptExtras, type UsePromptExtras } from '@/view-models/use-prompt-extras';
 
 jest.mock('@/services/pond-trust', () => ({ assertPondTrust: jest.fn().mockResolvedValue(undefined) }));
@@ -157,6 +158,42 @@ describe('reading', () => {
   });
 });
 
+describe('when who holds the phone changes', () => {
+  afterEach(() => act(() => setCaller(undefined)));
+
+  it('reads the notes again, and keeps no word of them for a visitor', async () => {
+    setCaller({ memberId: 'liz', role: 'member' });
+    pond.listPromptExtras.mockResolvedValue([note('language')]);
+    const m = await mount();
+
+    let answer!: (list: PromptExtra[]) => void;
+    pond.listPromptExtras.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await act(async () => setCaller({ memberId: 'liz', role: 'guest' }));
+    expect(m.vm.data.extras).toEqual([]);
+    expect(m.vm.loading).toBe(true);
+    await act(async () => answer([note('language', { instruction: '' })]));
+    expect(m.vm.data.extras[0].instruction).toBe('');
+
+    pond.listPromptExtras.mockResolvedValue([note('language')]);
+    await act(async () => setCaller({ memberId: 'liz', role: 'member' }));
+    expect(m.vm.data.extras[0].instruction).toBe('language words');
+    await m.unmount();
+  });
+
+  it('does not take the answer to a read the member began', async () => {
+    setCaller({ memberId: 'liz', role: 'member' });
+    const m = await mount();
+    let answer!: (list: PromptExtra[]) => void;
+    pond.listPromptExtras.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    act(() => void m.vm.actions.refresh());
+    pond.listPromptExtras.mockResolvedValue([note('language', { instruction: '' })]);
+    await act(async () => setCaller({ memberId: 'liz', role: 'guest' }));
+    await act(async () => answer([note('language')]));
+    expect(m.vm.data.extras[0].instruction).toBe('');
+    await m.unmount();
+  });
+});
+
 describe('adding and editing', () => {
   it('sends a new note once, active and last, and lists it', async () => {
     pond.listPromptExtras.mockResolvedValue([note('language')]);
@@ -267,6 +304,23 @@ describe('switching and deleting', () => {
     pond.savePromptExtra.mockResolvedValue();
     await act(async () => currentSnackbar()?.action?.onPress());
     expect(m.vm.data.extras[0].active).toBe(false);
+    await m.unmount();
+  });
+
+  it('offers no second try for a switch or a delete that is not this person’s to make', async () => {
+    const old = note('language');
+    const notTheirs = new ApiError('POST → 403', 403, null, 'a guest may not', { who_can_grant: 'owner', owners: ['Jerry'] });
+    pond.listPromptExtras.mockResolvedValue([old]);
+    pond.savePromptExtra.mockRejectedValue(notTheirs);
+    pond.deletePromptExtra.mockRejectedValue(notTheirs);
+    const m = await mount();
+    for (const change of [() => m.vm.actions.setActive(old, false), () => m.vm.actions.remove(old)]) {
+      resetSnackbar();
+      await act(change);
+      expect(m.vm.data.extras).toEqual([old]);
+      expect(currentSnackbar()?.message).toContain('Jerry');
+      expect(currentSnackbar()?.action).toBeUndefined();
+    }
     await m.unmount();
   });
 

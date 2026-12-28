@@ -303,6 +303,30 @@ describe('the lock', () => {
     await m.unmount();
   });
 
+  it.each([
+    ['a phone paired again as a member', refused(403, 'admin_members_only'), 'members_only'],
+    ['a Pond updated since', refused(404, 'not_found'), 'unsupported'],
+  ])('asks once more on the next visit: %s', async (_what, first, phase) => {
+    pond.adminStatus.mockRejectedValue(first);
+    const before = await mount(useMyPond);
+    expect(before.vm.gate.phase).toBe(phase);
+    expect(pond.adminStatus).toHaveBeenCalledTimes(1);
+    before.unmount();
+
+    pond.adminStatus.mockResolvedValue(LOCKED);
+    const after = await mount(useMyPond);
+    expect(after.vm.gate.phase).toBe('locked');
+  });
+
+  it('asks once a visit, not every 30 s, while the answer stays no', async () => {
+    pond.adminStatus.mockRejectedValue(refused(403, 'admin_members_only'));
+    (await mount(useMyPond)).unmount();
+    await mount(useMyPond);
+    expect(pond.adminStatus).toHaveBeenCalledTimes(2);
+    await advance(120_000);
+    expect(pond.adminStatus).toHaveBeenCalledTimes(2);
+  });
+
   it('notices a lock that lapsed while My Pond was open', async () => {
     pond.adminStatus.mockResolvedValue(OPEN);
     const m = await mount(useMyPond);

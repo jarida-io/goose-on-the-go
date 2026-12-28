@@ -21,11 +21,13 @@ import { useTranslation } from 'react-i18next';
 import { Storage } from '@/services/storage';
 import { useServer } from '@/providers/server-provider';
 import { Spacing } from '@/constants/spacing';
+import { useRefusal } from '@/view-models/use-caller';
 
 export function RemoteAccessOffer() {
   const { hydrated, profileId, remoteEnabled, connectionState } = useServer();
   const { t } = useTranslation();
   const router = useRouter();
+  const refusal = useRefusal();
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
 
@@ -46,7 +48,7 @@ export function RemoteAccessOffer() {
   // while the connection is unknown would put a question on top of a problem.
   const paired = connectionState === 'local' || connectionState === 'remote';
   if (!hydrated || !loaded || !paired || remoteEnabled || !profileId) return null;
-  if (dismissed === profileId) return null;
+  if (dismissed === profileId || refusal('owner')) return null;
 
   return (
     <InkCard style={styles.card}>

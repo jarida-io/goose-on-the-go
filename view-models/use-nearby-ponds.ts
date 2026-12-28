@@ -8,7 +8,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { AppState, Linking } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
-import { bleTargetFor, mergeNearby, pruneSightings, type BleSightingLike, type NearbyPond } from '@/models/nearby-pond';
+import { bleTargetFor, heardOverBluetooth, mergeNearby, pruneSightings, type BleSightingLike, type NearbyPond } from '@/models/nearby-pond';
 import { bleAvailable, bleState, onBleState, requestBlePermission, scanForPonds, type BleState } from '@/services/ble';
 import type { DiscoveredPond } from '@/services/discovery';
 import { useDiscovery, type DiscoveryPhase } from './use-discovery';
@@ -20,6 +20,8 @@ export interface UseNearbyPonds {
   data: {
     /** New Ponds, one row per card id. */
     fresh: NearbyPond[];
+    /** Every Pond heard over Bluetooth, set up or not. */
+    heard: NearbyPond[];
     /** Ponds on this network that are already set up. */
     joinable: DiscoveredPond[];
     ble: BleScan;
@@ -155,6 +157,7 @@ export function useNearbyPonds(): UseNearbyPonds {
 
   const { ponds, phase } = discovery.data;
   const fresh = useMemo(() => mergeNearby(sightings, ponds), [sightings, ponds]);
+  const heard = useMemo(() => heardOverBluetooth(sightings), [sightings]);
   const joinable = useMemo(() => ponds.filter((p) => !p.unclaimed), [ponds]);
   const retryNetwork = discovery.actions.retry;
 
@@ -182,7 +185,7 @@ export function useNearbyPonds(): UseNearbyPonds {
   );
 
   return {
-    data: { fresh, joinable, ble, network: phase },
+    data: { fresh, heard, joinable, ble, network: phase },
     loading: ble === 'starting' || phase === 'searching',
     error: discovery.error,
     actions: { retry, fixBluetooth, rescan, bleFor },

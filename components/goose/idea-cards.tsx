@@ -15,7 +15,7 @@ import { GIcon } from '@/components/ui/g-icon';
 import { GPressable } from '@/components/ui/g-pressable';
 import { Spacing } from '@/constants/spacing';
 import type { RejectReason } from '@/models/anchors';
-import { factLine, ideaKindKey, sourceKindKey, type IdeaCard } from '@/models/idea-cards';
+import { factLine, ideaKindKey, makingWords, sourceKindKey, type IdeaCard } from '@/models/idea-cards';
 import { selectionTick } from '@/services/haptics';
 import type { Question } from '@/models/questions';
 import type { UseIdeaCards } from '@/view-models/use-idea-cards';
@@ -39,13 +39,15 @@ export interface IdeaCardViewProps {
   onSave: () => void;
   onNotThis: () => void;
   onOpen: () => void;
+  /** Drawn open from the start: the card somebody came for. */
+  startExpanded?: boolean;
 }
 
-export function IdeaCardView({ card, busy, onDo, onAnswer, onAskOther, onDeeper, onSave, onNotThis, onOpen }: IdeaCardViewProps) {
+export function IdeaCardView({ card, busy, onDo, onAnswer, onAskOther, onDeeper, onSave, onNotThis, onOpen, startExpanded = false }: IdeaCardViewProps) {
   const theme = useInkTheme();
   const styles = makeStyles(theme);
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(startExpanded);
   const [asking, setAsking] = useState(false);
   const action = card.action;
   const question = action?.question ?? null;
@@ -126,10 +128,10 @@ export function IdeaCardView({ card, busy, onDo, onAnswer, onAskOther, onDeeper,
                 {t('goose.ideaCards.notThis')}
               </InkButton>
               <InkButton variant="quiet" size="sm" icon="chat" onPress={() => openIdeaChat(card)}>
-                Chat about this
+                {t('goose.ideas.chat')}
               </InkButton>
               <InkButton variant="quiet" size="sm" onPress={onOpen}>
-                Details
+                {t('gooseHub.idea.details')}
               </InkButton>
             </>
           ) : !doable ? (
@@ -228,7 +230,7 @@ export function IdeaCardSheet({ card, onClose }: { card: IdeaCard | null; onClos
             )}
           </View>
           <InkButton variant="primary" icon="chat" block onPress={() => openIdeaChat(card, onClose)}>
-            Chat about this
+            {t('goose.ideas.chat')}
           </InkButton>
         </View>
       ) : null}
@@ -265,6 +267,7 @@ export function AddIdeaSheet({
   onClose: () => void;
   onCreate: (body: { title: string; why?: string; notes?: string }) => Promise<IdeaCard | null>;
 }) {
+  const { t } = useTranslation();
   const theme = useInkTheme();
   const styles = makeStyles(theme);
   const [title, setTitle] = useState('');
@@ -281,14 +284,20 @@ export function AddIdeaSheet({
     <InkSheet
       open={open}
       onClose={close}
-      title="Add an idea"
-      description="Save your own idea. Goose will learn from it alongside your interests to suggest better ideas."
+      title={t('goose.ideaCards.addTitle')}
+      description={t('goose.ideaCards.addBody')}
       scroll
     >
       <View style={styles.sheet}>
-        <InkInput label="Idea" value={title} onChange={setTitle} placeholder="e.g. Weekend pottery workshop" />
-        <InkInput label="Why or inspiration" value={why} onChange={setWhy} placeholder="Optional" />
-        <InkTextArea label="Notes" value={notes} onChange={setNotes} placeholder="Optional" rows={2} maxRows={4} />
+        <Labelled label={t('goose.ideaCards.addIdea')}>
+          <InkInput label={t('goose.ideaCards.addIdea')} value={title} onChange={setTitle} placeholder={t('goose.ideaCards.addIdeaPlaceholder')} />
+        </Labelled>
+        <Labelled label={t('goose.ideaCards.addWhy')}>
+          <InkInput label={t('goose.ideaCards.addWhy')} value={why} onChange={setWhy} placeholder={t('goose.ideaCards.addOptional')} />
+        </Labelled>
+        <Labelled label={t('goose.ideaCards.addNotes')}>
+          <InkTextArea label={t('goose.ideaCards.addNotes')} value={notes} onChange={setNotes} placeholder={t('goose.ideaCards.addOptional')} rows={2} maxRows={4} />
+        </Labelled>
         <InkButton
           variant="primary"
           block
@@ -305,7 +314,7 @@ export function AddIdeaSheet({
             if (created) close();
           }}
         >
-          Save idea
+          {t('goose.ideaCards.addSave')}
         </InkButton>
       </View>
     </InkSheet>
@@ -354,9 +363,10 @@ export function DismissCardSheet({ card, onClose, onDismiss }: { card: IdeaCard 
 
 /**
  * The set with its header: how fresh it is or that Goose is making one, and refresh. `cards` picks
- * which of the set to draw; `limit` keeps a glance short and offers the rest.
+ * which of the set to draw; `limit` keeps a glance short and offers the rest; `named` is the card a
+ * notification is about, drawn first and open.
  */
-export function IdeaCardSetView({ vm, cards, limit, onSeeAll }: { vm: UseIdeaCards; cards?: IdeaCard[]; limit?: number; onSeeAll?: () => void }) {
+export function IdeaCardSetView({ vm, cards, named, limit, onSeeAll }: { vm: UseIdeaCards; cards?: IdeaCard[]; named?: IdeaCard; limit?: number; onSeeAll?: () => void }) {
   const theme = useInkTheme();
   const styles = makeStyles(theme);
   const { t } = useTranslation();
@@ -365,10 +375,13 @@ export function IdeaCardSetView({ vm, cards, limit, onSeeAll }: { vm: UseIdeaCar
   const [dismissing, setDismissing] = useState<IdeaCard | null>(null);
   const [adding, setAdding] = useState(false);
   const [widgetCollapsed, setWidgetCollapsed] = useState(Boolean(limit));
-  const all = cards ?? vm.cards;
+  const given = cards ?? vm.cards;
+  const all = named ? [named, ...given.filter((c) => c.id !== named.id)] : given;
   const shown = widgetCollapsed ? all.slice(0, 1) : limit ? all.slice(0, limit) : all;
   const hidden = all.length - shown.length;
-  const meta = vm.making ? t('goose.ideaCards.making') : ago(vm.data.set.madeAt);
+  const waiting = makingWords(vm.data.set);
+  const making = t(waiting.key, { count: waiting.count });
+  const meta = vm.making ? making : ago(vm.data.set.madeAt);
   return (
     <View style={styles.set}>
       <View style={styles.header}>
@@ -392,17 +405,17 @@ export function IdeaCardSetView({ vm, cards, limit, onSeeAll }: { vm: UseIdeaCar
               setWidgetCollapsed((v) => !v);
             }}
           >
-            <Text style={styles.link}>{widgetCollapsed ? `Show ${all.length}` : 'Collapse'}</Text>
+            <Text style={styles.link}>{widgetCollapsed ? t('gooseHub.idea.showAll', { count: all.length }) : t('gooseHub.idea.collapse')}</Text>
           </GPressable>
         ) : null}
-        <RoundButton icon="chat" size={32} label="Brainstorm ideas" onPress={() => openIdeaChat()} />
-        <RoundButton icon="plus" size={32} label="Add idea" onPress={() => setAdding(true)} />
+        <RoundButton icon="chat" size={32} label={t('gooseHub.idea.brainstorm')} onPress={() => openIdeaChat()} />
+        <RoundButton icon="plus" size={32} label={t('gooseHub.idea.add')} onPress={() => setAdding(true)} />
         <RoundButton icon="refresh" size={32} label={t('goose.ideaCards.refreshLabel')} onPress={() => void (vm.making || vm.refreshing ? undefined : vm.actions.refresh())} />
       </View>
       {vm.loading && all.length === 0 ? <InkSpinner label={t('goose.ideaCards.loading')} /> : null}
       {!vm.loading && all.length === 0 ? (
         vm.making ? (
-          <InkSpinner label={t('goose.ideaCards.making')} />
+          <InkSpinner label={making} />
         ) : (
           <InkText size="sm" tone="secondary">
             {t('goose.ideaCards.empty')}
@@ -413,6 +426,7 @@ export function IdeaCardSetView({ vm, cards, limit, onSeeAll }: { vm: UseIdeaCar
         <IdeaCardView
           key={card.id}
           card={card}
+          startExpanded={card.id === named?.id}
           busy={vm.busy?.id === card.id ? vm.busy.what : null}
           onDo={() => void vm.actions.doIt(card)}
           onAnswer={(labels) => void vm.actions.answerAsk(card, labels)}

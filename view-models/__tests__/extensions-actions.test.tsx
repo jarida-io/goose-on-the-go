@@ -16,7 +16,7 @@ import { useExtensions, type UseExtensions } from '@/view-models/use-extensions'
 jest.mock('@/services/pond-trust', () => ({ assertPondTrust: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/services/api-client', () => {
   const actual = jest.requireActual('@/services/api-client');
-  return { ...actual, api: { listExtensions: jest.fn(), listMarketplace: jest.fn() } };
+  return { ...actual, api: { listExtensions: jest.fn(), listMarketplace: jest.fn(), setExtensionEnabled: jest.fn(), removeExtension: jest.fn() } };
 });
 jest.mock('@/providers/server-provider', () => ({ useServer: () => ({ hydrated: true }) }));
 jest.mock('../extension-sign-in', () => ({ signInExtension: jest.fn() }));
@@ -65,6 +65,20 @@ beforeEach(() => {
   pond.listMarketplace.mockResolvedValue([]);
   jest.spyOn(console, 'info').mockImplementation(() => {});
   jest.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+it('offers no second try for a switch or a removal that is not this person’s to make', async () => {
+  const notTheirs = new ApiError('PATCH → 403', 403, null, 'a guest may not', { who_can_grant: 'owner', owners: ['Jerry'] });
+  pond.setExtensionEnabled.mockRejectedValue(notTheirs);
+  pond.removeExtension.mockRejectedValue(notTheirs);
+  const m = await mount();
+  for (const change of [() => m.vm.actions.setEnabled('music', false), () => m.vm.actions.remove('music')]) {
+    resetSnackbar();
+    await act(change);
+    expect(currentSnackbar()?.message).toContain('Jerry');
+    expect(currentSnackbar()?.action).toBeUndefined();
+  }
+  await m.unmount();
 });
 
 it('says it is connected and reads the list again', async () => {

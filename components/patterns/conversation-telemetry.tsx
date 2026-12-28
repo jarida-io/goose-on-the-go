@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { InkButton, InkCard, InkNotice, InkSheet, InkSpinner, InkText } from '@/components/ui/ink';
 
@@ -87,7 +87,7 @@ export function TurnsSheet({
   const { t } = useTranslation();
   return (
     <InkSheet open={open} onClose={onClose} title={title}>
-      <ScrollView style={styles.sheetList}>
+      <View>
         {turns.loading ? <InkSpinner label={t('activity.telemetry.loading')} /> : null}
         {turns.error ? (
           <View style={styles.notice}>
@@ -100,7 +100,7 @@ export function TurnsSheet({
         {turns.data.turns.map((turn) => (
           <TurnRow key={turn.turn_number} turn={turn} />
         ))}
-      </ScrollView>
+      </View>
     </InkSheet>
   );
 }
@@ -109,7 +109,6 @@ const styles = StyleSheet.create({
   card: { marginBottom: Spacing.md },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.lg, marginTop: Spacing.xs },
   stat: { gap: 2 },
-  sheetList: { maxHeight: 420 },
   turn: { paddingVertical: Spacing.sm, gap: 2 },
   notice: { gap: Spacing.sm },
 });

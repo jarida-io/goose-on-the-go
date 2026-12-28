@@ -9,9 +9,16 @@
 import { ApiError } from '@/services/api-client';
 import i18n from '@/services/i18n';
 import { describeApiError } from '@/view-models/describe-error';
-import { describeScheduleError } from '@/view-models/use-schedules';
+import { describeScheduleError, retryAction } from '@/view-models/use-schedules';
 
 describe('describeScheduleError', () => {
+  it("says a refused private reminder is its member's, and a refused schedule who may change it", () => {
+    const priv = new ApiError('x', 403, null, 'x', { code: 'private_reminder' });
+    expect(describeScheduleError(priv)).toBe(i18n.t('schedule.errors.privateNotYours'));
+    const role = new ApiError('x', 403, null, 'x', { who_can_grant: 'owner', owners: ['Jerry'] });
+    expect(describeScheduleError(role)).toBe(i18n.t('errors.ownerOnlyNamed', { owner: 'Jerry' }));
+  });
+
   it('shows the sentence a 400 came with', () => {
     const e = new ApiError('POST /api/v1/schedules → 400', 400, null, 'invalid cron expression');
     expect(describeScheduleError(e)).toBe('invalid cron expression');
@@ -35,5 +42,15 @@ describe('describeScheduleError', () => {
   it('leaves an unauthorised or unreachable Pond to the banner', () => {
     expect(describeScheduleError(new ApiError('x', 401, null))).toBeNull();
     expect(describeScheduleError(new TypeError('Network request failed'))).toBeNull();
+  });
+});
+
+describe('retryAction', () => {
+  it('offers Try again only where the answer could change', () => {
+    const again = jest.fn();
+    retryAction(new ApiError('x', 503, null), again)?.onPress();
+    expect(again).toHaveBeenCalledTimes(1);
+    expect(retryAction(new ApiError('x', 403, null, 'x', { code: 'private_reminder' }), again)).toBeUndefined();
+    expect(retryAction(new ApiError('x', 403, null, 'x', { who_can_grant: 'owner' }), again)).toBeUndefined();
   });
 });

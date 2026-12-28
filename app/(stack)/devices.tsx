@@ -41,12 +41,27 @@ import { useBottomBarInset, useChromeScroll } from '@/providers/chrome-provider'
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import { selectionTick, toggle } from '@/services/haptics';
 import { deviceStyle } from '@/constants/device-style';
-import { ALL_ROOMS, UNASSIGNED_ROOM, isAppWindow, roomLabel, supports, useDevices } from '@/view-models/use-devices';
+import {
+  ALL_ROOMS,
+  UNASSIGNED_ROOM,
+  isAnotherClient,
+  isAppWindow,
+  roomLabel,
+  supports,
+  useDevices,
+  useOwnDeviceId,
+} from '@/view-models/use-devices';
+import { MembersOnly } from '@/components/patterns/members-only';
+import { useRefusal } from '@/view-models/use-caller';
 import { lockSummaryWords, usePairingLockSummary } from '@/view-models/use-pairing-lock';
+import { useDeviceLinks } from '@/view-models/use-device-links';
+import { DeviceLinkRequests } from '@/components/pond/device-link-requests';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { DeviceEditSheet } from '@/components/patterns/device-edit-sheet';
 import { isUnavailable } from '@/models/content-state';
+import { isPlaceable } from '@/models/setup-rooms';
 import { useContentState } from '@/view-models/use-content-state';
+import type { TranslationKey } from '@/services/i18n';
 import type { Device } from '@/services/types';
 import { Grey } from '@/constants/colors';
 import type { ThemeColors } from '@/constants/colors';
@@ -56,12 +71,14 @@ import { Radii } from '@/constants/radii';
 
 /**
  * Device card. The switch appears only for devices that accept one; a tap opens its name and room.
- * A switch that was just tapped sits where it was put, greyed out, until the Pond confirms it.
+ * A switch that was just tapped sits where it was put, greyed out, until the Pond confirms it, and
+ * one on a device this phone may not use stays greyed out.
  */
 const DeviceCard = React.memo(function DeviceCard({
   device,
   power,
   waiting,
+  noAccess,
   onToggle,
   onEdit,
 }: {
@@ -69,6 +86,7 @@ const DeviceCard = React.memo(function DeviceCard({
   power: boolean | undefined;
   /** The power asked for and not yet confirmed. */
   waiting: boolean | undefined;
+  noAccess: boolean;
   onToggle: (device: Device, on: boolean) => void;
   onEdit: (device: Device) => void;
 }) {
@@ -98,11 +116,13 @@ const DeviceCard = React.memo(function DeviceCard({
     ? t(device.is_online ? 'devices.app.open' : 'devices.app.notOpen')
     : offline
       ? t('common.offline')
-      : waiting !== undefined
-        ? t('devices.waitingForPond')
-        : power === undefined
-          ? t('common.online')
-          : t(power ? 'common.on' : 'common.off');
+      : noAccess
+        ? t('devices.noAccess')
+        : waiting !== undefined
+          ? t('devices.waitingForPond')
+          : power === undefined
+            ? t('common.online')
+            : t(power ? 'common.on' : 'common.off');
 
   return (
     <InkCard style={styles.card} pressable onPress={() => onEdit(device)}>
@@ -114,14 +134,14 @@ const DeviceCard = React.memo(function DeviceCard({
           <InkSwitch
             checked={waiting ?? on}
             onChange={handleToggle}
-            disabled={!device.is_online || waiting !== undefined}
+            disabled={!device.is_online || noAccess || waiting !== undefined}
           />
         ) : null}
       </View>
       <Text style={styles.name} numberOfLines={1}>
         {device.name}
       </Text>
-      <Text style={[styles.detail, (offline || waiting !== undefined) && styles.detailMuted]}>
+      <Text style={[styles.detail, (offline || noAccess || waiting !== undefined) && styles.detailMuted]}>
         {detail}
       </Text>
     </InkCard>
@@ -130,11 +150,11 @@ const DeviceCard = React.memo(function DeviceCard({
 
 type DeviceSubMenu = 'smart' | 'pairing' | 'cameras' | 'audio';
 
-const SUB_MENUS: ReadonlyArray<{ id: DeviceSubMenu; label: string }> = [
-  { id: 'smart', label: 'Smart devices' },
-  { id: 'pairing', label: 'Pairing' },
-  { id: 'cameras', label: 'Cameras' },
-  { id: 'audio', label: 'Audio' },
+const SUB_MENUS: readonly { id: DeviceSubMenu; labelKey: TranslationKey }[] = [
+  { id: 'smart', labelKey: 'devicesPage.menu.smart' },
+  { id: 'pairing', labelKey: 'devicesPage.menu.pairing' },
+  { id: 'cameras', labelKey: 'devicesPage.menu.cameras' },
+  { id: 'audio', labelKey: 'devicesPage.menu.audio' },
 ];
 
 function SubMenuRow({
@@ -184,12 +204,15 @@ export default function DevicesTab() {
   const router = useRouter();
   const { data, loading, failed, error, actions } = useDevices();
   const pairing = usePairingLockSummary();
+  const deviceLinks = useDeviceLinks();
   // A pull draws its own spinner at the top of the list, so the one in the
   // list body stands down while it runs rather than showing two.
   const [pulling, setPulling] = useState(false);
   const [subMenu, setSubMenu] = useState<DeviceSubMenu>('smart');
   const [activeRoom, setActiveRoom] = useState(ALL_ROOMS);
   const [editing, setEditing] = useState<Device | null>(null);
+  const ownId = useOwnDeviceId();
+  const addRefused = useRefusal()('member');
   const chrome = useChromeScroll();
   const bottomInset = useBottomBarInset();
 
@@ -206,20 +229,22 @@ export default function DevicesTab() {
   );
 
   const refreshPairing = pairing.actions.refresh;
+  const refreshLinks = deviceLinks.refresh;
   const handleRefresh = useCallback(() => {
     void selectionTick();
     void actions.refresh();
     void refreshPairing();
-  }, [actions, refreshPairing]);
+    void refreshLinks();
+  }, [actions, refreshPairing, refreshLinks]);
 
   const handlePull = useCallback(async () => {
     setPulling(true);
     try {
-      await Promise.all([actions.refresh(), refreshPairing()]);
+      await Promise.all([actions.refresh(), refreshPairing(), refreshLinks()]);
     } finally {
       setPulling(false);
     }
-  }, [actions, refreshPairing]);
+  }, [actions, refreshPairing, refreshLinks]);
 
   const handleEdit = useCallback((device: Device) => {
     void selectionTick();
@@ -253,7 +278,7 @@ export default function DevicesTab() {
                 onPress={handleRefresh}
                 busy={loading}
               />
-              {total > 0 ? (
+              {total > 0 && !addRefused ? (
                 <GRoundButton
                   icon="plus"
                   tone="primary"
@@ -282,7 +307,7 @@ export default function DevicesTab() {
               setSubMenu(item.id);
             }}
           >
-            {item.label}
+            {t(item.labelKey)}
           </InkChoice>
         ))}
       </ScrollView>
@@ -327,97 +352,101 @@ export default function DevicesTab() {
       {subMenu === 'pairing' ? (
         <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomInset + Spacing['2xl'] }]}>
           <InkCard raised={false} contentStyle={styles.subCard}>
-            <InkEyebrow>PAIRING & ACCESS</InkEyebrow>
+            <InkEyebrow>{t('devicesPage.pairingHeading')}</InkEyebrow>
             <SubMenuRow
               icon="lock"
               title={t('screens.pairingLock')}
-              description={pairing.data?.locked ? 'Locked — new phones require approval' : 'Unlocked — pairing codes work directly'}
+              description={pairing.data?.locked ? t('devicesPage.locked') : t('devicesPage.unlocked')}
               onPress={() => router.push('/(stack)/pairing-lock')}
             />
-            <SubMenuRow
-              icon="plus"
-              title="Pair smart device"
-              description="Add a Matter or smart home device to your Pond"
-              divided
-              onPress={() => router.push('/(stack)/commission-device')}
-            />
+            {addRefused ? null : (
+              <SubMenuRow
+                icon="plus"
+                title={t('devicesPage.pairDevice')}
+                description={t('devicesPage.pairDeviceHint')}
+                divided
+                onPress={() => router.push('/(stack)/commission-device')}
+              />
+            )}
             <SubMenuRow
               icon="link"
-              title="Pond Wi-Fi & Bluetooth"
-              description="Connect speakers, keyboards, sensors, and Wi-Fi networks"
+              title={t('screens.pondWifi')}
+              description={t('devicesPage.connectionsHint')}
               divided
               onPress={() => router.push('/(stack)/pond-connections')}
             />
             <SubMenuRow
               icon="device"
-              title="Pair another phone"
-              description="Set up Goose On The Go on a household phone"
+              title={t('devicesPage.pairPhone')}
+              description={t('devicesPage.pairPhoneHint')}
               divided
               onPress={() => router.push('/(stack)/pond-pairing')}
             />
           </InkCard>
         </ScrollView>
       ) : subMenu === 'cameras' ? (
-        <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomInset + Spacing['2xl'] }]}>
-          <InkCard raised={false} contentStyle={styles.subCard}>
-            <InkEyebrow>CAMERAS & VISION</InkEyebrow>
-            <SubMenuRow
-              icon="camera"
-              title={t('screens.settingsCameras')}
-              description="Camera feeds, detection settings, and room coverage"
-              onPress={() => router.push('/(stack)/settings-cameras')}
-            />
-            <SubMenuRow
-              icon="eye"
-              title={t('screens.visionEvents')}
-              description="Recent people, pets, and motion sightings"
-              divided
-              onPress={() => router.push('/(stack)/vision-events')}
-            />
-            <SubMenuRow
-              icon="face"
-              title={t('screens.faces')}
-              description="Manage known household faces for recognition"
-              divided
-              onPress={() => router.push('/(stack)/faces')}
-            />
-            <SubMenuRow
-              icon="bolt"
-              title={t('screens.visionAutomations')}
-              description="Automations triggered by camera sightings"
-              divided
-              onPress={() => router.push('/(stack)/vision-automations')}
-            />
-          </InkCard>
-        </ScrollView>
+        <MembersOnly>
+          <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomInset + Spacing['2xl'] }]}>
+            <InkCard raised={false} contentStyle={styles.subCard}>
+              <InkEyebrow>{t('devicesPage.camerasHeading')}</InkEyebrow>
+              <SubMenuRow
+                icon="camera"
+                title={t('screens.settingsCameras')}
+                description={t('devicesPage.camerasHint')}
+                onPress={() => router.push('/(stack)/settings-cameras')}
+              />
+              <SubMenuRow
+                icon="eye"
+                title={t('screens.visionEvents')}
+                description={t('devicesPage.sightingsHint')}
+                divided
+                onPress={() => router.push('/(stack)/vision-events')}
+              />
+              <SubMenuRow
+                icon="face"
+                title={t('screens.faces')}
+                description={t('devicesPage.facesHint')}
+                divided
+                onPress={() => router.push('/(stack)/faces')}
+              />
+              <SubMenuRow
+                icon="bolt"
+                title={t('screens.visionAutomations')}
+                description={t('devicesPage.automationsHint')}
+                divided
+                onPress={() => router.push('/(stack)/vision-automations')}
+              />
+            </InkCard>
+          </ScrollView>
+        </MembersOnly>
       ) : subMenu === 'audio' ? (
         <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomInset + Spacing['2xl'] }]}>
           <InkCard raised={false} contentStyle={styles.subCard}>
-            <InkEyebrow>POND AUDIO & VOICE</InkEyebrow>
+            <InkEyebrow>{t('devicesPage.audioHeading')}</InkEyebrow>
             <SubMenuRow
               icon="voice"
               title={t('screens.voiceAgent')}
-              description="In-room microphone, speaker, and wake word activity"
+              description={t('devicesPage.voiceRoomHint')}
               onPress={() => router.push('/(stack)/voice-agent')}
             />
             <SubMenuRow
               icon="speaker"
               title={t('screens.settingsSpeaking')}
-              description="Speaking voice, accent, pace, and quality"
+              description={t('devicesPage.speakingHint')}
               divided
               onPress={() => router.push('/(stack)/settings-speaking')}
             />
             <SubMenuRow
               icon="ear"
               title={t('screens.settingsListening')}
-              description="Wake word sensitivity and listening preferences"
+              description={t('devicesPage.listeningHint')}
               divided
               onPress={() => router.push('/(stack)/settings-listening')}
             />
             <SubMenuRow
               icon="link"
-              title="Bluetooth speakers & accessories"
-              description="Scan and connect audio devices to your Pond"
+              title={t('devicesPage.bluetoothAudio')}
+              description={t('devicesPage.bluetoothAudioHint')}
               divided
               onPress={() => router.push('/(stack)/pond-connections')}
             />
@@ -469,6 +498,8 @@ export default function DevicesTab() {
           </InkCard>
         ) : null}
 
+        <DeviceLinkRequests links={deviceLinks} />
+
         {pairing.data ? (
           <InkCard
             style={styles.pairing}
@@ -507,15 +538,18 @@ export default function DevicesTab() {
             icon="device"
             title={t('devices.noneTitle')}
             action={
-              <InkButton
-                variant="primary"
-                onPress={() => router.push('/(stack)/commission-device')}
-              >
-                {t('devices.addDevice')}
-              </InkButton>
+              addRefused ? null : (
+                <InkButton
+                  variant="primary"
+                  onPress={() => router.push('/(stack)/commission-device')}
+                >
+                  {t('devices.addDevice')}
+                </InkButton>
+              )
             }
           >
             <InkText>{t('devices.noneBody')}</InkText>
+            {addRefused ? <InkText>{addRefused}</InkText> : null}
           </InkEmptyState>
         ) : null}
 
@@ -530,6 +564,7 @@ export default function DevicesTab() {
                   device={d}
                   power={data.powerById[d.id]}
                   waiting={data.waitingById[d.id]}
+                  noAccess={data.noAccess.has(d.id)}
                   onToggle={handleToggle}
                   onEdit={handleEdit}
                 />
@@ -547,6 +582,7 @@ export default function DevicesTab() {
           device={editing}
           rooms={namedRooms}
           roomsEditable={data.roomsEditable}
+          refused={isAnotherClient(editing, ownId) ? t('deviceEdit.otherClient') : isPlaceable(editing) ? addRefused : null}
           onClose={() => setEditing(null)}
           onSave={actions.edit}
           roomNamed={actions.roomNamed}

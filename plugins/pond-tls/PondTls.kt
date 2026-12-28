@@ -166,6 +166,10 @@ class PondTlsModule(context: ReactApplicationContext) : ReactContextBaseJavaModu
   @ReactMethod fun pauseRemote(promise: Promise) = remote(promise) { PondNetwork.pause(); null }
   @ReactMethod fun disableRemote(promise: Promise) = remote(promise) { PondNetwork.disable(); null }
   @ReactMethod fun resetIdentity(promise: Promise) = remote(promise) { PondNetwork.resetIdentity(); null }
+  @ReactMethod fun hostsNetwork(promise: Promise) {
+    try { promise.resolve(PondNetwork.hostsNetwork()) }
+    catch (error: Exception) { promise.reject("pond_network_interfaces", "Could not read this phone's networks", error) }
+  }
   @ReactMethod fun trustFailed(url: String, promise: Promise) {
     try { promise.resolve(PondTls.trustFailed(url)) } catch (_: Exception) { promise.resolve(true) }
   }

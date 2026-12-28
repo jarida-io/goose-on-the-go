@@ -425,14 +425,23 @@ describe('arrivals', () => {
   });
 });
 
+it('takes the list off the screen when the stream is refused to this phone’s role', async () => {
+  pond.streamVisionEvents.mockRejectedValue(refusal(403, { error: 'no', who_can_grant: 'owner', owners: ['Jerry'] }));
+  const m = await mount('camera-1');
+  expect(m.vm.refused).toBe(true);
+  expect(m.vm.data.events).toEqual([]);
+  expect(m.vm.error).toBe("This phone can't do that. Ask Jerry.");
+  await m.unmount();
+});
+
 describe('keeping the stream open', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
-  const handlers = (): StreamHandlers & { live: boolean[]; blocked: boolean[] } => {
+  const handlers = (): StreamHandlers & { live: boolean[]; blocked: boolean[]; onRefused: jest.Mock } => {
     const live: boolean[] = [];
     const blocked: boolean[] = [];
-    return { onEvent: jest.fn(), onLive: (v) => live.push(v), onBlocked: (v) => blocked.push(v), live, blocked };
+    return { onEvent: jest.fn(), onLive: (v) => live.push(v), onBlocked: (v) => blocked.push(v), onRefused: jest.fn(), live, blocked };
   };
 
   it('comes back quickly when a stream that was open drops', async () => {
@@ -465,6 +474,18 @@ describe('keeping the stream open', () => {
     expect(waits.slice(0, 5)).toEqual([2000, 4000, 8000, 16000, 32000]);
     expect(Math.max(...waits)).toBeLessThanOrEqual(STREAM_RETRY_MAX_MS);
     stop();
+  });
+
+  it('says a stream refused to this phone’s role is refused, and does not ask for it again', async () => {
+    const no = refusal(403, { error: 'no', who_can_grant: 'owner', owners: ['Jerry'] });
+    pond.streamVisionEvents.mockRejectedValue(no);
+    const h = handlers();
+    openVisionStream(h);
+    await jest.advanceTimersByTimeAsync(STREAM_RETRY_MAX_MS * 2);
+    expect(h.onRefused).toHaveBeenCalledTimes(1);
+    expect(h.onRefused).toHaveBeenCalledWith(no);
+    expect(h.blocked).toEqual([]);
+    expect(pond.streamVisionEvents).toHaveBeenCalledTimes(1);
   });
 
   it('is quiet once stopped, and leaves nothing scheduled', async () => {

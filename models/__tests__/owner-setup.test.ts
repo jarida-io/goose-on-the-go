@@ -10,6 +10,7 @@ import {
   draftFromPond,
   finishPatch,
   firstStepFor,
+  answeredPrefs,
   profilePrefs,
   resumeIndex,
   settingsPatch,
@@ -80,11 +81,17 @@ describe('what each step writes', () => {
     });
   });
 
-  it('sends the whole preference map, since the Pond replaces it, with flags as strings and empties dropped', () => {
+  it('sends what was answered, flags as strings, and what was not only once this phone had sent it', () => {
     expect(profilePrefs(draft({ preferredName: ' Ami ', atypicalSpeech: true, language: 'sw' }))).toEqual({
       preferred_name: 'Ami',
       language: 'sw',
       accessibility_atypical_speech: 'true',
+    });
+    const sent = new Set(answeredPrefs(draft({ birthday: '1990-04-02', slowSpeech: true })));
+    expect(profilePrefs(draft({ preferredName: 'Ami' }), sent)).toEqual({
+      preferred_name: 'Ami',
+      birthday: '',
+      language: 'en',
       accessibility_slow_speech: 'false',
     });
     expect(writesProfile('about-you')).toBe(true);

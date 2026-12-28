@@ -27,6 +27,8 @@ export interface ChoiceOption {
 interface ItemBase {
   labelKey: TranslationKey;
   hintKey?: TranslationKey;
+  /** The Pond gives a visitor's phone a blank or rough value here, so the row says that it is kept back. */
+  membersOnly?: true;
   /** Read once when the Pond starts, so a change waits for the next restart. */
   restart?: boolean;
 }
@@ -105,6 +107,8 @@ export type SpecialId =
   | 'posture'
   | 'visionStatus'
   | 'visionEventTypes'
+  | 'extraCameras'
+  | 'mainCameraMirror'
   | 'debugScreen'
   | 'stayConnected'
   | 'replyNotices'
@@ -196,6 +200,10 @@ export const SAMPLE_SETTINGS: PondSettings = {
   weather_location_name: 'Nairobi',
   weather_latitude: -1.2864,
   weather_longitude: 36.8172,
+  // Listed so `readSettings` keeps it: it drops every key not named here, and without this one the
+  // phone took a Pond holding a phone's fix for a guess and asked for home's location on every start.
+  // Empty is what an older Pond sends, which counts as a guess.
+  weather_location_source: '',
   prompt_style: 'balanced',
   prompt_addendum: '',
   custom_system_prompt: null,
@@ -294,7 +302,21 @@ export const SAMPLE_SETTINGS: PondSettings = {
   vision_classifier_confidence: 0.5,
   vision_face_recognition_enabled: true,
   vision_face_on_motion: true,
-  vision_event_types: ['motion', 'person', 'pet', 'vehicle', 'package', 'face_detected', 'face_recognized', 'face_unknown'],
+  vision_event_types: [
+    'motion',
+    'person',
+    'pet',
+    'vehicle',
+    'package',
+    'package_removed',
+    'delivery_speech',
+    'face_detected',
+    'face_recognized',
+    'face_unknown',
+  ],
+  vision_listen_for_deliveries: false,
+  vision_audio_url: '',
+  vision_extra_cameras: [],
   picture_support_download_enabled: false,
   matter_ws_url: 'ws://127.0.0.1:5580/giap',
   matter_ble_enabled: false,

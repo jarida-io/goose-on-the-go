@@ -285,6 +285,22 @@ it('rides out a working route that drops for a moment, without announcing it', a
   manager.environment(false, false);
 });
 
+it('waits out a remote address once, not twice, before saying the Pond is unavailable', async () => {
+  jest.useFakeTimers();
+  const { deps, manager } = fixture();
+  await manager.configure(profile, pin);
+  manager.environment(true, true); await manager.recover();
+  expect(manager.current.state).toBe('remote');
+  deps.probe.mockClear();
+  deps.probe.mockImplementation(() => new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 10_000)));
+  const recovery = manager.recover();
+  await jest.advanceTimersByTimeAsync(10_000);
+  expect(await recovery).toBeNull();
+  expect(manager.current.state).toBe('disconnected');
+  expect(deps.probe).toHaveBeenCalledTimes(1);
+  manager.environment(false, false);
+});
+
 it('gives a route that was never working no second pass', async () => {
   jest.useFakeTimers();
   const { deps, manager } = fixture();
@@ -419,5 +435,41 @@ describe('the Pond\'s public tunnel', () => {
     const third = make();
     await third.configure({ ...tunnelOnly, tunnelUrl: undefined }, pin);
     expect(third.current.state).toBe('reconnecting');
+  });
+});
+
+/**
+ * The A57 was the Pond's hotspot on 2026-12-22: a rescue moved the Pond onto it, one hop away, and
+ * the app never tried it, because a phone sharing its connection reports being on mobile data.
+ */
+describe('a phone sharing its own hotspot', () => {
+  const hosted = 'https://10.192.79.67:4443';
+  let manager: ConnectionManager;
+  // Stops the retry timer even when a check fails, so the run can end.
+  afterEach(() => manager.environment(false, false));
+  const sharing = (hosting: boolean) => {
+    const { deps } = fixture();
+    const reached = jest.fn(async (url: string) => url === hosted);
+    manager = new ConnectionManager({ ...deps, probe: reached, hostsNetwork: async () => hosting });
+    return reached;
+  };
+  const localOnly: ConnectionProfile = { version: 2, host: profile.host, port: profile.port, localUrls: profile.localUrls, remoteAccess: { mode: 'local' } };
+
+  it('reaches a Pond that joined it, and keeps the address', async () => {
+    sharing(true);
+    await manager.configure(localOnly, pin);
+    manager.environment(true, true); await manager.recover();
+    expect(await manager.tryAddress(hosted)).toBe(hosted);
+    expect(manager.current).toEqual({ state: 'local', url: hosted });
+    expect(manager.savedProfile?.localUrls).toEqual([hosted, ...profile.localUrls]);
+  });
+
+  it('tries only the address it was given when it says it shares nothing', async () => {
+    const probe = sharing(false);
+    await manager.configure(localOnly, pin);
+    manager.environment(true, true); await manager.recover();
+    expect(probe).not.toHaveBeenCalled();
+    expect(await manager.tryAddress(hosted)).toBe(hosted);
+    expect(probe.mock.calls).toEqual([[hosted]]);
   });
 });

@@ -4,7 +4,7 @@
  * with explicit hook selection (Clock, Camera, Sensor, Device).
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Animated, Keyboard, Modal, PanResponder, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -30,31 +30,28 @@ import { GPressable } from '@/components/ui/g-pressable';
 import { Spacing } from '@/constants/spacing';
 import type { IconName } from '@/constants/icons';
 import { isUnavailable } from '@/models/content-state';
-import { deviceTimeZone } from '@/models/schedule';
+import { deviceTimeZone, privateOwner } from '@/models/schedule';
 import { useServer } from '@/providers/server-provider';
 import { selectionTick } from '@/services/haptics';
+import type { TranslationKey } from '@/services/i18n';
 import type { Rule, RuleRequest, Schedule } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 import { useContentState } from '@/view-models/use-content-state';
 import { useReloadOnPull } from '@/view-models/use-pull-to-refresh';
 import { useRules } from '@/view-models/use-rules';
+import { useScheduleMakers } from '@/view-models/use-schedule-makers';
 import { useSchedules } from '@/view-models/use-schedules';
 
 type FilterKind = 'all' | 'clock' | 'automations';
 type HookKind = 'clock' | 'camera' | 'sensor' | 'device';
 type CreateKind = 'schedule' | 'automation';
 
-const HOOKS: { kind: HookKind; label: string; icon: IconName }[] = [
-  { kind: 'camera', label: 'Camera', icon: 'camera' },
-  { kind: 'sensor', label: 'Sensor', icon: 'sensor' },
-  { kind: 'device', label: 'Device', icon: 'device' },
-  { kind: 'clock', label: 'Clock', icon: 'schedule' },
+const HOOKS: { kind: HookKind; labelKey: TranslationKey; icon: IconName }[] = [
+  { kind: 'camera', labelKey: 'schedule.card.sourceCamera', icon: 'camera' },
+  { kind: 'sensor', labelKey: 'schedule.card.sourceSensor', icon: 'sensor' },
+  { kind: 'device', labelKey: 'schedule.card.sourceDevice', icon: 'device' },
+  { kind: 'clock', labelKey: 'schedulesPage.hookClock', icon: 'schedule' },
 ];
-
-function shortTitle(text: string): string {
-  const clean = text.trim().replace(/\s+/g, ' ');
-  if (clean.length <= 42) return clean;
-  return `${clean.slice(0, 39)}…`;
-}
 
 export function UnifiedSchedulesView({
   composerOpen = false,
@@ -72,6 +69,8 @@ export function UnifiedSchedulesView({
 
   const schedulesVm = useSchedules();
   const rulesVm = useRules();
+  const makers = useScheduleMakers();
+  const cannotAdd = useRefusal()('member');
   const refreshAll = useCallback(async () => {
     await Promise.all([schedulesVm.actions.refresh(), rulesVm.actions.refresh()]);
   }, [schedulesVm.actions, rulesVm.actions]);
@@ -87,16 +86,14 @@ export function UnifiedSchedulesView({
   const [schedulePrefill, setSchedulePrefill] = useState<{ name?: string; prompt?: string }>({});
 
   const [creatingRule, setCreatingRule] = useState(false);
-  const [rulePrefill, setRulePrefill] = useState<RuleRequest | undefined>(undefined);
   const [editingRule, setEditingRule] = useState<Rule | null>(null);
   const [visualOpen, setVisualOpen] = useState(false);
 
-  const modalDragY = useRef(new Animated.Value(0)).current;
+  const [modalDragY] = useState(() => new Animated.Value(0));
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
     if (composerOpen) modalDragY.setValue(0);
-    else setKeyboardHeight(0);
   }, [composerOpen, modalDragY]);
 
   useEffect(() => {
@@ -111,6 +108,8 @@ export function UnifiedSchedulesView({
     return () => {
       show.remove();
       hide.remove();
+      // Closed with the keyboard up: nothing is listening for it to hide any more.
+      setKeyboardHeight(0);
     };
   }, [composerOpen]);
 
@@ -209,6 +208,7 @@ export function UnifiedSchedulesView({
         schedule={entry.item}
         canRun={real}
         phoneZone={phoneZone}
+        madeBy={privateOwner(entry.item) ? null : makers.madeBy(entry.item.made_by)}
         onOpen={openSchedule}
         onSetPaused={schedulesVm.actions.setPaused}
         onRunNow={schedulesVm.actions.runNow}
@@ -217,6 +217,7 @@ export function UnifiedSchedulesView({
       <AutomationCard
         key={`r-${entry.item.id}`}
         rule={entry.item}
+        madeBy={makers.madeBy(entry.item.made_by)}
         onOpen={setEditingRule}
         onSetPaused={rulesVm.actions.setPaused}
       />
@@ -224,6 +225,8 @@ export function UnifiedSchedulesView({
 
   return (
     <View style={styles.body}>
+      {cannotAdd ? <InkText size="sm" tone="secondary">{cannotAdd}</InkText> : null}
+
       {/* Filter pills matching Conversations */}
       <ScrollView
         horizontal
@@ -232,9 +235,9 @@ export function UnifiedSchedulesView({
       >
         {(
           [
-            { id: 'all', label: `All (${schedulesVm.data.schedules.length + rulesVm.data.rules.length})` },
-            { id: 'clock', label: `Clock (${schedulesVm.data.schedules.length})` },
-            { id: 'automations', label: `Automations (${rulesVm.data.rules.length})` },
+            { id: 'all', label: t('schedulesPage.filterAll', { count: schedulesVm.data.schedules.length + rulesVm.data.rules.length }) },
+            { id: 'clock', label: t('schedulesPage.filterClock', { count: schedulesVm.data.schedules.length }) },
+            { id: 'automations', label: t('schedulesPage.filterAutomations', { count: rulesVm.data.rules.length }) },
           ] as const
         ).map((item) => (
           <InkChoice
@@ -325,7 +328,7 @@ export function UnifiedSchedulesView({
                 style={styles.kindSwitch}
               >
                 <Text style={[styles.kindTitle, { color: theme.color.text }]}>
-                  {createKind === 'automation' ? 'New Automation' : 'New Schedule'}
+                  {createKind === 'automation' ? t('schedulesPage.newAutomation') : t('schedulesPage.newSchedule')}
                 </Text>
                 <View style={{ transform: [{ rotate: '90deg' }] }}>
                   <GIcon name="chevron-right" size={14} color={theme.color.textSecondary} />
@@ -348,7 +351,7 @@ export function UnifiedSchedulesView({
                 accessibilityRole="button"
                 style={[styles.editPill, { backgroundColor: theme.color.chrome, borderColor: theme.color.lineStrong }]}
               >
-                <Text style={[styles.editPillText, { color: theme.color.text }]}>Edit</Text>
+                <Text style={[styles.editPillText, { color: theme.color.text }]}>{t('schedule.detail.edit')}</Text>
               </GPressable>
             </View>
 
@@ -364,13 +367,13 @@ export function UnifiedSchedulesView({
               >
                 <InkText size="lg" weight="bold" style={styles.builderQuestion}>
                   {createKind === 'automation'
-                    ? 'What do you want your automation to do?'
-                    : 'What do you want your schedule to run?'}
+                    ? t('schedulesPage.automationQuestion')
+                    : t('schedulesPage.scheduleQuestion')}
                 </InkText>
                 <InkText size="sm" tone="secondary" style={styles.builderExample}>
                   {createKind === 'automation'
-                    ? '“When the front camera sees someone at night, turn on the porch light”'
-                    : '“Every weekday at 8:00 AM, summarize my calendar and weather”'}
+                    ? t('schedulesPage.automationExample')
+                    : t('schedulesPage.scheduleExample')}
                 </InkText>
 
                 {createKind === 'automation' ? (
@@ -385,7 +388,7 @@ export function UnifiedSchedulesView({
                           setHook(h.kind);
                         }}
                       >
-                        {h.label}
+                        {t(h.labelKey)}
                       </InkChoice>
                     ))}
                   </View>
@@ -409,7 +412,11 @@ export function UnifiedSchedulesView({
                 <TextInput
                   value={description}
                   onChangeText={setDescription}
-                  placeholder={createKind === 'automation' ? 'Describe an automation' : 'Describe a schedule'}
+                  placeholder={
+                    createKind === 'automation'
+                      ? t('schedulesPage.describeAutomation')
+                      : t('schedulesPage.describeSchedule')
+                  }
                   placeholderTextColor={theme.color.textTertiary}
                   style={[bodyText, styles.describeInput]}
                   returnKeyType="done"
@@ -420,7 +427,7 @@ export function UnifiedSchedulesView({
                     onPress={startDescribed}
                     hitSlop={8}
                     accessibilityRole="button"
-                    accessibilityLabel="Create"
+                    accessibilityLabel={t('schedule.form.create')}
                     style={[styles.sendCircle, { backgroundColor: theme.color.accent }]}
                   >
                     <GIcon name="arrow-up" size={16} color={theme.color.textOnAccent} />
@@ -453,6 +460,7 @@ export function UnifiedSchedulesView({
           return err;
         }}
         asksIfMissed={schedulesVm.data.offersRoutines}
+        canBeJustMe={makers.oneOfSeveral && schedulesVm.data.takesPrivate}
         prefillName={schedulePrefill.name}
         prefillPrompt={schedulePrefill.prompt}
       />
@@ -460,7 +468,6 @@ export function UnifiedSchedulesView({
       <AutomationFormSheet
         open={creatingRule}
         onClose={() => setCreatingRule(false)}
-        prefill={rulePrefill}
         onSubmit={async (req) => {
           const err = await rulesVm.actions.create(req);
           if (!err) setDescription('');
@@ -473,6 +480,7 @@ export function UnifiedSchedulesView({
           open
           onClose={() => setEditingRule(null)}
           rule={editingRule}
+          madeBy={makers.madeBy(editingRule.made_by)}
           onSubmit={(req) => rulesVm.actions.update(editingRule, req)}
           onDelete={() => rulesVm.actions.remove(editingRule)}
         />

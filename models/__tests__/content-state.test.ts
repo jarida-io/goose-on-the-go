@@ -1,5 +1,5 @@
 /**
- * Which of the five states a screen is in. The user-visible defect this pins: with the Pond
+ * Which of the six states a screen is in. The user-visible defect this pins: with the Pond
  * unreachable the conversation wall said it could not load, said it needed the Pond, and said
  * "Nothing here yet" -- and the devices tab said "No devices yet" -- under a banner that had
  * already said the Pond was unavailable. Each case below is one of those readings, decided once.
@@ -18,6 +18,12 @@ describe('contentState', () => {
     // The banner says the Pond is gone; the last list is still worth reading.
     expect(state({ hasContent: true, disconnected: true, failed: true })).toBe('ready');
     expect(state({ hasContent: true, loading: true })).toBe('ready');
+  });
+
+  it('is refused before anything else: what was read before the role changed is not to be shown', () => {
+    expect(state({ refused: true, failed: true })).toBe('refused');
+    expect(state({ refused: true, hasContent: true })).toBe('refused');
+    expect(state({ refused: true, loading: true, disconnected: true })).toBe('refused');
   });
 
   it('is loading while a first read is in flight, even with the connection down', () => {
@@ -42,7 +48,8 @@ describe('contentState', () => {
     expect(state({})).toBe('empty');
   });
 
-  it('names the two states the shared view draws', () => {
+  it('names the three states the shared view draws', () => {
+    expect(isUnavailable('refused')).toBe(true);
     expect(isUnavailable('unreachable')).toBe(true);
     expect(isUnavailable('failed')).toBe(true);
     for (const own of ['loading', 'empty', 'ready'] as const) expect(isUnavailable(own)).toBe(false);

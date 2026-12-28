@@ -10,6 +10,7 @@
 import React from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useRouter } from 'expo-router';
+import { bleAvailable } from '@/services/ble';
 import { useTranslation } from 'react-i18next';
 import { InkButton, InkCard, InkEyebrow, InkText } from '@/components/ui/ink';
 
@@ -78,6 +79,12 @@ export function PondStatusCard({ name, address, note, onSwitch, style }: PondSta
           ) : status.retryable ? (
             <InkButton variant="primary" icon="refresh" loading={status.checking} onPress={status.tryNow}>
               {t('connection.tryNow')}
+            </InkButton>
+          ) : null}
+          {/* The Pond advertises over Bluetooth once it has no network: reach it that way. */}
+          {status.retryable && bleAvailable() ? (
+            <InkButton variant="quiet" icon="bluetooth" onPress={() => router.push('/(stack)/pond-bluetooth')}>
+              {t('pondBluetooth.action')}
             </InkButton>
           ) : null}
           {onSwitch ? (

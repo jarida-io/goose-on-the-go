@@ -525,6 +525,10 @@ export function createMockPond(options: MockPondOptions = {}, now: () => number 
         turns: { asked: 40 * weeks, answered: 40 * weeks - 1 },
         phones: { paired: 3, test: 0, unseen: 1, with_push_token: 2 },
         stops: weeks,
+        outages: [
+          { kind: 'power' as const, ended_at: new Date(now() - 2 * 86_400_000).toISOString(), lasted_secs: 2 * 3_600 + 5 * 60 },
+          { kind: 'internet' as const, ended_at: new Date(now() - 12 * 86_400_000).toISOString(), lasted_secs: null },
+        ].filter((cut) => Date.parse(cut.ended_at) >= now() - days * 86_400_000),
         android_push_key: true,
         apple_push_key: false,
       };

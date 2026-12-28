@@ -195,6 +195,20 @@ describe('visionStatus and visionConfig', () => {
 
     expect(seen[0]).toMatchObject({ url: 'https://pond.test:4000/api/v1/vision/config', method: 'PUT', body: '{"vision_fps":3}' });
   });
+
+  it('PUTs the whole list of extra cameras, with the delivery settings', async () => {
+    const seen: Seen[] = [];
+    recordInto(seen, '{}');
+    const gate = { id: 'gate', url: 'rtsp://10.0.0.9/live', audio_url: '', listen_for_deliveries: true };
+
+    await api().updateVisionConfig({ vision_listen_for_deliveries: true, vision_audio_url: 'alsa:hw:CARD=C920,DEV=0', vision_extra_cameras: [gate] });
+
+    expect(JSON.parse(seen[0].body as string)).toEqual({
+      vision_listen_for_deliveries: true,
+      vision_audio_url: 'alsa:hw:CARD=C920,DEV=0',
+      vision_extra_cameras: [gate],
+    });
+  });
 });
 
 describe('listCameras', () => {

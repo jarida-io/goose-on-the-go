@@ -28,6 +28,7 @@ import {
 } from '@/models/model-library';
 import { useChoice, useConfirm } from '@/providers/confirm-provider';
 import { tap } from '@/services/haptics';
+import { useRefusal } from '@/view-models/use-caller';
 import { formatContextWindow } from '@/view-models/use-models';
 import { roleLabelKey, useModelLibrary } from '@/view-models/use-model-library';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
@@ -39,6 +40,9 @@ export default function ModelScreen() {
   const choose = useChoice();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const lib = useModelLibrary();
+  const refusal = useRefusal();
+  const cannotChoose = refusal('owner');
+  const cannotKeep = refusal('member');
   const pull = usePullToRefresh(lib.actions.refresh);
   const model = lib.models.find((m) => m.id === id);
 
@@ -61,6 +65,7 @@ export default function ModelScreen() {
   const download = downloadsByModel(lib.downloads).find((d) => d.modelId === pondModelId(model) && d.status !== 'done' && d.status !== 'cancelled');
   const busy = lib.busy === model.id;
   const runnable = model.available !== false;
+  const canOnlyDownload = !working && !downloaded && !builtIn;
 
   const askDownload = () => void askToDownload(model, lib.actions.download, choose, t);
 
@@ -89,12 +94,16 @@ export default function ModelScreen() {
       <SettingsHeader icon="models" tile="purple" title={titleOf(model)} description={model.recommended?.reason || model.description || job} />
 
       {download ? (
-        <SettingsGroup title={t('models.library.section.downloading')}>
-          <DownloadRow download={download} title={titleOf(model)} onControl={(action) => void lib.actions.control(download.modelId, action)} />
+        <SettingsGroup title={t('models.library.section.downloading')} footer={cannotKeep}>
+          <DownloadRow
+            download={download}
+            title={titleOf(model)}
+            onControl={cannotKeep ? undefined : (action) => void lib.actions.control(download.modelId, action)}
+          />
         </SettingsGroup>
       ) : null}
 
-      <SettingsGroup title={t('models.library.section.actions')}>
+      <SettingsGroup title={t('models.library.section.actions')} footer={(canOnlyDownload && !download) || (downloaded && cannotKeep !== cannotChoose) ? cannotKeep : null}>
         {working ? (
           <SettingsRow
             label={t('models.library.using', { job: uses.map((u) => t(roleLabelKey(u))).join(', ') })}
@@ -104,14 +113,14 @@ export default function ModelScreen() {
           <SettingsRow
             label={t('models.library.use', { job })}
             action
-            disabled={busy || !runnable}
-            note={!runnable ? t('models.library.unavailable') : tooBig(model, lib.memory?.budget_mb) ? t('models.library.tooBig') : builtIn ? t('models.library.fetchedByPond') : null}
+            disabled={busy || !runnable || !!cannotChoose}
+            note={cannotChoose ?? (!runnable ? t('models.library.unavailable') : tooBig(model, lib.memory?.budget_mb) ? t('models.library.tooBig') : builtIn ? t('models.library.fetchedByPond') : null)}
             onPress={() => {
               void tap();
               void lib.actions.activate(model);
             }}
           />
-        ) : (
+        ) : cannotKeep ? null : (
           <SettingsRow
             label={size ? `${t('models.library.download')} · ${size}` : t('models.library.download')}
             action
@@ -120,7 +129,7 @@ export default function ModelScreen() {
             onPress={askDownload}
           />
         )}
-        {downloaded && pictures ? (
+        {downloaded && pictures && !(cannotKeep && pictures.state === 'available') ? (
           <SettingsRow
             label={
               pictures.state === 'installed' ? t('models.library.picturesInstalled')
@@ -135,7 +144,7 @@ export default function ModelScreen() {
             }}
           />
         ) : null}
-        {downloaded ? <SettingsRow label={t('models.library.delete')} destructive disabled={busy || working} note={working ? t('models.library.inUse') : null} onPress={() => void askDelete()} /> : null}
+        {downloaded && !cannotKeep ? <SettingsRow label={t('models.library.delete')} destructive disabled={busy || working} note={working ? t('models.library.inUse') : null} onPress={() => void askDelete()} /> : null}
       </SettingsGroup>
 
       <SettingsGroup title={t('models.library.section.facts')}>

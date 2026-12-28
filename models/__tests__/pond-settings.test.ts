@@ -137,12 +137,45 @@ describe('the reliability settings', () => {
   });
 });
 
+// Listening at the door, and the cameras beside the main one: the Pond's defaults, on the Cameras page.
+describe('the delivery settings', () => {
+  const cameras = SETTINGS_PAGES.cameras;
+  const items = cameras.sections.flatMap((section) => section.items);
+
+  it('start where the Pond starts them, with listening off', () => {
+    expect(SAMPLE_SETTINGS).toMatchObject({ vision_listen_for_deliveries: false, vision_audio_url: '', vision_extra_cameras: [] });
+  });
+
+  it('let what comes with packages through by default, as the Pond does', () => {
+    expect(SAMPLE_SETTINGS.vision_event_types).toEqual(expect.arrayContaining(['package', 'package_removed', 'delivery_speech']));
+  });
+
+  it('sit on the Cameras page, the sound address typed as an address', () => {
+    expect(pageKeys(cameras)).toEqual(expect.arrayContaining(['vision_listen_for_deliveries', 'vision_audio_url']));
+    expect(items.find((i) => 'key' in i && i.key === 'vision_audio_url')).toMatchObject({ kind: 'text', address: true });
+    expect(items).toContainEqual({ kind: 'special', id: 'extraCameras' });
+  });
+
+  // It hears everyone near the door, so the household is told that before switching it on.
+  it('say plainly that listening hears passers-by, and that a notice may be needed', () => {
+    expect(lookup('settings.field.vision_listen_for_deliveries.hint')).toMatch(/passers-by/);
+    expect(lookup('settings.field.vision_listen_for_deliveries.hint')).toMatch(/notice/);
+    expect(lookup('settings.footer.deliveries')).toMatch(/Data Protection Act/);
+    expect(lookup('settings.footer.deliveries')).toMatch(/not legal advice/);
+  });
+});
+
 describe('reading the record', () => {
   it('fills what an older Pond leaves out with the defaults', () => {
     const s = readSettings({ assistant_name: 'Kuku', voice_tts_speed: 1.25 });
     expect(s.assistant_name).toBe('Kuku');
     expect(s.voice_tts_speed).toBe(1.25);
     expect(s.network_mode).toBe(SAMPLE_SETTINGS.network_mode);
+  });
+
+  // 2026-11-18: dropped as unknown, so a Pond holding a phone's fix was read as a guess on every start.
+  it('keeps where the home location came from', () => {
+    expect(readSettings({ weather_location_source: 'device' }).weather_location_source).toBe('device');
   });
 
   it('answers the defaults for something that is not a record', () => {

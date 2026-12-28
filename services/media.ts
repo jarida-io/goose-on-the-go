@@ -335,6 +335,37 @@ export async function pickAttachments(
   return out;
 }
 
+export type PortraitSource = 'library' | 'camera';
+
+/**
+ * One picture of a person, as base64 JPEG: the square they kept in the system's own cropping
+ * screen. Null when they backed out; `AttachError` as for an attachment.
+ */
+export async function pickPortrait(source: PortraitSource): Promise<string | null> {
+  const lib = picker();
+  if (!lib) throw new AttachError('chat.composer.needsUpdate');
+  const options = { mediaTypes: ['images' as const], allowsEditing: true, aspect: [1, 1] as [number, number], quality: 1, exif: false };
+  let result: Awaited<ReturnType<Picker['launchCameraAsync']>>;
+  if (source === 'camera') {
+    const permission = await launch(() => lib.requestCameraPermissionsAsync());
+    if (!permission.granted) throw new AttachError('chat.composer.cameraDenied');
+    try {
+      result = await lib.launchCameraAsync({ ...options, cameraType: lib.CameraType.front });
+    } catch {
+      throw new AttachError('chat.composer.cameraUnavailable');
+    }
+  } else {
+    result = await launch(() => lib.launchImageLibraryAsync(options));
+  }
+  if (result.canceled) return null;
+  const shot = result.assets[0];
+  try {
+    return (await prepareImage(shot.uri, shot, 'portrait.jpg')).base64 ?? null;
+  } catch (e) {
+    throw e instanceof AttachError ? e : new AttachError('chat.composer.unreadable');
+  }
+}
+
 /**
  * The message the Pond is sent: what was typed, then each text file's contents
  * under its name. A reader sees only what they typed and the file's chip.

@@ -35,7 +35,7 @@ export default function GooseCartItemScreen() {
   const cart = useCart();
   const pull = usePullToRefresh(cart.actions.reload);
   const item = cart.data.find((i) => i.id === id) ?? null;
-  const state = useContentState({ loading: cart.loading, failed: cart.failed, hasContent: !!item });
+  const state = useContentState({ refused: cart.refused, loading: cart.loading, failed: cart.failed, hasContent: !!item });
   const [checking, setChecking] = useState(false);
   // What the member typed; until then, the target the link already has.
   const [typed, setTarget] = useState<string | null>(null);

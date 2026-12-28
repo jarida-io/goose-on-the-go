@@ -240,16 +240,32 @@ export function writesProfile(step: SetupStep): boolean {
   return step === 'about-you';
 }
 
-/** The whole preference map, since a PATCH replaces it: strings, flags as `"true"`, empties dropped. */
-export function profilePrefs(draft: SetupDraft): Record<string, string> {
-  const raw: Record<string, string> = {
-    [PROFILE_PREF_KEYS.preferredName]: draft.preferredName.trim(),
-    [PROFILE_PREF_KEYS.birthday]: draft.birthday.trim(),
-    [PROFILE_PREF_KEYS.language]: draft.language,
-    [PROFILE_PREF_KEYS.atypicalSpeech]: draft.atypicalSpeech ? 'true' : 'false',
-    [PROFILE_PREF_KEYS.slowSpeech]: draft.slowSpeech ? 'true' : 'false',
+/** The step's answers as the Pond keeps them; '' for a name or birthday not given. */
+function answers(d: SetupDraft): Record<string, string> {
+  return {
+    [PROFILE_PREF_KEYS.preferredName]: d.preferredName.trim(),
+    [PROFILE_PREF_KEYS.birthday]: d.birthday.trim(),
+    [PROFILE_PREF_KEYS.language]: d.language,
+    [PROFILE_PREF_KEYS.atypicalSpeech]: d.atypicalSpeech ? 'true' : 'false',
+    [PROFILE_PREF_KEYS.slowSpeech]: d.slowSpeech ? 'true' : 'false',
   };
-  return Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== ''));
+}
+
+const unanswered = (value: string) => value === '' || value === 'false';
+
+/** The preferences a draft answers, which this phone may later have to take back. */
+export function answeredPrefs(draft: SetupDraft): string[] {
+  return Object.entries(answers(draft)).flatMap(([key, value]) => (unanswered(value) ? [] : [key]));
+}
+
+/**
+ * What About you saves. The Pond merges it into what it holds, and an empty value removes its key.
+ * Setup cannot read the profile, so a blank field or a switch left off may be one the desktop set:
+ * it is sent only when its key is in `sent`, the ones this phone has sent an answer for, since then
+ * the owner took it back. A Pond older than the merge replaces the map and reads both as unset.
+ */
+export function profilePrefs(draft: SetupDraft, sent: ReadonlySet<string> = new Set()): Record<string, string> {
+  return Object.fromEntries(Object.entries(answers(draft)).filter(([key, value]) => !unanswered(value) || sent.has(key)));
 }
 
 export type WakeProblem = 'characters' | 'length' | 'tooShort';

@@ -6,7 +6,7 @@
 import React from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { useInkTheme } from '@jarida/ink/native';
+import { InkSwitch, useInkTheme } from '@jarida/ink/native';
 
 import { GPressable } from '@/components/ui/g-pressable';
 import i18n from '@/services/i18n';
@@ -89,6 +89,7 @@ describe('DevicesWidget', () => {
   const props = {
     devices: [],
     powerById: {},
+    noAccess: new Set<string>(),
     state: 'empty' as const,
     error: null,
     onRetry: jest.fn(),
@@ -102,6 +103,15 @@ describe('DevicesWidget', () => {
     expect(texts(known)).toContain(i18n.t('home.widgets.online', { online: 7, total: 9 }));
     const unknown = await render(<DevicesWidget {...props} online={null} />);
     expect(texts(unknown).some((t) => t.includes('online'))).toBe(false);
+  });
+
+  it('says a device this phone may not use is that, with its switch greyed out', async () => {
+    const lamp: Device = { id: 'lamp', name: 'Lamp', is_online: true, capabilities: ['power'] };
+    const tree = await render(
+      <DevicesWidget {...props} devices={[lamp]} noAccess={new Set(['lamp'])} state="ready" online={null} />,
+    );
+    expect(texts(tree)).toContain(i18n.t('devices.noAccess'));
+    expect(tree.root.findByType(InkSwitch).props.disabled).toBe(true);
   });
 
   /** The words under a tile's name, and the colour they are drawn in. */

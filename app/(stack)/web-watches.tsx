@@ -8,25 +8,33 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { InkButton, InkCard, InkChoice, InkEmptyState, InkInput, InkNotice, InkSheet, InkSpinner, InkText, InkTextArea } from '@/components/ui/ink';
+import { Labelled } from '@/components/goose/labelled';
 
 import { GIcon } from '@/components/ui/g-icon';
 import { GPressable } from '@/components/ui/g-pressable';
+import { NotLinked } from '@/components/patterns/not-linked';
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import type { WebWatch } from '@/models/web-watches';
 import { selectionTick } from '@/services/haptics';
+import type { TranslationKey } from '@/services/i18n';
+import { useRefusal } from '@/view-models/use-caller';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { useWebWatches } from '@/view-models/use-web-watches';
 
-const CADENCE_OPTIONS = [
-  { hours: 1, label: 'Hourly' },
-  { hours: 6, label: 'Every 6h' },
-  { hours: 24, label: 'Daily' },
-  { hours: 168, label: 'Weekly' },
-] as const;
+const CADENCE_OPTIONS: { hours: number; labelKey: TranslationKey }[] = [
+  { hours: 1, labelKey: 'schedule.form.hourly' },
+  { hours: 6, labelKey: 'webWatchPages.every6h' },
+  { hours: 24, labelKey: 'schedule.form.daily' },
+  { hours: 168, labelKey: 'schedule.form.weekly' },
+];
 
 export default function WebWatchesScreen() {
+  return useRefusal()('linked') ? <NotLinked /> : <WebWatches />;
+}
+
+function WebWatches() {
   const { t } = useTranslation();
   const styles = useThemedStyles(makeStyles);
   const { data, loading, error, actions } = useWebWatches();
@@ -71,7 +79,7 @@ export default function WebWatchesScreen() {
       >
         <InkText size="sm" tone="secondary">{t('webWatches.intro')}</InkText>
         <InkButton variant="primary" icon="bell" onPress={() => setAdding(true)} style={styles.addBtn}>
-          Notify Me
+          {t('webWatchPages.notifyMe')}
         </InkButton>
         {loading && data.watches.length === 0 ? <InkSpinner label={t('webWatches.loading')} /> : null}
         {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
@@ -99,33 +107,39 @@ export default function WebWatchesScreen() {
         ))}
       </ScrollView>
 
-      <InkSheet open={adding} onClose={() => setAdding(false)} title="Notify Me" scroll>
+      <InkSheet open={adding} onClose={() => setAdding(false)} title={t('webWatchPages.notifyMe')} scroll>
         <View style={styles.sheet}>
           <View style={styles.hero}>
             <GIcon name="bell" size={28} />
-            <InkText size="sm" tone="secondary">
-              Goose can let you know when a website updates the content you are interested in.
-            </InkText>
+            <View style={styles.heroWords}>
+              <InkText size="sm" tone="secondary">
+                {t('webWatchPages.notifyIntro')}
+              </InkText>
+            </View>
           </View>
-          <InkInput
-            label="Website URL (optional)"
-            value={url}
-            onChange={setUrl}
-            placeholder="Leave blank to search the internet, or paste https://..."
-          />
-          <InkTextArea
-            label="What should Goose look for?"
-            value={lookingFor}
-            onChange={setLookingFor}
-            placeholder="Describe what you want or a change... (e.g. PS5 Pro in stock in Kenya, price drops)"
-            rows={3}
-            maxRows={5}
-          />
-          <InkText size="sm" weight="semibold">Check frequency</InkText>
+          <Labelled label={t('webWatches.urlLabel')}>
+            <InkInput
+              label={t('webWatches.urlLabel')}
+              value={url}
+              onChange={setUrl}
+              placeholder={t('webWatchPages.urlPlaceholder')}
+            />
+          </Labelled>
+          <Labelled label={t('webWatches.lookingForLabel')}>
+            <InkTextArea
+              label={t('webWatches.lookingForLabel')}
+              value={lookingFor}
+              onChange={setLookingFor}
+              placeholder={t('webWatchPages.lookForPlaceholder')}
+              rows={3}
+              maxRows={5}
+            />
+          </Labelled>
+          <InkText size="sm" weight="semibold">{t('webWatchPages.frequency')}</InkText>
           <View style={styles.chips}>
             {CADENCE_OPTIONS.map((opt) => (
               <InkChoice key={opt.hours} selected={intervalHours === opt.hours} onSelect={() => setIntervalHours(opt.hours)}>
-                {opt.label}
+                {t(opt.labelKey)}
               </InkChoice>
             ))}
           </View>
@@ -136,7 +150,7 @@ export default function WebWatchesScreen() {
             disabled={!lookingFor.trim() || saving}
             onPress={() => void submit()}
           >
-            Start Watching
+            {t('webWatchPages.start')}
           </InkButton>
         </View>
       </InkSheet>
@@ -152,5 +166,6 @@ const makeStyles = (c: ThemeColors) =>
     addBtn: { alignSelf: 'flex-start' },
     sheet: { gap: Spacing.md, paddingBottom: Spacing.xl },
     hero: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+    heroWords: { flex: 1 },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   });

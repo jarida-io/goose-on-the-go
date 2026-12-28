@@ -11,7 +11,9 @@ import { deviceTimeZone } from '@/models/schedule';
 import { useServer } from '@/providers/server-provider';
 import { ApiError, api } from '@/services/api-client';
 import i18n from '@/services/i18n';
+import { useRereadForRole } from './use-caller';
 import { useLive } from './use-live';
+import { useScheduleWithheld } from './use-schedule-makers';
 
 /** A brief is written once a day or so, so a read every few minutes while in front is plenty. */
 export const BRIEFS_MS = 5 * 60_000;
@@ -43,6 +45,7 @@ export interface UseBriefs {
 export function useBriefs(): UseBriefs {
   const { hydrated, isScreenReal } = useServer();
   const real = isScreenReal('schedule');
+  const withheld = useScheduleWithheld();
   const [briefs, setBriefs] = useState<Brief[]>([]);
   const [asking, setAsking] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -55,7 +58,10 @@ export function useBriefs(): UseBriefs {
       return;
     }
     try {
-      const prompts = (await api.listSchedules()).filter((s) => s.kind.type === 'agent_prompt').slice(0, BRIEF_SCHEDULES);
+      // One the Pond keeps back from this phone has no words to show, and its runs would be refused.
+      const prompts = (await api.listSchedules())
+        .filter((s) => s.kind.type === 'agent_prompt' && !withheld(s))
+        .slice(0, BRIEF_SCHEDULES);
       // A schedule whose runs cannot be read has no brief to show; the others still do.
       const runs = await Promise.all(prompts.map((s) => api.listScheduleRuns(s.id, BRIEF_RUNS).catch(() => [])));
       const written = prompts
@@ -70,9 +76,10 @@ export function useBriefs(): UseBriefs {
     } finally {
       setLoading(false);
     }
-  }, [real]);
+  }, [real, withheld]);
 
   useLive(refresh, BRIEFS_MS, hydrated);
+  useRereadForRole(refresh);
 
   const startMorningNews = useCallback(async () => {
     setStarting(true);

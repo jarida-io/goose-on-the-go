@@ -20,6 +20,19 @@ const ADVERT_MASK = 'ffffffff-ffff-ffff-ffff-ffffffff0000';
 export const RX_UUID = '72172de5-d65e-47ad-857d-1b9dd7623d33';
 export const TX_UUID = '1065b140-d075-431c-b981-7e1a735960cb';
 
+/**
+ * The Pond's classic Bluetooth service (pond-setup-channel.md, "Classic Bluetooth"): the same
+ * channel, for a phone already paired with the Pond in its Bluetooth settings. Android only; iOS
+ * gives an app no classic Bluetooth.
+ */
+export const CLASSIC_SERVICE_UUID = '9c261256-10c4-423a-9244-c5dbbd9e342c';
+/** Marks a peripheral reached over classic Bluetooth rather than BLE. */
+const CLASSIC_PREFIX = 'classic:';
+
+export function isClassic(peripheral: string): boolean {
+  return peripheral.startsWith(CLASSIC_PREFIX);
+}
+
 /** Bluetooth could not be opened to a Pond: out of range, switched off, or it refused the link. */
 export class BleUnreachableError extends Error {
   constructor(cause: unknown) {
@@ -55,6 +68,8 @@ interface PondBleModule {
   connect(id: string, service: string, rx: string, tx: string): Promise<{ writeSize: number }>;
   write(id: string, value: string): Promise<void>;
   disconnect(id: string): Promise<void>;
+  bondedPonds?(service: string): Promise<string[]>;
+  connectClassic?(id: string, service: string): Promise<{ writeSize: number }>;
 }
 
 const native = (NativeModules.PondBle ?? null) as PondBleModule | null;
@@ -128,7 +143,24 @@ export async function scanForPonds(
   };
 }
 
-/** Connect to one advertiser and hand back its setup service as an ordered byte link. */
+/** Paired devices that could be a Pond, for {@link connectPond}; the likeliest first. Empty where classic Bluetooth is not offered. */
+export async function bondedPonds(): Promise<string[]> {
+  if (!native?.bondedPonds) return [];
+  try {
+    return await native.bondedPonds(CLASSIC_SERVICE_UUID);
+  } catch (e) {
+    console.warn('[ble] paired devices could not be read', { error: String(e) });
+    return [];
+  }
+}
+
+async function open(module: PondBleModule, peripheral: string): Promise<{ writeSize: number }> {
+  if (!isClassic(peripheral)) return module.connect(peripheral, SETUP_SERVICE_UUID, RX_UUID, TX_UUID);
+  if (!module.connectClassic) throw new Error('Classic Bluetooth is not available in this build');
+  return module.connectClassic(peripheral, CLASSIC_SERVICE_UUID);
+}
+
+/** Connect to one advertiser or paired Pond and hand back its setup service as an ordered byte link. */
 export async function connectPond(peripheral: string): Promise<SetupLink> {
   if (!native) throw new Error('Bluetooth is not available in this build');
   const source = events();
@@ -156,7 +188,7 @@ export async function connectPond(peripheral: string): Promise<SetupLink> {
   ];
   let writeSize: number;
   try {
-    ({ writeSize } = await native.connect(peripheral, SETUP_SERVICE_UUID, RX_UUID, TX_UUID));
+    ({ writeSize } = await open(native, peripheral));
   } catch (e) {
     closed = true;
     subs.forEach((s) => s?.remove());

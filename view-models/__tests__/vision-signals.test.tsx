@@ -9,10 +9,11 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { SAMPLE_SETTINGS } from '@/models/pond-settings';
 import { api } from '@/services/api-client';
 import type { FacePerson, PondSettings } from '@/services/types';
+import { setCaller } from '@/view-models/use-caller';
 import { useVisionSignals, type UseVisionSignals } from '@/view-models/use-vision-signals';
 
 jest.mock('@/services/pond-trust', () => ({ assertPondTrust: jest.fn().mockResolvedValue(undefined) }));
-jest.mock('@/services/api-client', () => ({ api: { listCameras: jest.fn() } }));
+jest.mock('@/services/api-client', () => ({ ApiError: class extends Error {}, api: { listCameras: jest.fn() } }));
 
 const server = { hydrated: true };
 jest.mock('@/providers/server-provider', () => ({ useServer: () => ({ hydrated: server.hydrated }) }));
@@ -55,15 +56,22 @@ beforeEach(() => {
 
 afterEach(async () => {
   for (const tree of mounted.splice(0)) await act(async () => tree.unmount());
+  setCaller(undefined);
 });
 
 it('offers each signal, then each person by name', async () => {
   const m = await mount();
   expect(m.vm.options.map((o) => o.value)).toEqual([
-    '', 'motion', 'person', 'pet', 'vehicle', 'package', 'face_detected', 'face_recognized', 'face_unknown', 'face:amina',
+    '', 'motion', 'person', 'pet', 'vehicle', 'package', 'package_removed', 'delivery_speech', 'face_detected', 'face_recognized', 'face_unknown', 'face:amina',
   ]);
   expect(m.vm.options.at(-1)?.label).toBe('Amina');
   expect(m.vm.nameOf('amina')).toBe('Amina');
+});
+
+it('does not ask a guest’s Pond which cameras there are', async () => {
+  setCaller({ memberId: 'sam', role: 'guest' });
+  await mount();
+  expect(pond.listCameras).not.toHaveBeenCalled();
 });
 
 it('marks a kind the pond is not watching for', async () => {

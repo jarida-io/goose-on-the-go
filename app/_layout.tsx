@@ -3,7 +3,7 @@
  * and wraps the app tree with ThemeProvider + ServerProvider.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConnectionStatus } from '@/components/patterns/connection-status';
 import { NotificationsProvider } from '@/providers/notifications-provider';
 import { ThemeProvider, useTheme } from '@/providers/theme-provider';
+import { inkTheme } from '@/constants/colors';
 // Registers the app's icons with Ink. Imported for the side effect: on native
 // every Ink `icon=` slot draws an empty gap until something is registered.
 import '@/components/ui/ink-icons';
@@ -41,11 +42,12 @@ import { loadPhonePlacePreference } from '@/services/phone-place';
 import { phoneWakeSupported } from '@/services/phone-wake';
 import { followWakePhrase, installPhoneWake } from '@/services/phone-wake-pond';
 import { loadReplyNoticePreference } from '@/services/reply-notices';
-import { offerHomeLocationOnce } from '@/services/home-location';
-import { showSnackbar } from '@/services/snackbar';
+import { useCallerReader } from '@/view-models/use-caller';
 import { usePondSettings, type UsePondSettings } from '@/view-models/use-pond-settings';
 import { useCaptureSync } from '@/view-models/use-capture-sync';
+import { useHomeLocationSync } from '@/view-models/use-home-location-sync';
 import { installMediaLibraryCapture } from '@/services/media-library-capture';
+import { rememberPondName } from '@/services/pond-name';
 
 // Before any screen or the capture sync reads the library; installing it asks the member nothing.
 installMediaLibraryCapture();
@@ -143,6 +145,11 @@ export default function RootLayout() {
  */
 function PondSettingsSync() {
   const pond = usePondSettings();
+  const { pairedPin } = useServer();
+  const name = pond.settings?.home_name;
+  useEffect(() => {
+    if (pairedPin && name !== undefined) void rememberPondName(pairedPin, name);
+  }, [pairedPin, name]);
   return (
     <>
       <HomeLocationSync pond={pond} />
@@ -151,32 +158,9 @@ function PondSettingsSync() {
   );
 }
 
-/**
- * Offers to give the Pond this phone's location when the phone reaches it at home and the Pond's
- * location is still a guess (a town's centre from its time zone or a typed name), where location is
- * already allowed. Nothing leaves the phone until the person takes the offer. Away from home it does
- * nothing, and the Pond would refuse it anyway (`services/home-location.ts`). Draws nothing.
- */
+/** Gives the Pond this phone's location while it has none. Draws nothing. */
 function HomeLocationSync({ pond }: { pond: UsePondSettings }) {
-  const { t } = useTranslation();
-  const { connectionState, isScreenReal } = useServer();
-  const loaded = pond.settings !== null;
-  const source = pond.settings?.weather_location_source ?? '';
-  const hasLocation =
-    (pond.settings?.weather_latitude != null && pond.settings?.weather_longitude != null) ||
-    Boolean(pond.settings?.weather_location_name?.trim());
-  const { refresh } = pond.actions;
-  const atHome = connectionState === 'local' && isScreenReal('settings');
-  useEffect(() => {
-    if (!loaded || !atHome || source === 'manual' || source === 'device' || hasLocation) return;
-    const ask = () =>
-      new Promise<boolean>((resolve) => {
-        showSnackbar({ message: t('settings.location.offer'), action: { label: t('settings.location.offerUse'), onPress: () => resolve(true) } });
-      });
-    void offerHomeLocationOnce(ask).then((applied) => {
-      if (applied) void refresh();
-    });
-  }, [loaded, atHome, source, hasLocation, refresh, t]);
+  useHomeLocationSync(pond);
   return null;
 }
 
@@ -199,6 +183,12 @@ function PhoneWakeSync({ phrase }: { phrase: string | undefined }) {
  */
 function CaptureSync() {
   useCaptureSync();
+  return null;
+}
+
+/** Reads who this phone acts as on the Pond, once for every screen that asks. Draws nothing. */
+function CallerSync() {
+  useCallerReader();
   return null;
 }
 
@@ -255,12 +245,15 @@ function RootStack() {
  */
 function ThemedApp() {
   const { isDark, accent } = useTheme();
+  // Built here rather than from `scheme` and `accent` props, so the raised controls' edge follows the
+  // accent too (`inkTheme`).
+  const ink = useMemo(() => inkTheme(isDark ? 'dark' : 'light', accent), [isDark, accent]);
   // Ink cannot measure the notch or the home indicator itself; told once here,
   // every sheet, toast and bar clears them.
   const insets = useSafeAreaInsets();
   return (
     <NavThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
-      <InkProvider scheme={isDark ? 'dark' : 'light'} accent={accent} insets={insets}>
+      <InkProvider theme={ink} insets={insets}>
         {/* Inside Ink because the dialog and the snackbar draw with its theme; around every screen
             so any of them can ask. */}
         <SnackbarProvider>
@@ -268,6 +261,7 @@ function ThemedApp() {
             <ConnectionStatus />
             <PondSettingsSync />
             <CaptureSync />
+            <CallerSync />
             <RootStack />
             <StatusBar style={isDark ? 'light' : 'dark'} />
           </ConfirmProvider>

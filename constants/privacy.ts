@@ -87,6 +87,12 @@ export const PRIVACY_GROUPS: PrivacyGroup[] = [
         titleKey: 'privacy.facesTitle',
         bodyKey: 'privacy.facesBody',
       },
+      {
+        id: 'checkIns',
+        icon: 'checklist',
+        titleKey: 'privacy.checkInsTitle',
+        bodyKey: 'privacy.checkInsBody',
+      },
     ],
   },
   {

@@ -32,6 +32,14 @@ describe('claiming over Bluetooth', () => {
     expect(held.channel.isClosed).toBe(false);
   });
 
+  it('takes the card id from hello when a paired device made no claim about it', async () => {
+    const pond = fakePond();
+    const hold = jest.fn<void, [HeldSetup]>();
+    const claim = bleClaim(nearby({ id: '', peripheral: 'classic:AA:BB' }), { connect: jest.fn().mockResolvedValue(pond.link), hold }, random);
+    expect((await claim.claim(input)).accepted).toBe(true);
+    expect(hold.mock.calls[0][0]).toMatchObject({ cardId: 'c1cd', peripheral: 'classic:AA:BB' });
+  });
+
   it('keeps one session across a wrong code and the retry', async () => {
     const pond = fakePond();
     const connect = jest.fn().mockResolvedValue(pond.link);

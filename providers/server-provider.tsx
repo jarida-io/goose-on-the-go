@@ -22,7 +22,7 @@ import { findPondAt, findPondByHost } from '@/services/discovery';
 import { parseConnectionProfile, tunnelChange, validPin, isInsecureDevOrigin, isLocalPairingUrl, type ConnectionOutage, type ConnectionProfile } from '@/models/connection';
 import i18n from '@/services/i18n';
 import { stayConnectedEnabled } from '@/services/background-connection';
-import { cancelRemoteAccess, pauseRemoteAccess, remoteNodeRunning, restoreRemoteAccess, resumeRemoteAccess } from '@/services/remote-access';
+import { cancelRemoteAccess, firstReach, hostsNetwork, pauseRemoteAccess, remoteNodeRunning, restoreRemoteAccess, resumeRemoteAccess } from '@/services/remote-access';
 import { getInstallId } from '@/services/install-id';
 import { canBeat, HEARTBEAT_MS } from '@/services/heartbeat';
 
@@ -236,7 +236,7 @@ export function ServerProvider({ children }: PropsWithChildren) {
   const tokenWrite = useRef<Promise<void>>(Promise.resolve());
   const environment = useRef({ cellular: false, active: AppState.currentState === 'active' });
   const manager = useMemo(() => new ConnectionManager({
-    probe, trust, routes: rememberedRoutes, remoteReady: remoteNodeRunning,
+    probe, trust, routes: rememberedRoutes, remoteReady: remoteNodeRunning, hostsNetwork,
     discover: async (host, port) => (await findPondByHost(host, port))?.url ?? null,
     changed: (next) => {
       console.info('[connection]', next.state);
@@ -297,6 +297,8 @@ export function ServerProvider({ children }: PropsWithChildren) {
     await tokenWrite.current.catch(() => undefined);
     await SecureStorage.remove('pondIdentity');
     await SecureStorage.remove('sessionToken'); await SecureStorage.remove('refreshToken');
+    // Its grant to ask the coordinator about this Pond: about this Pond, and wrong for the next one.
+    await SecureStorage.remove('pondStatusGrant');
     await Storage.remove('connectionProfile'); await Storage.remove('serverUrl');
     // When this Pond would drop remote access: a date about it, and wrong for the next one.
     await Storage.remove('remoteLapsesAt');
@@ -694,7 +696,7 @@ export function ServerProvider({ children }: PropsWithChildren) {
         await tokenWrite.current;
         await manager.configure(profile, current.identity.pin);
         // Native trust and the allowlisted proxy must prove the same Pond before saving opt-in.
-        if (url && !await probe(url)) throw new Error(i18n.t('remote.failed'));
+        if (url && !await firstReach(() => probe(url), check)) throw new Error(i18n.t('remote.failed'));
         check();
         if (op !== operation.current || staged.current) throw new Error(i18n.t('remote.cancelled'));
         saved.current = await commitPairedProfile(current, { identity: current.identity, profile });

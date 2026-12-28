@@ -289,5 +289,7 @@ describe('the reliability report', () => {
     expect(week).toMatchObject({ days: 7, apple_push_key: false, android_push_key: true });
     expect(month.days).toBe(30);
     expect(month.notices.queued).toBeGreaterThan(week.notices.queued);
+    expect(week.outages?.map((cut) => cut.kind)).toEqual(['power']);
+    expect(month.outages?.map((cut) => cut.kind)).toEqual(['power', 'internet']);
   });
 });

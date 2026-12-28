@@ -6,9 +6,11 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
+import type { Caller } from '@/models/caller';
 import { SAMPLE_SETTINGS } from '@/models/pond-settings';
 import { ApiError, api } from '@/services/api-client';
 import type { PondSettings } from '@/services/types';
+import { setCaller } from '@/view-models/use-caller';
 import { resetPondSettingsStore, usePondSettings, type UsePondSettings } from '@/view-models/use-pond-settings';
 
 jest.mock('@/services/pond-trust', () => ({ assertPondTrust: jest.fn().mockResolvedValue(undefined) }));
@@ -67,6 +69,7 @@ const record = (patch: Partial<PondSettings> = {}): PondSettings => ({ ...SAMPLE
 
 beforeEach(() => {
   jest.clearAllMocks();
+  setCaller(undefined);
   resetPondSettingsStore();
   server.hydrated = true;
   server.real = true;
@@ -231,4 +234,69 @@ it('works on the Pond’s defaults on mock, and asks the Pond nothing', async ()
   expect(pond.getSettings).not.toHaveBeenCalled();
   expect(pond.updateSettings).not.toHaveBeenCalled();
   await m.unmount();
+});
+
+describe('who the settings were read for', () => {
+  const MEMBER: Caller = { memberId: 'liz', role: 'member' };
+  const gate = { id: 'gate', url: 'rtsp://10.0.0.9/live', audio_url: '', listen_for_deliveries: false };
+  const whole = record({ prompt_addendum: 'Speak plainly.', vision_extra_cameras: [gate] });
+  const blanked = record({ prompt_addendum: '', vision_extra_cameras: [] });
+
+  it.each([
+    ['a guest', { memberId: 'sam', role: 'guest' }],
+    ['a phone linked to nobody', { memberId: null, role: null }],
+  ] as [string, Caller][])('never gives a member the blanks %s was shown, to save back', async (_who, visitor) => {
+    setCaller(visitor);
+    pond.getSettings.mockResolvedValueOnce(blanked);
+    const m = await mount();
+    expect(m.vm.settings?.prompt_addendum).toBe('');
+
+    const answer = deferred<PondSettings>();
+    pond.getSettings.mockReturnValueOnce(answer.promise);
+    await act(async () => setCaller(MEMBER));
+    expect(m.vm.settings).toBeNull();
+    expect(m.vm.loading).toBe(true);
+    await act(async () => answer.resolve(whole));
+    expect(m.vm.settings?.vision_extra_cameras).toEqual([gate]);
+    await m.unmount();
+  });
+
+  it('drops what a member read once the phone is a guest’s, even when the new read fails', async () => {
+    setCaller(MEMBER);
+    pond.getSettings.mockResolvedValueOnce(whole);
+    const m = await mount();
+    expect(m.vm.settings?.prompt_addendum).toBe('Speak plainly.');
+    pond.getSettings.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => setCaller({ memberId: 'sam', role: 'guest' }));
+    expect(m.vm.settings).toBeNull();
+    expect(m.vm.failed).toBe(true);
+    await m.unmount();
+  });
+
+  it('does not take the answer to a member’s save for a guest', async () => {
+    setCaller(MEMBER);
+    pond.getSettings.mockResolvedValueOnce(whole);
+    const m = await mount();
+    const saved = deferred<PondSettings>();
+    pond.updateSettings.mockReturnValueOnce(saved.promise);
+    act(() => void m.vm.actions.update('mic_enabled', false));
+    pond.getSettings.mockResolvedValueOnce(blanked);
+    await act(async () => setCaller({ memberId: 'sam', role: 'guest' }));
+    await act(async () => saved.resolve(whole));
+    expect(m.vm.settings?.prompt_addendum).toBe('');
+    await m.unmount();
+  });
+
+  it('reads once for all the pages that are open, and not again between two members', async () => {
+    setCaller(MEMBER);
+    const a = await mount();
+    const b = await mount();
+    pond.getSettings.mockClear();
+    await act(async () => setCaller({ memberId: 'jerry', role: 'owner' }));
+    expect(pond.getSettings).not.toHaveBeenCalled();
+    await act(async () => setCaller({ memberId: 'sam', role: 'guest' }));
+    expect(pond.getSettings).toHaveBeenCalledTimes(1);
+    await a.unmount();
+    await b.unmount();
+  });
 });

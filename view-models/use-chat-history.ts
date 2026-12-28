@@ -38,6 +38,8 @@ import { showSnackbar } from '@/services/snackbar';
 import { Storage } from '@/services/storage';
 import { matchesQuery } from '@/utils/search';
 import { describeApiError, logFailure } from '@/view-models/describe-error';
+import { useCaller } from '@/view-models/use-caller';
+import type { Caller } from '@/models/caller';
 import type { SessionMessage, SessionSummary } from '@/services/types';
 import { readNote } from '@/models/message-note';
 import { readReportImage } from '@/models/web-watches';
@@ -60,7 +62,16 @@ export type HistoryFilter = 'all' | 'chats' | 'routines';
 /** Where the conversations shown were begun. `scheduled` is what the schedules reported, read from the Goose thread. */
 export type HistoryTab = 'all' | 'phone' | 'room' | 'scheduled' | 'other';
 
-export const HISTORY_TABS: readonly HistoryTab[] = ['all', 'phone', 'room', 'scheduled', 'other'];
+const HISTORY_TABS: readonly HistoryTab[] = ['all', 'phone', 'room', 'scheduled', 'other'];
+const UNLINKED_TABS: readonly HistoryTab[] = ['all', 'phone'];
+
+/**
+ * The tabs that can hold something for whoever has this phone. One linked to nobody reads only what
+ * was begun on it. A guest keeps the room: what they said there is theirs once the Pond knows their voice.
+ */
+export function tabsFor(caller: Caller | undefined): readonly HistoryTab[] {
+  return caller?.role === null ? UNLINKED_TABS : HISTORY_TABS;
+}
 
 /**
  * What each tab asks the Pond for. `here` is what this phone began and `elsewhere` what another
@@ -527,6 +538,8 @@ export interface UseChatHistory {
     filter: HistoryFilter;
     /** Where the conversations shown were begun. This phone, every time the wall is opened. */
     tab: HistoryTab;
+    /** The tabs to offer; `tab` is always one of them. */
+    tabs: readonly HistoryTab[];
     /** The layout last chosen on this device; the wall until one has been. */
     view: HistoryView;
   };
@@ -573,7 +586,9 @@ interface TabRows {
 
 export function useChatHistory(): UseChatHistory {
   const { t, i18n } = useTranslation();
-  const [tab, setTabState] = useState<HistoryTab>('phone');
+  const tabs = tabsFor(useCaller());
+  const [chosen, setTabState] = useState<HistoryTab>('phone');
+  const tab = tabs.includes(chosen) ? chosen : 'phone';
   // Each tab as it was last read, so going back to one shows it at once while it is read again.
   const [rows, setRows] = useState<Partial<Record<HistoryTab, TabRows>>>({});
   // Two, because they end differently: a load failure ends when a load works,
@@ -697,13 +712,16 @@ export function useChatHistory(): UseChatHistory {
       setLoadReason(null);
       void load();
     },
-    [load],
+    [load, setTabState],
   );
 
   useEffect(() => {
     if (!hydrated) return;
     void load();
   }, [hydrated, load]);
+
+  // The Pond said whose phone this is after a tab it has nothing for was opened.
+  useEffect(() => setTab(tab), [setTab, tab]);
 
   // A finished turn can rename its conversation and gives it a preview, so a
   // wall on screen reads the list again. One off screen does on its way back.
@@ -827,7 +845,7 @@ export function useChatHistory(): UseChatHistory {
   }, [cards, now, i18n.language, t]);
 
   return {
-    data: { cards, sections, total: all.length, query, filter, tab, view: view ?? 'grid' },
+    data: { cards, sections, total: all.length, query, filter, tab, tabs, view: view ?? 'grid' },
     loading: (held === null && !loadFailed) || view === null,
     failed: loadFailed && held === null,
     error: held === null ? loadReason : null,

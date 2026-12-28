@@ -23,7 +23,7 @@ export default function GooseSpecialistsScreen() {
   const { hub } = useHub();
   const vm = useSpecialists();
   const pull = usePullToRefresh(vm.actions.reload);
-  const state = useContentState({ loading: vm.loading, failed: vm.failed, hasContent: vm.data.length > 0 });
+  const state = useContentState({ refused: vm.refused, loading: vm.loading, failed: vm.failed, hasContent: vm.data.length > 0 });
 
   return (
     <ScreenScroll pull={pull} gap={Spacing.lg}>

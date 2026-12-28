@@ -60,6 +60,11 @@ That includes what you choose to give Goose: what you type, what you say when yo
 it, the photos and files you attach, and, when you ask for a ride fare, where you are. Each
 of these is described in its own section below.
 
+If you turn on check-ins, it also includes what you answer about your sleep, energy, mood and
+pain, and any note you add. Your Pond keeps those for you alone: only a phone linked to you can
+open them, Goose does not use them in conversations or remember them, and you can delete one day or
+all of them on the same screen. Your phone keeps no copy.
+
 Your Pond is your hardware, in your home. Data that reaches it has not left your household,
 and we have no access to it.
 
@@ -150,14 +155,17 @@ The app does not use the microphone in the background for anything else.
 
 ## Camera, photos and files
 
-The app uses your camera for two things.
+The app uses your camera for three things.
 
 - **Reading QR codes:** the pairing code your Pond displays, and the setup code on a
   smart-home device you are adding. The code is read on your phone. No photograph is saved,
   and no image is sent anywhere.
 - **Taking a photo to send to Goose,** when you choose to.
+- **Taking a profile picture,** when you choose to. Your Pond keeps it and shows it on the
+  phones and dashboard paired with it, until you change it or remove it.
 
-You can also pick photos from your library, or files, to send to Goose. The app sees only
+You can also pick photos from your library, or files, to send to Goose, and a photo for a
+profile picture. The app sees only
 the photos and files you pick, never your whole library. Before a photo is sent it is made
 smaller and saved afresh as a new picture, which leaves out its location and the other
 details a camera records about it. A text file is read on your phone and sent as part of
@@ -177,9 +185,10 @@ directly; it does not pass through us, and your phone does not keep it after the
 
 **Where home is.** Your Pond has no GPS, so on its own it only knows the city its time zone
 names. When your phone reaches your Pond on your home network, and you have already allowed
-the app to use your location, the app offers to tell your Pond where home is if your Pond's
-location is still only a guess, and does so only if you accept. You can also ask for it with Find
-my location in the app. Your phone names the place using its own map service (Google's on
+the app to use your location, the app tells your Pond where home is if your Pond's location is
+still only a guess, and then says where your Pond now is. It does not ask again: allowing the app
+your location is the answer. It never asks for location to do this, and never replaces a place
+you set. You can also ask for it with Find my location in the app. Your phone names the place using its own map service (Google's on
 Android, Apple's on iPhone), which is the same service that gives your phone its location. Your Pond keeps the place to about
 110 metres, which is enough for the weather and nearby results, and not your exact house. Your
 Pond refuses this from a phone that is not on your home network, so a phone away from home can

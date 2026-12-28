@@ -110,6 +110,17 @@ export function mergeNearby(
   return [...byId.values()].sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999) || a.id.localeCompare(b.id));
 }
 
+/**
+ * Every Pond heard over Bluetooth, one row per card id, whether or not this network lists it. The
+ * rescue screen reads this one: the network's list can still hold a Pond that has just lost its
+ * Wi-Fi, and {@link mergeNearby} leaves out a Pond listed there as set up.
+ */
+export function heardOverBluetooth(
+  ble: ReadonlyMap<string, BleSightingLike & { seenAt: number }>,
+): NearbyPond[] {
+  return mergeNearby(ble, []);
+}
+
 /** Finds the loudest matching BLE sighting for a set-up Pond's `setupId`. */
 export function bleTargetFor(
   setupId: string | null | undefined,

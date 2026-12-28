@@ -24,13 +24,16 @@ import { Linking, Platform } from 'react-native';
 
 import { router } from 'expo-router';
 
+import type { Need } from '@/models/caller';
+
 import { api, ApiError } from './api-client';
 import i18n from './i18n';
 import { markdownToPlain } from './markdown';
 
-import { linkFromData, openRouteFromData, rideOfferFromData, screenPath, type OpenRoute } from './notification-link';
+import { leadsMorning, linkFromData, needOf, noticeData, openRouteFromData, rideOfferFromData, screenPath, type OpenRoute } from './notification-link';
 import { answerFrom, categoryFor, handleTodoResponse, promptData, promptFromData, registerTodoCategories, type Prompt } from './todo-prompts';
 import type { ServerNotification } from './notification-stream';
+import { isHouseholdNotice } from './household-notices';
 import { noteWakeTap, watchWakeTaps } from './wake-alert';
 import { wakePingOfNotification } from './wake-ping';
 
@@ -192,7 +195,7 @@ export function configureLocalNotifications(): Promise<void> {
  *
  * Failure is logged rather than thrown: the caller is a stream handler, and a
  * notification that could not be presented must not take the stream down with
- * it. It is still kept in the provider's list either way. Resolves whether it
+ * it. The Pond keeps it for the notifications list either way. Resolves whether it
  * reached the shade, for a caller that must not acknowledge one that did not.
  */
 export async function presentLocally(notification: ServerNotification): Promise<boolean> {
@@ -201,7 +204,8 @@ export async function presentLocally(notification: ServerNotification): Promise<
     const Notifications = notifications;
     if (!Notifications) return false; // Expo Go: see notifications-module.ts
     // A question Goose asks about a to-do carries its own buttons, answered without opening the app.
-    const buttons = categoryFor(notification.data);
+    const about = noticeData(notification);
+    const buttons = categoryFor(about);
     await Notifications.scheduleNotificationAsync({
       // The server's own id, so the same notification arriving over both the
       // stream and a remote push replaces itself instead of duplicating.
@@ -214,8 +218,10 @@ export async function presentLocally(notification: ServerNotification): Promise<
         data: {
           id: notification.id,
           category: notification.category,
-          ...linkData(notification.data),
-          ...promptData(notification.data),
+          // Read back if this phone stops being shown them: see `dismissHouseholdNotices`.
+          ...(isHouseholdNotice(notification) ? { household: true } : {}),
+          ...linkData(about),
+          ...promptData(about),
         },
         ...(buttons ? { categoryIdentifier: buttons } : {}),
       },
@@ -237,10 +243,11 @@ export async function presentLocally(notification: ServerNotification): Promise<
 
 /**
  * The fields to store on a shade notification for its tap: a link or a ride
- * offer, and a screen to open. Empty when it carries none of them.
+ * offer, and a screen to open. Empty when it carries none of them. A notice that
+ * leads a quiet-hours summary keeps saying so, or its tap would read as the list's.
  */
 function linkData(data: unknown): Record<string, unknown> {
-  return { ...actionData(data), ...openData(data) };
+  return { ...actionData(data), ...openData(data), ...(leadsMorning(data) ? { leads_morning: true } : {}) };
 }
 
 function actionData(data: unknown): Record<string, unknown> {
@@ -252,8 +259,18 @@ function actionData(data: unknown): Record<string, unknown> {
 
 function openData(data: unknown): Record<string, unknown> {
   const route = openRouteFromData(data);
-  if (!route) return {};
-  if (route.open === 'conversation') return { open: route.open, session_id: route.sessionId };
+  return route ? openFields(route) : {};
+}
+
+/** A route written back as the hint it was read from. */
+function openFields(route: OpenRoute): Record<string, unknown> {
+  if (route.open === 'conversation') return { ...(route.otherwise ? openFields(route.otherwise) : {}), open: route.open, session_id: route.sessionId };
+  // Kept as the Pond's own `chat` hint, which is read again on the tap.
+  if (route.open === 'task') return { open: 'chat', long_task_id: route.taskId };
+  if (route.open === 'suggestion') return { open: 'chat', proposal_id: route.proposalId };
+  if (route.open === 'vision_events') return { open: route.open, ...(route.cameraId ? { camera_id: route.cameraId } : {}) };
+  if (route.open === 'idea_cards') return { open: route.open, ...(route.cardId ? { card_id: route.cardId } : {}) };
+  if (route.open === 'ideas') return { open: route.open, ...(route.ideaId ? { idea_id: route.ideaId } : {}) };
   if (route.open === 'watch') return { open: route.open, ...(route.watchId ? { watch_id: route.watchId } : {}) };
   if (route.open === 'todos') return { open: route.open, ...(route.todoId ? { todo_id: route.todoId } : {}) };
   if (route.open === 'pairing') return { open: 'devices', action: 'pairing_request', ...(route.requestId ? { request_id: route.requestId } : {}) };
@@ -287,8 +304,29 @@ async function reportOpened(id: unknown): Promise<void> {
   }
 }
 
-/** Open what a notice's `data` asks for: a ride, a link, or a screen. Nothing when it asks for none. */
-function openFromData(data: unknown): void {
+/**
+ * A tab is gone back to, not pushed: pushing one from a stack screen stacked a second tab bar into
+ * the history, and back then walked through both.
+ */
+function goTo(route: OpenRoute): void {
+  const href = screenPath(route);
+  if (typeof href === 'string' && href.startsWith('/(tabs)/')) router.navigate(href);
+  else router.push(href);
+}
+
+/** A notice as the list, the shade or a fetch has it: what a tap opens is read from both. */
+type Tapped = { id?: unknown; data?: unknown };
+
+/** Whether the Pond would refuse whoever holds this phone what a screen needs (`isRefused`). */
+type Refused = (need: Need) => boolean;
+
+/**
+ * Open what a notice asks for: a ride, a link, or a screen. Nothing when it asks for none, or for
+ * one that is not shown to whoever holds this phone.
+ * Resolves once it is open: a conversation is asked after first.
+ */
+export async function openNotice(notice: Tapped, refused: Refused): Promise<void> {
+  const data = noticeData(notice);
   const offer = rideOfferFromData(data);
   if (offer) {
     const { name, latitude, longitude } = offer.dropoff;
@@ -306,23 +344,43 @@ function openFromData(data: unknown): void {
     });
     return;
   }
-  // A question tapped rather than answered opens where it is answered in full: an offer of a
-  // reminder from a conversation on Reminders, where the offers are listed, a check-in on the to-dos.
-  const route = openRouteFromData(data) ?? promptRoute(promptFromData(data));
+  const route = routeOf(data);
   if (!route) return;
-  if (route.open !== 'conversation') {
-    const href = screenPath(route);
-    // A tab is gone back to, not pushed: pushing one from a stack screen stacked a second tab bar
-    // into the history, and back then walked through both.
-    if (typeof href === 'string' && href.startsWith('/(tabs)/')) router.navigate(href);
-    else router.push(href);
+  if (isClosed(route, refused)) {
+    console.info('[notifications] a notice names a screen not shown on this phone', { kind: 'notification_open_refused', open: route.open });
     return;
   }
-  void conversationOrWall(route).then((opened) => router.push(screenPath(opened)));
+  goTo(route.open === 'conversation' ? await conversationOrWall(route) : route);
+}
+
+/**
+ * The screen a notice's data names. A question tapped rather than answered opens where it is
+ * answered in full: an offer of a reminder from a conversation on Reminders, where the offers are
+ * listed, a check-in on the to-dos.
+ */
+function routeOf(data: unknown): OpenRoute | null {
+  return openRouteFromData(data) ?? promptRoute(promptFromData(data));
+}
+
+/** Whether `route` is a screen the person holding this phone is not shown. */
+function isClosed(route: OpenRoute, refused: Refused): boolean {
+  const need = needOf(route);
+  return need !== null && refused(need);
+}
+
+/**
+ * Whether a row of the notifications list leads anywhere: a hint this app knows, other than the
+ * list itself, to a screen this person is shown.
+ */
+export function noticeOpens(notice: Tapped, refused: Refused): boolean {
+  const data = noticeData(notice);
+  if (rideOfferFromData(data) || linkFromData(data)) return true;
+  const route = routeOf(data);
+  return route !== null && route.open !== 'notifications' && !isClosed(route, refused);
 }
 
 /** Act on a tapped notification, checking what it carries again first. */
-function openTapped(Notifications: NotificationsModule, response: NotificationResponse | null, onWakeTap?: () => void): void {
+function openTapped(Notifications: NotificationsModule, response: NotificationResponse | null, refused: Refused, onWakeTap?: () => void): void {
   if (!response) return;
   // Done, Not yet, Add or No on one of Goose's questions: answered where it is, nothing opened.
   if (answerFrom(response.actionIdentifier, response.notification.request.content.data)) {
@@ -351,7 +409,7 @@ function openTapped(Notifications: NotificationsModule, response: NotificationRe
   const data = response.notification.request.content.data;
   // The phone's own notice that a reply finished is not one the Pond keeps a record of.
   if (data?.category !== 'reply') void reportOpened(data?.id);
-  openFromData(data);
+  void openNotice({ id: data?.id, data }, refused);
 }
 
 /** Where a tapped question opens: the to-dos, the offers from chats, or the specialists; null for a notice that asks none. */
@@ -362,10 +420,11 @@ function promptRoute(prompt: Prompt | null): OpenRoute | null {
 }
 
 /**
- * The conversation a tap names, or the chat wall when the Pond says there is no such
- * conversation for this phone: deleted since, or another member's, which the Pond answers as
- * missing too. Any other failure (the Pond out of reach, the app still connecting) opens the
- * conversation, which says itself why it cannot load and keeps what it had, as before this check.
+ * The conversation a tap names. When the Pond says there is no such conversation for this phone
+ * (deleted since, or another member's, which the Pond answers as missing too), the task's report
+ * the notice is about, or the chat wall when it is about none. Any other failure
+ * (the Pond out of reach, the app still connecting) opens the conversation, which says itself why
+ * it cannot load and keeps what it had, as before this check.
  */
 async function conversationOrWall(route: Extract<OpenRoute, { open: 'conversation' }>): Promise<OpenRoute> {
   try {
@@ -373,10 +432,12 @@ async function conversationOrWall(route: Extract<OpenRoute, { open: 'conversatio
     return route;
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) {
-      console.info('[notifications] the conversation a notice named is not there; opening chat', {
+      const instead = route.otherwise ?? { open: 'chat' as const };
+      console.info('[notifications] the conversation a notice named is not there', {
         kind: 'notification_open_fallback',
+        opening: instead.open,
       });
-      return { open: 'chat' };
+      return instead;
     }
     return route;
   }
@@ -384,21 +445,22 @@ async function conversationOrWall(route: Extract<OpenRoute, { open: 'conversatio
 
 /**
  * Open ride and directions links, the ride screen for a ride offer, and the
- * screen the Pond names (schedules, devices, chat, models, extensions or remote
- * access), or the conversation a Pond notice or a reply notice names, when
- * their notification is tapped, including the tap that launched the app.
+ * screen the Pond names (`openRouteFromData`), or the conversation a Pond notice
+ * or a reply notice names, when their notification is tapped, including the tap that launched the app.
  * A tap on an iPhone's wake line calls `onWakeTap`, for the caller to fetch what
  * the Pond holds, and then opens the one notice that fetch found, if it found one.
+ * `refused` is asked at each tap. A tap that launched the app comes before the Pond has said who the
+ * phone is, so it opens the screen, which says itself when it is not for them.
  * Returns the unsubscribe.
  */
-export function watchLinkTaps(onWakeTap?: () => void): () => void {
+export function watchLinkTaps(refused: Refused, onWakeTap?: () => void): () => void {
   const Notifications = notifications;
   if (!Notifications) return () => {}; // Expo Go: see notifications-module.ts
-  const sub = Notifications.addNotificationResponseReceivedListener((response) => openTapped(Notifications, response, onWakeTap));
+  const sub = Notifications.addNotificationResponseReceivedListener((response) => openTapped(Notifications, response, refused, onWakeTap));
   Notifications.getLastNotificationResponseAsync()
-    .then((response) => openTapped(Notifications, response, onWakeTap))
+    .then((response) => openTapped(Notifications, response, refused, onWakeTap))
     .catch(() => {});
-  const stopLeads = watchWakeTaps((notice) => openFromData(notice.data));
+  const stopLeads = watchWakeTaps((notice) => openNotice(notice, refused));
   return () => {
     sub.remove();
     stopLeads();

@@ -6,6 +6,11 @@
  * zone, whether it is on, its next and last run, and its recent runs with what
  * each said or why it failed. Edit, pause and resume, run now and delete are
  * here; each change is the Pond's answer, not a guess, and a refusal says why.
+ * What the Pond would not take from this person is left out, with one line why. What it keeps back
+ * from a visitor's phone is said to be kept back, never shown as empty or as never having run.
+ *
+ * A notification about a run names it (`run`): that run is shown first, opened,
+ * even when its schedule is no longer listed, as a one-off's is not once it ran.
  *
  * Delete is kept apart from the rest, at the foot of the screen below the
  * runs: it is the one action that cannot be taken back, and sitting in the
@@ -27,6 +32,7 @@ import {
 
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { isUnavailable } from '@/models/content-state';
+import { routeId } from '@/models/me-read';
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { LabelledSwitch } from '@/components/patterns/labelled-switch';
@@ -34,6 +40,7 @@ import { RunRow } from '@/components/patterns/schedule-run-row';
 import { ScheduleFormSheet } from '@/components/patterns/schedule-form-sheet';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import {
+  actionsWithheld,
   describeRoutine,
   deviceTimeZone,
   describeWhen,
@@ -49,6 +56,8 @@ import { useServer } from '@/providers/server-provider';
 import { api } from '@/services/api-client';
 import { toggle } from '@/services/haptics';
 import { useScheduleDetail } from '@/view-models/use-schedule-detail';
+import { useScheduleMakers, useScheduleRefusal } from '@/view-models/use-schedule-makers';
+import { RUNS_LIMIT } from '@/view-models/use-schedule-runs';
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 
@@ -117,11 +126,13 @@ export default function ScheduleDetailScreen() {
   const router = useRouter();
   const { isScreenReal } = useServer();
   const real = isScreenReal('schedule');
-  const params = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams<{ id?: string; run?: string }>();
   const id = linkedScheduleId(params.id) ?? '';
-  const { schedule, loading, missing, error, failed, notice, runs, actions } = useScheduleDetail(id);
+  const runId = routeId(params.run);
+  const { schedule, loading, missing, error, failed, notice, runs, withheld, actions } = useScheduleDetail(id, runId);
   const state = useContentState({ loading, failed: failed || error !== null, hasContent: schedule !== null });
   const runsState = useContentState({
+    refused: runs.refused,
     loading: runs.loading,
     failed: runs.failed || runs.error !== null,
     hasContent: runs.data.runs.length > 0,
@@ -132,6 +143,8 @@ export default function ScheduleDetailScreen() {
     return actions.refresh();
   }, [actions]);
   const pull = usePullToRefresh(reloadAll);
+  const { madeBy } = useScheduleMakers();
+  const refusal = useScheduleRefusal();
   const [editing, setEditing] = useState(false);
   const [phoneZone] = useState(deviceTimeZone);
   const ask = useConfirm();
@@ -147,14 +160,25 @@ export default function ScheduleDetailScreen() {
     if (yes && (await actions.remove())) router.back();
   };
 
+  const named = runId ? (runs.data.runs.find((run) => run.id === runId) ?? null) : null;
+  const recent = runs.data.runs.filter((run) => run !== named).slice(0, RUNS_LIMIT);
+  // The run a notification brought somebody here for, before anything else about the schedule.
+  const namedRun = named ? (
+    <View style={styles.gap}>
+      <InkText weight="semibold">{t('schedule.runs.named')}</InkText>
+      <RunRow run={named} startOpen />
+    </View>
+  ) : null;
+
   if (!schedule) {
     return (
       <ScrollView style={styles.container} contentContainerStyle={styles.scroll} refreshControl={<RefreshControl {...pull} />}>
-        {loading ? <InkSpinner label={t('schedule.detail.loading')} /> : null}
+        {loading || runs.loading ? <InkSpinner label={t('schedule.detail.loading')} /> : null}
+        {namedRun}
         {isUnavailable(state) ? (
           <ContentUnavailable state={state} reason={error} onRetry={actions.refresh} />
         ) : null}
-        {state === 'empty' && (missing || !id) ? (
+        {state === 'empty' && (missing || !id) && !named && !runs.loading ? (
           <InkNotice tone="warning">{t('schedule.errors.gone')}</InkNotice>
         ) : null}
       </ScrollView>
@@ -164,13 +188,20 @@ export default function ScheduleDetailScreen() {
   const when = describeWhen(schedule, phoneZone);
   const prompt = promptOf(schedule);
   const devices = routineDevices(schedule);
+  const switches = devices !== null && Object.keys(devices).length > 0;
+  const restWithheld = schedule.kind.type === 'routine' && actionsWithheld(schedule.kind.actions);
   const owner = privateOwner(schedule);
+  const maker = owner == null ? madeBy(schedule.made_by) : null;
+  const cannotChange = refusal(schedule, 'change');
+  const cannotRun = refusal(schedule, 'run');
   const oneOff = isOneOff(schedule);
+  const onOrPaused = schedule.paused ? t('schedule.detail.paused') : t('schedule.detail.enabled');
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.scroll} refreshControl={<RefreshControl {...pull} />}>
       <View style={styles.gap}>
         <InkText size="xl" weight="semibold">{schedule.label}</InkText>
+        {maker ? <InkText size="sm" tone="secondary">{maker}</InkText> : null}
         {schedule.currently_running ? <InkBadge tone="brand">{t('schedule.card.running')}</InkBadge> : null}
       </View>
 
@@ -179,7 +210,7 @@ export default function ScheduleDetailScreen() {
       {notice === 'missedSkipped' ? <InkNotice tone="success">{t('schedule.detail.missedSkipped')}</InkNotice> : null}
       {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
 
-      {schedule.missed_run ? (
+      {schedule.missed_run && !cannotRun ? (
         <InkCard>
           <View style={styles.gap}>
             <InkText weight="semibold">
@@ -203,15 +234,19 @@ export default function ScheduleDetailScreen() {
         </InkCard>
       ) : null}
 
+      {namedRun}
+
       <InkCard>
         <View style={styles.gap}>
+          {owner != null ? <PrivateFact owner={owner} /> : null}
           {devices ? (
-            <RoutineFact devices={devices} />
-          ) : owner != null ? (
-            <PrivateFact owner={owner} />
+            <>
+              {switches || !restWithheld ? <RoutineFact devices={devices} /> : null}
+              {restWithheld ? <Fact label={t('schedule.detail.alsoDoes')}>{t('caller.notShown')}</Fact> : null}
+            </>
           ) : prompt != null ? (
-            <Fact label={t('schedule.detail.prompt')}>{prompt}</Fact>
-          ) : (
+            <Fact label={t('schedule.detail.prompt')}>{withheld && !prompt.trim() ? t('caller.notShown') : prompt}</Fact>
+          ) : owner != null ? null : (
             <Fact label={t('schedule.detail.webhook')}>{t('schedule.detail.webhookNote')}</Fact>
           )}
           <Fact label={t('schedule.detail.when')} mono={!when.words}>{when.text}</Fact>
@@ -225,44 +260,57 @@ export default function ScheduleDetailScreen() {
             {schedule.next_run ? formatScheduleTime(schedule.next_run) : t('schedule.detail.notScheduled')}
           </Fact>
           <Fact label={t('schedule.detail.lastRun')}>
-            {schedule.last_run ? formatScheduleTime(schedule.last_run) : t('schedule.detail.never')}
+            {schedule.last_run
+              ? formatScheduleTime(schedule.last_run)
+              : withheld
+                ? t('caller.notShown')
+                : t('schedule.detail.never')}
           </Fact>
         </View>
       </InkCard>
 
-      <InkCard>
-        <View style={styles.gap}>
-          {oneOff ? (
-            <InkText size="sm" tone="tertiary">{t('schedule.detail.oneOffNoPause')}</InkText>
-          ) : (
-            <LabelledSwitch
-              label={schedule.paused ? t('schedule.detail.paused') : t('schedule.detail.enabled')}
-              checked={!schedule.paused}
-              onChange={(on) => {
-                void toggle();
-                void actions.setPaused(!on);
-              }}
-            />
-          )}
-          <View style={styles.buttons}>
-            <InkButton variant="quiet" icon="edit" block style={styles.button} onPress={() => setEditing(true)}>
-              {t('schedule.detail.edit')}
-            </InkButton>
-            {real ? (
-              <InkButton
-                variant="quiet"
-                icon="play"
-                block
-                style={styles.button}
-                disabled={schedule.currently_running || schedule.paused}
-                onPress={actions.runNow}
-              >
-                {t('schedule.card.runNow')}
-              </InkButton>
-            ) : null}
+      {cannotChange && owner != null ? (
+        <InkText size="sm" tone="secondary">{cannotChange}</InkText>
+      ) : (
+        <InkCard>
+          <View style={styles.gap}>
+            {oneOff ? (
+              cannotChange ? null : <InkText size="sm" tone="tertiary">{t('schedule.detail.oneOffNoPause')}</InkText>
+            ) : cannotChange ? (
+              <InkText>{onOrPaused}</InkText>
+            ) : (
+              <LabelledSwitch
+                label={onOrPaused}
+                checked={!schedule.paused}
+                onChange={(on) => {
+                  void toggle();
+                  void actions.setPaused(!on);
+                }}
+              />
+            )}
+            <View style={styles.buttons}>
+              {cannotChange ? null : (
+                <InkButton variant="quiet" icon="edit" block style={styles.button} onPress={() => setEditing(true)}>
+                  {t('schedule.detail.edit')}
+                </InkButton>
+              )}
+              {real && !cannotRun ? (
+                <InkButton
+                  variant="quiet"
+                  icon="play"
+                  block
+                  style={styles.button}
+                  disabled={schedule.currently_running || schedule.paused}
+                  onPress={actions.runNow}
+                >
+                  {t('schedule.card.runNow')}
+                </InkButton>
+              ) : null}
+            </View>
+            {cannotChange ? <InkText size="sm" tone="secondary">{cannotChange}</InkText> : null}
           </View>
-        </View>
-      </InkCard>
+        </InkCard>
+      )}
 
       <View style={styles.gap}>
         <InkText weight="semibold">{t('schedule.runs.title')}</InkText>
@@ -270,19 +318,22 @@ export default function ScheduleDetailScreen() {
         {isUnavailable(runsState) ? (
           <ContentUnavailable compact state={runsState} reason={runs.error} onRetry={actions.refreshRuns} />
         ) : null}
-        {runsState === 'empty' ? (
+        {withheld ? <InkText tone="secondary">{t('caller.notShown')}</InkText> : null}
+        {runsState === 'empty' && !withheld ? (
           <InkText tone="secondary">{t('schedule.runs.none')}</InkText>
         ) : null}
-        {runs.data.runs.map((run) => (
+        {recent.map((run) => (
           <RunRow key={run.id} run={run} />
         ))}
       </View>
 
-      <View style={styles.dangerZone}>
-        <InkButton variant="danger" icon="trash" block onPress={() => void confirmDelete()}>
-          {t('schedule.detail.delete')}
-        </InkButton>
-      </View>
+      {cannotChange ? null : (
+        <View style={styles.dangerZone}>
+          <InkButton variant="danger" icon="trash" block onPress={() => void confirmDelete()}>
+            {t('schedule.detail.delete')}
+          </InkButton>
+        </View>
+      )}
 
       <ScheduleFormSheet
         open={editing}

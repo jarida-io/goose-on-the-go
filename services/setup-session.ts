@@ -11,6 +11,8 @@ export interface HeldSetup {
   channel: SetupChannel;
   /** The card's id, which names the Pond until it has a host name. */
   cardId: string;
+  /** What the channel was opened to, so a paired Pond that never advertises can be reached again. */
+  peripheral: string;
   /** The pin the exchange proved; HTTPS is pinned to it after the handover. */
   pin: string;
   tokens: HandshakeResponse;

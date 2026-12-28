@@ -1,3 +1,5 @@
+import type { PondWifiNetwork } from '@/models/pond-wifi';
+import type { PhonePresence } from '@/models/phone-presence';
 import { File, Paths } from 'expo-file-system';
 import {
   readCollection,
@@ -20,6 +22,7 @@ import { isInsecureDevOrigin, isLocalPairingUrl, normalizePondUrl } from '@/mode
 import { readWebSearch } from '@/models/web-search';
 import { readRoute, type RemoteRoute, type RouteState } from '@/models/ngrok-tunnel';
 import { readPrefills } from '@/models/agents';
+import { titleWithoutVoiceMark } from '@/models/voice-mark';
 import { readRoomVoiceEvent, readVoiceAgent, readVoicePrints, readVoiceRoom, readVoiceTake } from '@/models/voice-room';
 import { readInterview, readInterviewOffer, readMemberNotes } from '@/models/interview';
 import { readHub, type MeHub } from '@/models/hub';
@@ -54,6 +57,7 @@ import { readConnector, readConnectors, type Connector } from '@/models/connecto
 import { readAbout, readArchived, readFact, type AboutFact, type AboutProfile, type ArchivedFact } from '@/models/about';
 import { readCard, type CardKind, type ContextCard } from '@/models/cards';
 import { readGooseActivity, type GooseActivityList } from '@/models/goose-activity';
+import { readNotices, type Notice } from '@/models/notice';
 import { readGooseNotes, type GooseNotes } from '@/models/goose-notes';
 import { readIdea, readIdeas, type Idea } from '@/models/ideas';
 import {
@@ -73,6 +77,7 @@ import {
   type PairingLock,
   type PairingRequest,
 } from '@/models/pairing-lock';
+import { readDeviceLinks, type DeviceLinkRequest } from '@/models/device-link';
 import { readScreenshots, type Screenshots } from '@/models/screenshots';
 import {
   readAnchor,
@@ -85,6 +90,7 @@ import { readQuestionBatches, watchAsks, type QuestionBatch } from '@/models/que
 import { readFactSheet, readRules, readSheetFact, type DontRule, type FactSheet, type SheetFact } from '@/models/fact-sheet';
 import { readEngineJobs, readIntentions, type EngineJob, type Intention } from '@/models/engine-log';
 import { readLedger, readLedgerEntry, readSpecialists, type Ledger, type LedgerEntry, type Specialist } from '@/models/specialists';
+import { readCheckIn, readCheckInPlan, readCheckIns, type CheckIn, type CheckInPlan, type CheckIns } from '@/models/check-ins';
 import { readCaptures, readCaptureSettings, type CaptureSettings, type Captures } from '@/models/captures';
 import { readCatalog, type CatalogItem } from '@/models/catalog';
 import {
@@ -133,6 +139,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { confirmationMatches, NONCE_BYTES, respond, type PakeCredential } from './cpace';
 import { randomBytes } from './secure-random';
 import { timeoutSignal } from './http';
+import { readMjpeg } from './mjpeg';
 import { readSse, type SseEvent } from './sse';
 import type { ServerNotification } from './notification-stream';
 import type {
@@ -199,6 +206,8 @@ import type {
   IdeaCardDismissWire,
   FactCategoryWire,
   FactPatchWire,
+  CheckInPlanWire,
+  CheckInWire,
   LedgerPatchWire,
   NewAnchorWire,
   QuestionAnswerWire,
@@ -285,6 +294,7 @@ import type {
   FaceRegistration,
   FaceThreshold,
   VisionConfig,
+  VisionConfigUpdate,
   VisionStatus,
   PromptTemplate,
 } from './types';
@@ -435,9 +445,15 @@ export class PondOutdatedError extends Error {
 
 /** Standard base64 of `bytes`. */
 function toBase64(bytes: Uint8Array): string {
+  // In slices: one character at a time is too slow for a live picture's frames.
   let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
+}
+
+/** A JPEG's bytes as a data URI an `<Image>` can show. */
+export function jpegDataUri(jpeg: Uint8Array): string {
+  return `data:image/jpeg;base64,${toBase64(jpeg)}`;
 }
 
 /** Bytes of standard base64 `b64`; throws on anything that is not. */
@@ -450,24 +466,24 @@ function parseTag(hex: string | null | undefined): Uint8Array {
   try { return hexToBytes(hex ?? ''); } catch { return new Uint8Array(0); }
 }
 
-/** How long to wait for /health before calling the Pond unreachable. */
+/** How long to wait for /health on the home network before calling the Pond unreachable. */
 const HEALTH_TIMEOUT_MS = 3_000;
 
-/** A Pond's tailnet address: Tailscale's CGNAT range or its ULA prefix. */
-function isTailnetUrl(url: string): boolean {
-  const host = url.replace(/^https?:\/\/\[?/, '').split(/[\]/:]/)[0] ?? '';
-  const octets = host.split('.').map(Number);
-  if (octets.length === 4 && octets[0] === 100 && octets[1] >= 64 && octets[1] < 128) return true;
-  return host.toLowerCase().startsWith('fd7a:115c:a1e0:');
-}
+/**
+ * The same for an address away from home. On 2026-12-23 the A57's mobile data stalled for about
+ * eight seconds: two checks were cut off at three, Goose said the Pond was disconnected, and the
+ * next one was answered in under half a second.
+ */
+const REMOTE_HEALTH_TIMEOUT_MS = 10_000;
 
 /**
  * Why a health probe got no answer, as a word an engineer can act on: `timeout`, or the
  * platform's exception class (`ConnectException`, `UnknownHostException`, ...), or `network`.
- * Never the message itself, which carries addresses.
+ * Never the message itself, which carries addresses. `limit` is asked rather than the error:
+ * on a phone, `fetch` does not name an aborted request `AbortError`.
  */
-function probeFailureReason(error: unknown): string {
-  if (error instanceof Error && error.name === 'AbortError') return 'timeout';
+function probeFailureReason(error: unknown, limit: AbortSignal): string {
+  if (limit.aborted) return 'timeout';
   const message = error instanceof Error ? error.message : String(error);
   return /(\w+(?:Exception|Error))\b/.exec(message)?.[1] ?? 'network';
 }
@@ -478,7 +494,7 @@ function probeFailureReason(error: unknown): string {
  */
 function logProbeFailure(url: string, reason: string, latencyMs: number): void {
   console.info('[connection] probe got no answer', {
-    kind: 'route_probe_failed', route: isTailnetUrl(url) ? 'remote' : 'local', reason, latencyMs,
+    kind: 'route_probe_failed', route: isLocalPairingUrl(url) ? 'local' : 'remote', reason, latencyMs,
   });
 }
 
@@ -519,6 +535,8 @@ const CHAT_TIMEOUT_MS = 180_000;
  * for long, and a minute of nothing means the connection has gone.
  */
 const STREAM_IDLE_MS = 60_000;
+/** A camera stream with no frame for this long has stalled; it is reopened. */
+const CAMERA_STREAM_IDLE_MS = 10_000;
 
 /**
  * A turn waiting on Goose's questions: the Pond holds the stream silent for up to 10 minutes
@@ -818,16 +836,17 @@ export class PondApiClient {
    */
   async health(): Promise<{ ok: boolean; latencyMs: number; trustFailure?: boolean }> {
     const start = Date.now();
+    const limit = timeoutSignal(isLocalPairingUrl(this.baseUrl) ? HEALTH_TIMEOUT_MS : REMOTE_HEALTH_TIMEOUT_MS);
     try {
       const res = await this.send(`${this.baseUrl}/api/v1/health`, {
         headers: {},
-        signal: timeoutSignal(HEALTH_TIMEOUT_MS),
+        signal: limit,
       });
       if (!res.ok) logProbeFailure(this.baseUrl, `http_${res.status}`, Date.now() - start);
       return { ok: res.ok, latencyMs: Date.now() - start };
     } catch (error) {
       const trustFailure = await pondTrustFailed(this.baseUrl).catch(() => true);
-      logProbeFailure(this.baseUrl, trustFailure ? 'trust' : probeFailureReason(error), Date.now() - start);
+      logProbeFailure(this.baseUrl, trustFailure ? 'trust' : probeFailureReason(error, limit), Date.now() - start);
       return { ok: false, latencyMs: Date.now() - start, trustFailure };
     }
   }
@@ -1759,7 +1778,7 @@ export class PondApiClient {
     const res = await this.request<{ sessions?: SessionSummary[] } | SessionSummary[]>(
       `/api/v1/sessions${query}`,
     );
-    return collection<SessionSummary>(res, 'sessions');
+    return collection<SessionSummary>(res, 'sessions').map((s) => (s.title ? { ...s, title: titleWithoutVoiceMark(s.title) } : s));
   }
 
   getSession(id: string): Promise<SessionSummary> {
@@ -1819,6 +1838,16 @@ export class PondApiClient {
    */
   async acknowledgeNotification(id: string, shown = false): Promise<void> {
     await this.post(`/api/v1/notifications/${encodeURIComponent(id)}/ack`, shown ? { shown: true } : {});
+  }
+
+  /** Every notice the Pond keeps for this phone, newest first, with whether it was read here. */
+  async noticeHistory(): Promise<Notice[]> {
+    return readNotices(await this.get<unknown>('/api/v1/notifications/history'));
+  }
+
+  /** Marks notices read on this phone only; the Pond skips an id this phone may not read. */
+  async markNoticesRead(ids: readonly string[]): Promise<void> {
+    await this.post<unknown>('/api/v1/notifications/history/read', { ids });
   }
 
   /** Tells the Pond the person tapped one of this phone's notices. A 404 means it was never this phone's. */
@@ -2260,6 +2289,27 @@ export class PondApiClient {
     );
   }
 
+  /**
+   * A camera's live frames, as JPEG bytes, from its MJPEG stream: every frame the camera produces
+   * over one request, so a smooth picture costs one request against the rate limit, not one per
+   * frame. Resolves when the stream ends, whichever way; `onOpen` is called once the Pond has
+   * accepted it. A Pond without the route answers 404, and cameras off in Privacy 403
+   * `cameras_disabled`, both as an `ApiError`.
+   */
+  async streamCameraFrames(
+    cameraId: string,
+    onFrame: (jpeg: Uint8Array) => void,
+    signal: AbortSignal,
+    onOpen?: () => void,
+  ): Promise<void> {
+    const res = await this.open(`/api/v1/camera/${encodeURIComponent(cameraId)}/stream`, {
+      headers: { Accept: 'multipart/x-mixed-replace' },
+      signal,
+    });
+    onOpen?.();
+    await readMjpeg(res, onFrame, CAMERA_STREAM_IDLE_MS);
+  }
+
   // ── Vision ──────────────────────────────────────────────────
 
   /** What the pipeline is doing now: running, reconnecting, off, or held back by Privacy. */
@@ -2272,7 +2322,7 @@ export class PondApiClient {
     return this.get<VisionConfig>('/api/v1/vision/config');
   }
 
-  updateVisionConfig(patch: Partial<Omit<VisionConfig, 'supported_signals' | 'active_cameras' | 'event_listener_count'>>): Promise<VisionConfig> {
+  updateVisionConfig(patch: VisionConfigUpdate): Promise<VisionConfig> {
     return this.put<VisionConfig>('/api/v1/vision/config', patch);
   }
 
@@ -2771,7 +2821,16 @@ export class PondApiClient {
     return this.del<void>(`/api/v1/profiles/${encodeURIComponent(id)}`);
   }
 
-  /** Replaces the member's whole preference map: a key left out is deleted. */
+  /** `image` is base64. 403 unless it is this phone's member's own, or that member is the owner. */
+  setProfilePicture(id: string, image: string): Promise<{ picture: string }> {
+    return this.put<{ picture: string }>(`/api/v1/profiles/${encodeURIComponent(id)}/picture`, { image });
+  }
+
+  removeProfilePicture(id: string): Promise<void> {
+    return this.del<void>(`/api/v1/profiles/${encodeURIComponent(id)}/picture`);
+  }
+
+  /** Merged into the member's preferences: a key left out is kept, an empty value removes its key. */
   setProfilePrefs(id: string, preferences: Record<string, string>): Promise<ProfilePrefs> {
     return this.patch<ProfilePrefs>(`/api/v1/profiles/${encodeURIComponent(id)}`, { preferences });
   }
@@ -3055,6 +3114,20 @@ export class PondApiClient {
     await this.post<unknown>(`/api/v1/pairing/requests/${encodeURIComponent(id)}/decline`, {});
   }
 
+  /** Dashboards asking to become this phone's member, or any member's for the main member. */
+  async deviceLinks(): Promise<DeviceLinkRequest[]> {
+    return readDeviceLinks(await this.get<unknown>('/api/v1/device-links'));
+  }
+
+  /** The dashboard becomes that member's and reads their conversations. */
+  async approveDeviceLink(id: string): Promise<void> {
+    await this.post<unknown>(`/api/v1/device-links/${encodeURIComponent(id)}/approve`, {});
+  }
+
+  async declineDeviceLink(id: string): Promise<void> {
+    await this.post<unknown>(`/api/v1/device-links/${encodeURIComponent(id)}/decline`, {});
+  }
+
   // My Pond: every route below but status, unlock and lock answers 403 `admin_locked` until unlocked.
 
   /** Reading the status never renews the unlock, so it is the one admin route that may be polled. */
@@ -3159,25 +3232,40 @@ export class PondApiClient {
   // ── Web watches and saved cards ─────────────────────────────
 
   /** Current Pond Wi-Fi, Ethernet, and Bluetooth status. */
-  async connections(): Promise<{
+  async connections(signal?: AbortSignal): Promise<{
     wifi: { state: string; ssid: string | null; address: string | null; signal: number | null };
     bluetooth: { enabled: boolean | null; state: string; reason: string | null };
     can_change: { allowed: boolean; reason: string | null };
   }> {
-    return this.get('/api/v1/connections');
+    return this.request('/api/v1/connections', { signal });
   }
 
-  async wifiNetworks(): Promise<{
-    networks: { ssid: string; signal: number | null; secured: boolean; saved: boolean; active: boolean }[];
-  }> {
-    return this.get('/api/v1/connections/wifi/networks');
+  /** A fresh scan on the Pond: every access point it sees, one SSID possibly more than once. */
+  async wifiNetworks(): Promise<{ networks: PondWifiNetwork[] }> {
+    return this.request('/api/v1/connections/wifi/networks', { signal: timeoutSignal(30_000) });
   }
 
+  /** The Pond waits up to 45 s for the join to finish, so this waits longer than a plain request. */
   async wifiJoin(ssid: string, passphrase?: string): Promise<unknown> {
-    return this.post('/api/v1/connections/wifi/join', {
-      ssid,
-      ...(passphrase ? { passphrase } : {}),
+    return this.request('/api/v1/connections/wifi/join', {
+      method: 'POST',
+      body: JSON.stringify({ ssid, ...(passphrase ? { passphrase } : {}) }),
+      signal: timeoutSignal(60_000),
     });
+  }
+
+  /** Whether this phone is linked for presence, and whether the Pond counts its member home. */
+  async phonePresence(): Promise<PhonePresence> {
+    return this.get('/api/v1/presence/phone');
+  }
+
+  /** Link this phone to the paired Bluetooth device the Pond knows by `deviceName`. */
+  async linkPhonePresence(deviceName: string): Promise<PhonePresence> {
+    return this.post('/api/v1/presence/phone', { device_name: deviceName });
+  }
+
+  async unlinkPhonePresence(): Promise<PhonePresence> {
+    return this.del('/api/v1/presence/phone');
   }
 
   async wifiForget(ssid: string): Promise<unknown> {
@@ -3214,11 +3302,13 @@ export class PondApiClient {
     return this.post('/api/v1/connections/bluetooth/power', body);
   }
 
-  async bluetoothConnect(address: string): Promise<unknown> {
+  /** Pair, trust and connect. `connected` false: paired, but the device offers no connection (a phone). */
+  async bluetoothConnect(address: string): Promise<{ connected?: boolean; paired?: boolean }> {
     return this.request('/api/v1/connections/bluetooth/connect', {
       method: 'POST',
       body: JSON.stringify({ address }),
-      signal: timeoutSignal(30_000),
+      // The Pond finds the device again, then waits up to 45 s for the person to accept on it.
+      signal: timeoutSignal(90_000),
     });
   }
 
@@ -3883,6 +3973,29 @@ export class PondApiClient {
 
   async deleteLedgerEntry(id: string): Promise<void> {
     await this.del<unknown>(`/api/v1/me/ledger/${encodeURIComponent(id)}`);
+  }
+
+  /** 409 on a phone linked to no member. */
+  async checkIns(month?: string): Promise<CheckIns> {
+    const query = month && /^\d{4}-\d{2}$/.test(month) ? `?month=${month}` : '';
+    return required(readCheckIns(await this.get<unknown>(`/api/v1/me/check-ins${query}`)), 'the check-ins');
+  }
+
+  async saveCheckInPlan(plan: CheckInPlanWire): Promise<CheckInPlan> {
+    return required(readCheckInPlan(await this.put<unknown>('/api/v1/me/check-ins/plan', plan)), 'the check-in plan');
+  }
+
+  /** One entry a day: answering again replaces it. */
+  async answerCheckIn(entry: CheckInWire): Promise<CheckIn> {
+    return required(readCheckIn(await this.post<unknown>('/api/v1/me/check-ins', entry)), 'the check-in');
+  }
+
+  async deleteCheckIn(id: string): Promise<void> {
+    await this.del<unknown>(`/api/v1/me/check-ins/${encodeURIComponent(id)}`);
+  }
+
+  async deleteAllCheckIns(): Promise<void> {
+    await this.del<unknown>('/api/v1/me/check-ins');
   }
 
   async intentions(state: 'waiting' | 'settled' = 'waiting'): Promise<Intention[]> {

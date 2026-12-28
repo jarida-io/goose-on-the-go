@@ -216,7 +216,10 @@ the phone on the same network, and the "connect this phone" state from cellular.
 ## Recovery
 
 One connection manager handles endpoint selection for the provider, REST and SSE.
-Wi-Fi prefers local candidates; cellular uses tailnet. On Wi-Fi every saved local
+Wi-Fi prefers local candidates; cellular uses tailnet. A phone sharing its own
+hotspot reports being on cellular, so it is asked whether it hosts a network
+(`hostsNetwork`) and then tries local candidates too: a Pond rescued onto that
+hotspot is one hop away. On Wi-Fi every saved local
 address is probed at once, and the tailnet joins after a 250 ms head start, or as
 soon as every local address has failed; mDNS discovery runs alongside the tailnet
 rather than ahead of it. A local answer wins whenever it comes first. A Pond that runs the
@@ -227,6 +230,12 @@ under the same pin; the Pond's certificate on it names only the tunnel host. Unt
 2026-10-05 the order was strictly sequential, so away from home a Wi-Fi network
 held remote access up for each saved address's three-second probe timeout, then
 for discovery.
+
+A home address gets 3 s to answer and one away from home 10 s: mobile data stalls for longer than
+that now and then, and the 3 s both had until 2026-12-23 reported each stall as a lost Pond. A
+working route that drops is checked once more a second later before the change is shown, unless the
+first check already waited 5 s or more. A check that runs out of time is logged as `reason:
+'timeout'` in `route_probe_failed`.
 
 Foreground resume and network changes restart selection. When the phone already
 has a working route, it stays on screen while it is re-checked; only a failed

@@ -28,6 +28,7 @@ import { useBottomBarInset, useChromeScroll } from '@/providers/chrome-provider'
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import type { ThemeColors } from '@/constants/colors';
 
+import { MemberFace } from '@/components/patterns/member-face';
 import { GIcon } from '@/components/ui/g-icon';
 import { GPressable } from '@/components/ui/g-pressable';
 import { FinishSetup } from '@/components/patterns/finish-setup';
@@ -40,6 +41,7 @@ import { RemoteAccessOffer } from '@/components/patterns/remote-access-offer';
 import { AskRow, HomeIdeas } from '@/components/patterns/home-ideas';
 import { PlansWidget, QuestionsWidget, ReadyWidget } from '@/components/patterns/home-engine';
 import { IdeaCardSetView } from '@/components/goose/idea-cards';
+import { NoticeBell } from '@/components/patterns/notice-bell';
 import { PondSays } from '@/components/patterns/pond-says';
 import {
   ConversationsWidget,
@@ -57,6 +59,7 @@ import { useHomeLayout, type HomeWidgetKey } from '@/view-models/use-home-layout
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { useRecentSessions } from '@/view-models/use-recent-sessions';
+import { useRefusal } from '@/view-models/use-caller';
 import { useDevices } from '@/view-models/use-devices';
 import { initialOf, useMember } from '@/view-models/use-household';
 import { useRightNow } from '@/view-models/use-right-now';
@@ -65,9 +68,9 @@ import { useServer } from '@/providers/server-provider';
 import { hostOf } from '@/services/discovery';
 import { tap } from '@/services/haptics';
 import type { Device } from '@/services/types';
-import { Brand, JaridaPurple } from '@/constants/colors';
 import { FontSize, face } from '@/constants/typography';
 import { Spacing } from '@/constants/spacing';
+import { useNotices } from '@/view-models/use-notices';
 
 /** The devices widget is a glance, not the full list — that is the Devices tab. Three rows of two. */
 const HOME_GRID_LIMIT = 6;
@@ -135,6 +138,7 @@ export default function HomeScreen() {
   const offline = hydrated && !online;
   const recent = useRecentSessions();
   const devices = useDevices();
+  const addRefused = useRefusal()('member');
   // The member the Pond attributes this phone to. No name when nobody has
   // claimed it — the first household profile is not necessarily whoever holds
   // this phone.
@@ -179,6 +183,7 @@ export default function HomeScreen() {
     scroller.current?.scrollTo({ y: Math.max(0, cardsTop.current + boardTop.current - Spacing.lg), animated: true });
   }, [layout.actions]);
 
+  const notices = useNotices();
   const shownDevices = devices.data.devices.slice(0, HOME_GRID_LIMIT);
   const recentState = useContentState({
     loading: recent.loading,
@@ -190,9 +195,10 @@ export default function HomeScreen() {
   const { reload: reloadAnchors } = engine.anchors;
   const { reload: reloadQuestions } = engine.questions;
   const { reload: reloadCards } = engine.cards;
+  const { reload: reloadNotices } = notices.actions;
   const reloadHome = useCallback(
-    () => Promise.all([recent.actions.refresh(), devices.actions.refresh(), reloadAnchors(), reloadQuestions(), reloadCards()]),
-    [recent.actions, devices.actions, reloadAnchors, reloadQuestions, reloadCards],
+    () => Promise.all([reloadNotices(), recent.actions.refresh(), devices.actions.refresh(), reloadAnchors(), reloadQuestions(), reloadCards()]),
+    [reloadNotices, recent.actions, devices.actions, reloadAnchors, reloadQuestions, reloadCards],
   );
   const pull = usePullToRefresh(reloadHome);
 
@@ -200,7 +206,9 @@ export default function HomeScreen() {
   // while that list is unknown.
   const devicesKnown = devicesState === 'ready' || devicesState === 'empty';
   // Quiet is said above the board, by the Pond's own line; the widget is for suggestions.
-  const hasIdeas = engine.cardsOn && engine.cards.fresh.length + engine.cards.saved.length > 0;
+  // Home is for what is new: a saved card never fades, so it waits on the cards screen until it is
+  // done or taken off, and Home shows the widget only while there is something new or being made.
+  const hasIdeas = engine.cardsOn && (engine.cards.fresh.length > 0 || engine.cards.making);
 
   // Built in the saved order; a widget with nothing to say is left out rather than drawn empty.
   const widgets = useMemo(() => {
@@ -249,7 +257,7 @@ export default function HomeScreen() {
             frame: 'plain',
             title: t('home.ideas.title'),
             icon: 'sparkle',
-            node: <IdeaCardSetView vm={engine.cards} limit={HOME_CARD_LIMIT} onSeeAll={() => router.push('/(stack)/goose-cards')} />,
+            node: <IdeaCardSetView vm={engine.cards} cards={engine.cards.fresh} limit={HOME_CARD_LIMIT} onSeeAll={() => router.push('/(stack)/goose-cards')} />,
           }
         : null,
       ask: {
@@ -334,6 +342,7 @@ export default function HomeScreen() {
           <DevicesWidget
             devices={shownDevices}
             powerById={devices.data.powerById}
+            noAccess={devices.data.noAccess}
             online={devicesKnown ? { count: devices.data.onlineCount, total: devices.data.devices.length } : null}
             state={devicesState}
             error={devices.error}
@@ -345,12 +354,15 @@ export default function HomeScreen() {
                 icon="device"
                 title={t('home.noDevices')}
                 action={
-                  <InkButton variant="primary" onPress={() => router.push('/(stack)/commission-device')}>
-                    {t('home.addDevice')}
-                  </InkButton>
+                  addRefused ? null : (
+                    <InkButton variant="primary" onPress={() => router.push('/(stack)/commission-device')}>
+                      {t('home.addDevice')}
+                    </InkButton>
+                  )
                 }
               >
                 <InkText>{t('home.noDevicesBody')}</InkText>
+                {addRefused ? <InkText>{addRefused}</InkText> : null}
               </InkEmptyState>
             }
           />
@@ -358,7 +370,7 @@ export default function HomeScreen() {
       },
     };
     return layout.order.map((key) => all[key]).filter((w): w is BoardWidget => w !== null);
-  }, [layout.order, engine, hasIdeas, ideas, rightNow, now, recent, recentState, devices, shownDevices, devicesState, devicesKnown, handleDeviceToggle, ask, router, t]);
+  }, [layout.order, engine, hasIdeas, ideas, rightNow, now, recent, recentState, devices, shownDevices, devicesState, devicesKnown, handleDeviceToggle, addRefused, ask, router, t]);
 
   const shown = widgets.map((w) => w.key);
 
@@ -383,17 +395,20 @@ export default function HomeScreen() {
               </Text>
             </InkTitle>
           </View>
+          {notices.supported ? <NoticeBell unread={notices.unread} /> : null}
           <GPressable feedback="lift"
             style={styles.avatar}
             onPress={() => router.push('/(tabs)/profile')}
             accessibilityRole="button"
             accessibilityLabel={t('tabs.you')}
           >
-            {initial ? (
-              <Text style={styles.avatarText}>{initial}</Text>
-            ) : (
-              <GIcon name="home" size={18} color={Brand.white} />
-            )}
+            <MemberFace id={member?.id ?? null} picture={member?.picture} size={44} style={styles.face}>
+              {initial ? (
+                <Text style={styles.avatarText}>{initial}</Text>
+              ) : (
+                <GIcon name="home" size={18} color={styles.avatarText.color} />
+              )}
+            </MemberFace>
           </GPressable>
         </View>
 
@@ -455,6 +470,7 @@ const makeStyles = (c: ThemeColors) =>
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: Spacing.md,
     marginTop: Spacing.lg,
     marginBottom: Spacing['2xl'],
   },
@@ -464,18 +480,12 @@ const makeStyles = (c: ThemeColors) =>
     fontSize: FontSize.base,
     color: c.textTertiary,
   },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: JaridaPurple[500],
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  avatar: { borderRadius: 22 },
+  face: { backgroundColor: c.tint },
   avatarText: {
     ...face('display', 'bold'),
     fontSize: FontSize.lg,
-    color: Brand.white,
+    color: c.textOnBrand,
   },
 
 

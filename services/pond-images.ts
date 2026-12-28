@@ -17,6 +17,8 @@ const kept = new Map<string, string>();
 const pending = new Map<string, Promise<string>>();
 const waiting: (() => void)[] = [];
 let active = 0;
+/** Counts the times everything was dropped, so a read out at that moment is not kept when it lands. */
+let drops = 0;
 
 async function takeTurn(): Promise<void> {
   if (active < AT_ONCE) {
@@ -55,10 +57,12 @@ export function loadPondImage(path: string, version = ''): Promise<string> {
   const inFlight = pending.get(key);
   if (inFlight) return inFlight;
 
+  const before = drops;
   const job = (async () => {
     await takeTurn();
     try {
       const uri = await api.fetchImage(path);
+      if (before !== drops) return uri;
       kept.set(key, uri);
       for (const oldest of kept.keys()) {
         if (kept.size <= KEEP) break;
@@ -75,7 +79,11 @@ export function loadPondImage(path: string, version = ''): Promise<string> {
   return job;
 }
 
-/** Drop every picture held: on sign-out, so a household's cameras are not left in memory. */
+/**
+ * Drop every picture held, so a household's cameras are not left in memory: on sign-out, and when
+ * this phone becomes a guest's or nobody's.
+ */
 export function forgetPondImages(): void {
   kept.clear();
+  drops += 1;
 }

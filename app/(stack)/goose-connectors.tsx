@@ -1,7 +1,8 @@
 /**
  * Connectors: everything the Pond can connect to, by kind, with how each stands, and a webhook for
  * anything else that can send a web request. A connector the Pond adds later shows up here, set up
- * from the fields it names.
+ * from the fields it names. The list and its webhooks are kept for one person, so a phone linked to
+ * nobody is told that; a guest linked to themselves has their own.
  */
 
 import React, { useState } from 'react';
@@ -14,6 +15,7 @@ import { GroupHeading, GroupRow, InsetGroup } from '@/components/goose/following
 import { ScreenScroll, SectionHead } from '@/components/goose/hub-parts';
 import { Labelled } from '@/components/goose/labelled';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
+import { NotLinked } from '@/components/patterns/not-linked';
 import { GIcon } from '@/components/ui/g-icon';
 import { iconOr } from '@/constants/icons';
 import { Spacing } from '@/constants/spacing';
@@ -22,6 +24,7 @@ import { isUnavailable } from '@/models/content-state';
 import { copyText } from '@/services/clipboard';
 import { confirm } from '@/services/haptics';
 import { showSnackbar } from '@/services/snackbar';
+import { useCaller } from '@/view-models/use-caller';
 import { useConnectors } from '@/view-models/use-connectors';
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
@@ -97,11 +100,15 @@ function MakeWebhook({ onMake, busy }: { onMake: (name: string) => Promise<{ web
 }
 
 export default function GooseConnectorsScreen() {
+  return useCaller()?.role === null ? <NotLinked /> : <Connectors />;
+}
+
+function Connectors() {
   const { t } = useTranslation();
   const connectors = useConnectors();
   const pull = usePullToRefresh(connectors.reload);
   const groups = connectorsByCategory(connectors.data);
-  const state = useContentState({ loading: connectors.loading, failed: connectors.failed, hasContent: connectors.data.length > 0 });
+  const state = useContentState({ refused: connectors.refused, loading: connectors.loading, failed: connectors.failed, hasContent: connectors.data.length > 0 });
   return (
     <ScreenScroll pull={pull}>
       <SectionHead title={t('goose.connectors.screenTitle')} subtitle={t('goose.connectors.screenSubtitle')} />
@@ -125,7 +132,7 @@ export default function GooseConnectorsScreen() {
           </InsetGroup>
         </View>
       ))}
-      {!connectors.loading ? <MakeWebhook busy={connectors.busy === 'webhook'} onMake={(name) => connectors.actions.makeWebhook(name)} /> : null}
+      {!connectors.loading && !connectors.refused ? <MakeWebhook busy={connectors.busy === 'webhook'} onMake={(name) => connectors.actions.makeWebhook(name)} /> : null}
     </ScreenScroll>
   );
 }

@@ -114,7 +114,7 @@ export function NowPlayingWidget({ playing, onOpen }: { playing: NowPlaying; onO
       ) : (
         <View style={styles.mediaIdle}>
           <Text style={[styles.value, styles.onAccentQuiet]}>{t('home.nothingPlaying')}</Text>
-          <Text style={[styles.detail, styles.onAccentQuiet, { opacity: 0.68 }]}>Tap to open player</Text>
+          <Text style={[styles.detail, styles.onAccentQuiet, { opacity: 0.68 }]}>{t('homeWidgets.openPlayer')}</Text>
         </View>
       )}
     </View>
@@ -192,7 +192,7 @@ export function OutsideWidget({ outdoor, onOpen }: { outdoor: Outdoor; onOpen?: 
       ) : null}
       {hasRange ? (
         <Text style={styles.weatherRange}>
-          H:{outdoor.hi}° · L:{outdoor.lo}°
+          {t('homeWidgets.range', { high: outdoor.hi, low: outdoor.lo })}
         </Text>
       ) : null}
       {outdoor.place ? (
@@ -281,6 +281,8 @@ export function ConversationsWidget({ sessions, state, error, onRetry, onOpen, o
 export interface DevicesWidgetProps {
   devices: Device[];
   powerById: Record<string, boolean>;
+  /** Devices the Pond will not let this phone use. */
+  noAccess: ReadonlySet<string>;
   /** Null while the list is unknown, so a count is never stated about it. */
   online: { count: number; total: number } | null;
   state: ContentState;
@@ -291,7 +293,7 @@ export interface DevicesWidgetProps {
   empty: React.ReactNode;
 }
 
-export function DevicesWidget({ devices, powerById, online, state, error, onRetry, onToggle, onSeeAll, empty }: DevicesWidgetProps) {
+export function DevicesWidget({ devices, powerById, noAccess, online, state, error, onRetry, onToggle, onSeeAll, empty }: DevicesWidgetProps) {
   const theme = useInkTheme();
   const styles = makeStyles(theme);
   const { t } = useTranslation();
@@ -307,7 +309,7 @@ export function DevicesWidget({ devices, powerById, online, state, error, onRetr
       {devices.length > 0 ? (
         <View style={styles.grid}>
           {devices.map((d) => (
-            <DeviceTile key={d.id} device={d} power={powerById[d.id]} onToggle={onToggle} />
+            <DeviceTile key={d.id} device={d} power={powerById[d.id]} noAccess={noAccess.has(d.id)} onToggle={onToggle} />
           ))}
         </View>
       ) : null}
@@ -328,10 +330,12 @@ export function DevicesWidget({ devices, powerById, online, state, error, onRetr
 const DeviceTile = React.memo(function DeviceTile({
   device,
   power,
+  noAccess,
   onToggle,
 }: {
   device: Device;
   power: boolean | undefined;
+  noAccess: boolean;
   onToggle: (device: Device, on: boolean) => void;
 }) {
   const theme = useInkTheme();
@@ -356,7 +360,7 @@ const DeviceTile = React.memo(function DeviceTile({
           <GIcon name={icon} size={15} color={on && device.is_online ? color : theme.color.textTertiary} />
         </View>
         {supports(device, 'power') ? (
-          <InkSwitch checked={on} onChange={handleToggle} disabled={!device.is_online} />
+          <InkSwitch checked={on} onChange={handleToggle} disabled={!device.is_online || noAccess} />
         ) : null}
       </View>
       <Text style={styles.tileName} numberOfLines={1}>
@@ -367,9 +371,11 @@ const DeviceTile = React.memo(function DeviceTile({
           ? t(device.is_online ? 'devices.app.open' : 'devices.app.notOpen')
           : offline
             ? t('common.offline')
-            : power === undefined
-              ? t('common.online')
-              : t(power ? 'common.on' : 'common.off')}
+            : noAccess
+              ? t('devices.noAccess')
+              : power === undefined
+                ? t('common.online')
+                : t(power ? 'common.on' : 'common.off')}
       </Text>
     </View>
   );

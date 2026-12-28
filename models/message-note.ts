@@ -37,6 +37,10 @@ export interface MessageNote {
   from?: NoteFrom;
   receipts?: Receipt[];
   offer?: Offer;
+  /** The turn was ended before its reply was heard out. */
+  interrupted?: true;
+  /** On a voice note: the words the Pond's transcriber made out in it. */
+  heard?: string;
 }
 
 function readFrom(raw: unknown): NoteFrom | null {
@@ -74,8 +78,16 @@ export function readNote(raw: unknown): MessageNote | null {
   const from = readFrom(r.from);
   const receipts = list(r.receipts).flatMap((item) => readReceipt(item) ?? []);
   const offer = readOffer(r.suggestion);
-  if (!from && receipts.length === 0 && !offer) return null;
-  return { ...(from ? { from } : {}), ...(receipts.length ? { receipts } : {}), ...(offer ? { offer } : {}) };
+  const interrupted = r.interrupted === true;
+  const heard = text(record(r.heard)?.text);
+  if (!from && receipts.length === 0 && !offer && !interrupted && !heard) return null;
+  return {
+    ...(from ? { from } : {}),
+    ...(receipts.length ? { receipts } : {}),
+    ...(offer ? { offer } : {}),
+    ...(interrupted ? { interrupted } : {}),
+    ...(heard ? { heard } : {}),
+  };
 }
 
 /** A note with one more receipt, as a live turn collects them. */

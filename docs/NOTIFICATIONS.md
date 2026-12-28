@@ -32,6 +32,31 @@ keeps a notice from being shown twice:
 the stream's `ServerNotification` shape (`id`, `target`, `category`, `title`, `body`, optional
 `data`). An item without an id, title and body is logged and skipped.
 
+## A phone that is not a member's
+
+The Pond sends the household's notices to the people who live there. A guest's phone, and one linked
+to nobody in a home of several, get only what is addressed to them. The copy the Pond keeps for each
+phone has that phone as its target, so what marks it is `data.audience: "household"`; only a live
+copy has the target `broadcast`. `isHouseholdNotice` (`services/household-notices.ts`) takes either.
+A notice for one member or one phone carries no such key. When a phone stops being a member's, what
+it already has is put away here: `useNotices` leaves the household's notices out of the list on the
+Notifications screen and out of the unread count on Home's bell, and the provider has
+`dismissHouseholdNotices` take them out of the shade, by the `household` mark
+`presentLocally` stores on each. A notice an older build put in the shade carries no mark and stays
+until it is swiped away. The phone's own notices, such as a finished reply, are left alone. So are
+the household's from a Pond too old to send the marker: nothing else in the copy tells it from the
+phone's own, and the phone does not guess.
+
+A notice does not say which member it was for, so when the phone changes hands (it is unpaired, paired
+again, or linked by the owner to somebody else or to nobody) the whole list goes and is read again
+(the Pond drops the last member's own notices from what it lists for that phone), and
+`dismissMemberNotices` empties the shade of everything `presentLocally` drew, finished replies among
+them. A phone whose app was closed during that change keeps what is in the shade until it is swiped
+away: which member it belonged to is not stored. Tapping one that opens a member's own page (to-dos,
+the cart, what Goose did) opens nothing once the Pond has said the phone is nobody's, and a page
+reached before that says so in place of a retry. Setting the same pairing's connection up again, as
+switching remote access does, is not a change of hands and keeps everything.
+
 ## Which notices pop up (2026-11-04)
 
 `services/local-notifications.ts` decides, per category, in its `CHANNELS` table. On Android the
@@ -68,12 +93,61 @@ place: `giap-alerts` was named "Security alerts" and also carried `action_requir
 
 `services/notification-link.ts` reads the Pond's `open` hint against an allow-list, and
 `openTapped` in `services/local-notifications.ts` acts on it. The contract is "Route hints" in the
-Pond's `docs/architecture/notifications.md`. A `chat` hint with a `session_id` (a long task done,
-an agent's run, a suggestion from a reminder) becomes the `conversation` route the phone's own
-reply notice uses. Before opening it, the tap asks the Pond for that conversation
-(`GET /sessions/{id}/messages?limit=1`): a 404 (deleted, or another member's) opens the chat tab
-instead, and any other failure opens the conversation, which says itself why it cannot load. A
-missing or malformed id opens the chat tab, as every `chat` hint did before 2026-11-04.
+Pond's `docs/architecture/notifications.md`. The shade and the notifications screen share this
+routing. A notice opens the screen that is about it, at the thing it names, or it opens nothing: an
+unknown hint, and a hint with nothing to show for it, lead nowhere.
+
+A `chat` hint with a `proposal_id` is a suggestion waiting for a yes or no. It opens
+`/(stack)/suggestions` with that suggestion first, whether or not it also names a conversation,
+because the conversation does not show the question. One already answered or expired is said to be so.
+
+Any other `chat` hint with a `session_id` (a long task started in a chat, a reminder heard in one)
+becomes the `conversation` route the phone's own reply notice uses. Before opening it, the tap asks
+the Pond for that conversation (`GET /sessions/{id}/messages?limit=1`). A 404 (deleted, or another
+member's) opens the task's report when the notice names one, else the chat tab;
+any other failure opens the conversation, which says itself why it cannot load. Without a usable
+`session_id` (2026-12-24):
+
+- `long_task_id` (an agent's run, a task started elsewhere) opens that task's own report,
+  `/(stack)/task-report`.
+- With neither, it opens nothing. The list of chats, which it opened before, says nothing about the notice.
+
+Other hints land on the thing itself:
+
+| Hint | Opens |
+| --- | --- |
+| `schedule` (`schedule_id`, `run_id`) | the schedule, with that run first and its result open; the run alone when the schedule is gone, as a one-off's can be |
+| `news` (`story_id`, or `digest_id`) | the story, or the digest |
+| `idea_cards` (`card_id`) | the idea cards, that card first and open |
+| `ideas` (`idea_id`) | the idea |
+| `todos` (`todo_id`) | the reminder; a check-in or an offer opens the list, where it is answered |
+| `reliability` | My Pond's reliability report over 30 days, as long as a notice is kept, with the power and internet cuts first. While My Pond is locked the page draws My Pond's own lock, then the report |
+| `vision_events` (`camera_id`) | what that camera saw; without an id, the main camera |
+
+The report's `outages` (`GET /admin/reliability`) lists each cut with when the Pond was back and how
+long it lasted. The page says so when there were none, and an older Pond, which sends no such list,
+gets no section for them. The page reads My Pond's status when it is opened, before the report, so
+its lock offers the phone's biometrics and shows a wait as it does from My Pond.
+
+A `camera_id` is the "Camera name" typed in settings, not an id the Pond mints, so "Back yard" is
+one. `cameraIdOf` in `models/me-read.ts` takes any trimmed name of up to 128 characters without
+control characters. A notice with a name it refuses opens nothing, rather than another camera.
+
+A notice with no `open` is read by its `kind` in three cases: `pond_lost_power` and
+`pond_lost_internet` (sent without a hint before 2026-12-24) open `reliability`, and
+`sign_in_expired` opens Extensions, where accounts are signed in to.
+
+A notice does not lead to a screen its reader is not shown. `needOf` says what a screen needs: living
+here for `vision_events`, `reliability` and `my_pond` (the Pond refuses My Pond to a guest's phone);
+a link for `watch`; being somebody's phone at all for `todos`, `news` and `check_in`. Where the Pond
+would refuse it, the row has no arrow and a tap in the list or the shade opens nothing. A tap that
+starts the app comes before the Pond has said who the phone is: that one opens the screen, and the
+screen says it is not for them.
+
+A quiet-hours summary is known by its id, `quiet-...`. A Pond before 2026-12-24 put a copy of one
+held notice's data in it, so it opened whatever that notice was about. `noticeData` reads such a
+summary as `open: "notifications"`: the shade opens the list, and the row in the list opens nothing.
+A summary led by one notice (`leads_morning: true`, such as a power cut) is about that notice.
 
 The idea engine's notices name three more screens: `deliverable` (`deliverable_id`, a piece of
 work that is ready or changed) opens `/(stack)/goose-deliverable`; `anchor` (`anchor_id`, the
@@ -81,12 +155,36 @@ heartbeat's heads-up about a plan) opens `/(stack)/goose-anchor`; `questions` (`
 optional `anchor_id`) opens `/(stack)/goose-questions` with that batch. An id of the wrong shape
 is dropped and the plans list, or every open question, opens instead.
 
+`check_in` (no id) opens `/(stack)/goose-check-ins`, the member's health check-in. The notice says only
+that Goose has a question: neither it nor the notice history names health.
+
 Some notices are answered from their own buttons without opening the app (`services/todo-prompts.ts`):
 a to-do check-in (Done, Not yet), an offer from a chat (Add, No), and a specialist offer
 (`action: "agent_offer"`, `agent: "budget"`), whose Turn on button sends
 `PUT /me/agents/budget {on: true}`. Each button is sent once however often the press is
 delivered, and the notice leaves the shade once answered. Tapped rather than answered, a
 specialist offer opens the specialists screen.
+
+## The notifications screen (2026-12-24)
+
+The shade forgets a notice once it is swiped away, and quiet hours keep one out of it until the
+morning. `app/(stack)/notifications.tsx` lists every notice the Pond keeps for this phone, newest
+first under Today, Yesterday and Earlier, from `GET /api/v1/notifications/history` (the newest 100;
+the Pond keeps 30 days). Notices that say the same one after another are one row with a count.
+
+- **Getting there:** the bell on Home, with the unread count, and a tap on the quiet-hours summary
+  (`open: "notifications"`; an older Pond's is recognised by its id).
+- **Read state** is the Pond's and is this phone's alone: a tap on a row marks what it stands for,
+  and Mark all read marks what is listed (`POST /notifications/history/read`). A refusal puts the
+  dot back and says why. Reading a notice in the shade does not mark it here.
+- **A tap** opens what the same notice opens from the shade, through the same allow-list
+  (`openNotice` in `services/local-notifications.ts`). A row that leads nowhere has no chevron, is
+  not announced as a button, and shows the whole of its text; a tap only marks it read. Bodies are
+  shown without their Markdown.
+- **An older Pond** without the route: no bell, and the screen says the Pond needs an update.
+
+`view-models/use-notices.ts` reads it for both, every two minutes while in front and a second after
+a notice arrives.
 
 ## Push wake-up
 
@@ -217,6 +315,26 @@ the Pond is; the manifest already holds `CHANGE_WIFI_MULTICAST_STATE`, which sat
 prerequisite), or dropping the service and relying on the push wake-up alone. The setting is on by
 default; Play does not forbid that, but the ongoing notification and the setting's description
 have to make the cost plain, which they do.
+
+## When the Pond itself is offline (2026-11-22)
+
+Every path above starts at the Pond, so none of them can say that the Pond is down. Before
+2026-11-22 a power cut or a dead home line reached the household only as a line in the connection
+strip, on a screen somebody had open; a 10-hour overnight power cut on 2026-11-21 told nobody.
+
+`services/pond-offline-watch.ts` closes that gap. The OS runs a background check no more often than
+every 15 minutes (`expo-background-task`: WorkManager on Android, BGTaskScheduler on iOS; a phone
+saving battery runs it less often). It asks the remote-access coordinator with the status grant the
+Pond signed for this phone (`services/pond-status.ts`) and, the first time it hears of an outage,
+puts one `alert` in the shade: "Your Pond is offline", with the strip's own sentence as the body
+(power cut or home internet, turned off, or the Pond stopped). Each outage is told once, keyed by
+the kind and the coordinator's own start time (`@goose/pond-offline-told`).
+
+It says nothing while the app is open (the strip says it), for a restart (over before the next
+check), or after the Pond is back: the Pond then sends `pond_lost_power` or `pond_lost_internet`
+itself, with how long it was out. The check is registered once this phone holds a grant, from the
+same place the grant is renewed (`view-models/use-pond-offline-reason.ts`). Logs:
+`kind=pond_offline_watch` with the outcome of each check.
 
 ## iOS
 

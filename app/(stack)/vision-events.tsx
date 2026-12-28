@@ -2,22 +2,28 @@
  * VisionEventsScreen -- what the Pond's camera saw, newest first: its picture, who or what it was,
  * how sure the pond was, filtered to the kind of thing wanted, and arriving as it happens.
  *
- * Reached from Settings > Cameras and vision. The list is for the camera those settings name
- * (`vision_camera_id`), because the Pond lists one camera per read. A row opens the event in a
+ * Reached from Settings > Cameras and vision. The list is for one camera at a time, because the
+ * Pond lists one camera per read: the one a notification names (`camera`), else the main camera
+ * (`vision_camera_id`), until another of `vision_extra_cameras` is chosen above the filters. A name
+ * that cannot be read shows no camera, rather than another one's events. A row opens the event in a
  * sheet, where it can be acknowledged or made into an automation. There is no "acknowledge all"
- * and no delete: the Pond offers neither.
+ * and no delete: the Pond offers neither. A guest, or a phone linked to nobody, is told it is not
+ * theirs to see, and nothing is asked of the Pond.
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { InkButton, InkChip, InkEmptyState, InkNotice, InkSpinner, InkText, useInkTheme } from '@/components/ui/ink';
 
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
+import { MembersOnly } from '@/components/patterns/members-only';
 import { VisionEventRow } from '@/components/patterns/vision-event-row';
 import { VisionEventSheet } from '@/components/patterns/vision-event-sheet';
 import { isUnavailable } from '@/models/content-state';
+import { cameraIdsOf } from '@/models/extra-cameras';
+import { cameraIdOf } from '@/models/me-read';
 import { EVENT_FILTERS, filterLabel } from '@/models/vision';
 import { selectionTick } from '@/services/haptics';
 import type { CameraEvent } from '@/services/types';
@@ -39,18 +45,39 @@ function Separator() {
 }
 
 export default function VisionEventsScreen() {
+  return (
+    <MembersOnly>
+      <VisionEvents />
+    </MembersOnly>
+  );
+}
+
+function VisionEvents() {
   const { t } = useTranslation();
   const router = useRouter();
   const styles = useThemedStyles(makeStyles);
   const settings = usePondSettings();
-  const cameraId = settings.settings ? settings.settings.vision_camera_id : null;
-  const { data, live, streamBlocked, loading, error, failed, acknowledging, actions } = useVisionEvents(cameraId);
+  const cameras = useMemo(
+    () =>
+      settings.settings
+        ? cameraIdsOf(settings.settings.vision_camera_id, settings.settings.vision_extra_cameras ?? [])
+        : [],
+    [settings.settings],
+  );
+  const { camera } = useLocalSearchParams<{ camera?: string }>();
+  const named = camera === undefined ? null : cameraIdOf(camera);
+  const unreadable = camera !== undefined && named === null;
+  const [chosen, setChosen] = useState<string | null>(null);
+  // A chosen camera that has since left the list falls back to the one opened with, and to the main
+  // one only when none was named.
+  const cameraId = chosen !== null && cameras.includes(chosen) ? chosen : camera === undefined ? (cameras[0] ?? null) : named;
+  const { data, live, streamBlocked, loading, error, failed, refused, acknowledging, actions } = useVisionEvents(cameraId);
   const { nameOf } = useFaces();
   const createRule = useCreateRule();
   const [openId, setOpenId] = useState<number | null>(null);
   // Without the settings there is no camera to ask about, so their failure is this screen's.
   const settingsState = useContentState({ loading: !settings.failed, failed: settings.failed, hasContent: false });
-  const state = useContentState({ loading, failed: failed || error !== null, hasContent: data.events.length > 0 });
+  const state = useContentState({ refused, loading, failed: failed || error !== null, hasContent: data.events.length > 0 });
   const unavailable = isUnavailable(state);
 
   const open = useMemo(() => data.events.find((e) => e.id === openId) ?? null, [data.events, openId]);
@@ -59,6 +86,16 @@ export default function VisionEventsScreen() {
 
   // Before there is a camera the page is the settings that name it, so a pull reads those.
   const pull = usePullToRefresh(cameraId === null ? settings.actions.refresh : actions.refresh);
+
+  if (unreadable) {
+    return (
+      <View style={[styles.container, styles.scroll]}>
+        <InkEmptyState icon="camera" title={t('visionEvents.unreadableTitle')}>
+          <InkText>{t('visionEvents.unreadableBody')}</InkText>
+        </InkEmptyState>
+      </View>
+    );
+  }
 
   if (cameraId === null) {
     return (
@@ -93,6 +130,29 @@ export default function VisionEventsScreen() {
             {t('vision.openPrivacy')}
           </InkButton>
         </View>
+      ) : null}
+
+      {cameras.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+          accessibilityRole="radiogroup"
+          accessibilityLabel={t('visionEvents.camera.label')}
+        >
+          {cameras.map((id) => (
+            <InkChip
+              key={id}
+              selected={cameraId === id}
+              onPress={() => {
+                void selectionTick();
+                setChosen(id);
+              }}
+            >
+              {id}
+            </InkChip>
+          ))}
+        </ScrollView>
       ) : null}
 
       {/* Filters are chrome, so they stay on a hairline: the chosen one is tinted, not raised. */}

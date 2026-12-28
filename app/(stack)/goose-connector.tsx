@@ -1,7 +1,9 @@
 /**
  * One connector: what it is, how it stands, what it gives Goose (tools, what it can tell Goose has
  * happened, which parts of My Goose it feeds), and how to connect it: a sign-in page for an account,
- * or a form drawn from the fields the Pond names.
+ * or a form drawn from the fields the Pond names. A connector that belongs to the home is shown to
+ * whoever may not change the home's setup with why, in place of connecting or disconnecting it. A
+ * phone linked to nobody has no connectors, so it is told that, as on the list.
  */
 
 import React, { useEffect, useState } from 'react';
@@ -14,6 +16,7 @@ import { InsetGroup, GroupRow } from '@/components/goose/following';
 import { Labelled } from '@/components/goose/labelled';
 import { ScreenScroll, SectionHead } from '@/components/goose/hub-parts';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
+import { NotLinked } from '@/components/patterns/not-linked';
 import { DangerQuietButton } from '@/components/pond/danger-quiet-button';
 import { GIcon } from '@/components/ui/g-icon';
 import { iconOr } from '@/constants/icons';
@@ -21,6 +24,7 @@ import { Spacing } from '@/constants/spacing';
 import { blankForm, categoryIcon, missingFields, statusKey, type ConnectorField } from '@/models/connectors';
 import { isUnavailable } from '@/models/content-state';
 import { useConfirm } from '@/providers/confirm-provider';
+import { useCaller, useRefusal } from '@/view-models/use-caller';
 import { useConnectors } from '@/view-models/use-connectors';
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
@@ -55,6 +59,10 @@ function Field({ field, value, onChange, missing }: { field: ConnectorField; val
 }
 
 export default function GooseConnectorScreen() {
+  return useCaller()?.role === null ? <NotLinked /> : <ConnectorPage />;
+}
+
+function ConnectorPage() {
   const { id = '' } = useLocalSearchParams<{ id: string }>();
   const theme = useInkTheme();
   const { t } = useTranslation();
@@ -62,13 +70,14 @@ export default function GooseConnectorScreen() {
   const connectors = useConnectors();
   const pull = usePullToRefresh(connectors.reload);
   const c = connectors.data.find((x) => x.id === id) ?? null;
-  const state = useContentState({ loading: connectors.loading, failed: connectors.failed, hasContent: !!c });
+  const state = useContentState({ refused: connectors.refused, loading: connectors.loading, failed: connectors.failed, hasContent: !!c });
   // What the member typed, over the form the connector's fields start from.
   const [typed, setValues] = useState<Record<string, string | boolean>>({});
   const [tried, setTried] = useState(false);
   const values = { ...blankForm(c?.setup.fields ?? []), ...typed };
   const missing = c ? missingFields(c.setup.fields, values) : [];
   const busy = connectors.busy === id;
+  const refusal = useRefusal();
   const { clearFormError } = connectors.actions;
   useEffect(() => clearFormError, [clearFormError]);
 
@@ -83,6 +92,9 @@ export default function GooseConnectorScreen() {
   }
 
   const connected = c.status === 'connected';
+  // A built-in or an MCP server is the home's. An account or a webhook is taken as the member's own:
+  // nothing here marks an account the whole home shares, so the Pond's own refusal says that.
+  const refused = c.kind === 'built_in' || c.kind === 'mcp' ? refusal('member') : null;
   const feeds = c.provides.feeds.map((f) => (f === 'news' ? t('goose.connector.feedsNews') : f === 'todos' ? t('goose.connector.feedsTodos') : t('goose.connector.feedsIdeas')));
 
   return (
@@ -110,7 +122,9 @@ export default function GooseConnectorScreen() {
         </View>
       ) : null}
 
-      {!connected ? (
+      {refused ? (
+        <InkNotice tone="neutral">{refused}</InkNotice>
+      ) : !connected ? (
         <View style={styles.section}>
           <SectionHead title={c.status === 'error' ? t('goose.connector.reconnect') : t('goose.connector.connect')} size="small" />
           {c.setup.oauth ? (
@@ -124,27 +138,20 @@ export default function GooseConnectorScreen() {
               </InkButton>
             </>
           ) : null}
-          {c.setup.fields.length ? (
-            <>
-              {c.setup.fields.map((f) => (
-                <Field key={f.key} field={f} value={values[f.key] ?? ''} onChange={(v) => setValues((all) => ({ ...all, [f.key]: v }))} missing={tried && missing.includes(f.key)} />
-              ))}
-              {connectors.formError ? <InkNotice tone="danger">{connectors.formError}</InkNotice> : null}
-              <InkButton
-                variant="primary"
-                icon="plug"
-                loading={busy}
-                onPress={() => {
-                  setTried(true);
-                  if (missing.length === 0) void connectors.actions.connect(c.id, values);
-                }}
-              >
-                {t('goose.connector.connectButton', { name: c.name })}
-              </InkButton>
-            </>
-          ) : null}
-          {!c.setup.oauth && c.setup.fields.length === 0 ? (
-            <InkButton variant="primary" icon="plug" loading={busy} onPress={() => void connectors.actions.connect(c.id, {})}>
+          {c.setup.fields.map((f) => (
+            <Field key={f.key} field={f} value={values[f.key] ?? ''} onChange={(v) => setValues((all) => ({ ...all, [f.key]: v }))} missing={tried && missing.includes(f.key)} />
+          ))}
+          {connectors.formError ? <InkNotice tone="danger">{connectors.formError}</InkNotice> : null}
+          {c.setup.fields.length || !c.setup.oauth ? (
+            <InkButton
+              variant="primary"
+              icon="plug"
+              loading={busy}
+              onPress={() => {
+                setTried(true);
+                if (missing.length === 0) void connectors.actions.connect(c.id, values);
+              }}
+            >
               {t('goose.connector.connectButton', { name: c.name })}
             </InkButton>
           ) : null}

@@ -4,7 +4,8 @@
  *
  * The strip is a glance, not a record: a poll that fails keeps the last
  * counts, and a first read that fails hides the strip rather than showing an
- * error above the list's own.
+ * error above the list's own. So does a refusal: the list says why, and the counts are not this
+ * phone's to see any more.
  *
  * Behind the Developer toggle for `logs`: on mock, `SAMPLE_SUMMARY`.
  */
@@ -15,6 +16,7 @@ import { useServer } from '@/providers/server-provider';
 import { ApiError, api } from '@/services/api-client';
 import type { ActivitySummary } from '@/services/types';
 import { SAMPLE_SUMMARY } from '@/models/log';
+import { describeRoleRefusal } from './describe-error';
 import { useLive } from './use-live';
 
 /** A day's counts move slowly; once a minute is plenty. */
@@ -45,7 +47,8 @@ export function useActivitySummary(): UseActivitySummary {
     try {
       setSummary(await api.activitySummary('day'));
     } catch (e) {
-      console.warn('[activity-summary] read failed; keeping the last counts', e instanceof ApiError ? e.status : 'network');
+      if (describeRoleRefusal(e)) setSummary(null);
+      console.warn('[activity-summary] read failed', e instanceof ApiError ? e.status : 'network');
     }
   }, [real]);
 

@@ -16,6 +16,7 @@ import {
   type UseTeachVoice,
 } from '@/view-models/use-teach-voice';
 import type { TakeHandlers } from '@/view-models/use-take-recorder';
+import { setCaller } from '@/view-models/use-caller';
 import { finishChecklistItem } from '@/view-models/use-setup-checklist';
 import { resetMockVoice } from '@/view-models/voice-source';
 
@@ -105,6 +106,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => {
     trees.splice(0).forEach((t) => t.unmount());
+    setCaller(undefined);
   });
 });
 
@@ -231,6 +233,17 @@ it('clears what the Pond learned about the phrase only when it saves a new phras
   expect(pond.resetWakeWordCalibration.mock.invocationCallOrder[0]).toBeLessThan(mockSettingsUpdate.mock.invocationCallOrder[0]);
 });
 
+it('teaches a guest’s voice without choosing the household’s phrase', async () => {
+  setCaller({ memberId: 'amina', role: 'guest' });
+  const m = await mount(undefined, 'jambo bata');
+  await act(async () => {
+    await m.vm.actions.start();
+  });
+  expect(m.vm.phase).toBe('takes');
+  expect(pond.resetWakeWordCalibration).not.toHaveBeenCalled();
+  expect(mockSettingsUpdate).not.toHaveBeenCalled();
+});
+
 it('teaches only the wake phrase for a phone that belongs to no one', async () => {
   const m = await mount(null);
   expect(m.vm.voiceMatch).toMatchObject({ on: false, available: false });
@@ -253,6 +266,8 @@ it('says each refusal in plain words, and ends the run on anything else', () => 
   );
   expect(refusalWords(refusal(409, { error: 'model_not_ready' }), 'hey goose')).toBeNull();
   expect(describeTeachError(refusal(409, { error: 'model_not_ready' }))).toBe(i18n.t('teachVoice.error.modelNotReady'));
+  const someoneElses = { who_can_grant: 'owner', owners: ['Jerry'] };
+  expect(describeTeachError(refusal(403, someoneElses))).toBe(i18n.t('errors.ownerOnlyNamed', { owner: 'Jerry' }));
   expect(describeTeachError(new TypeError('network'))).toBe(i18n.t('teachVoice.error.failed'));
 });
 

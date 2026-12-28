@@ -31,7 +31,7 @@ export default function GooseActivityScreen() {
   const activity = useGooseActivity();
   const pull = usePullToRefresh(activity.actions.reload);
   const { items } = activity.data;
-  const state = useContentState({ loading: activity.loading, failed: activity.failed, hasContent: items.length > 0 });
+  const state = useContentState({ refused: activity.refused, loading: activity.loading, failed: activity.failed, hasContent: items.length > 0 });
   const { markSeen } = activity.actions;
 
   useEffect(() => {

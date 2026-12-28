@@ -20,9 +20,11 @@ import i18n from '@/services/i18n';
 import { showSnackbar } from '@/services/snackbar';
 import type { Schedule, UpdateScheduleRequest } from '@/services/types';
 import { SAMPLE_SCHEDULES, isRule } from '@/models/schedule';
+import { useRereadForRole } from './use-caller';
 import { useLive } from './use-live';
-import { useScheduleRuns, type UseScheduleRuns } from './use-schedule-runs';
-import { SCHEDULES_ACTIVE_MS, SCHEDULES_IDLE_MS, describeScheduleError } from './use-schedules';
+import { useScheduleWithheld } from './use-schedule-makers';
+import { NAMED_RUN_LIMIT, useScheduleRuns, type UseScheduleRuns } from './use-schedule-runs';
+import { SCHEDULES_ACTIVE_MS, SCHEDULES_IDLE_MS, describeScheduleError, retryAction } from './use-schedules';
 
 export interface UseScheduleDetail {
   /** Null until it has loaded, and when it is not on the Pond. */
@@ -40,6 +42,8 @@ export interface UseScheduleDetail {
   /** What the last change did, for a line on screen; cleared by the next one. */
   notice: 'saved' | 'runStarted' | 'missedSkipped' | null;
   runs: UseScheduleRuns;
+  /** The Pond keeps back what it says and when it ran, so neither is shown as empty and no runs are read. */
+  withheld: boolean;
   actions: {
     refresh: () => Promise<void>;
     /** Reads the run history again, for a history that failed to load. */
@@ -71,7 +75,8 @@ function applyLocally(schedule: Schedule, req: UpdateScheduleRequest): Schedule 
   return next;
 }
 
-export function useScheduleDetail(id: string): UseScheduleDetail {
+/** `runId` is the run a notification names, whose result is read even once its schedule is gone. */
+export function useScheduleDetail(id: string, runId = ''): UseScheduleDetail {
   const { hydrated, isScreenReal } = useServer();
   const real = isScreenReal('schedule');
   const sample = () => SAMPLE_SCHEDULES.find((s) => s.id === id) ?? null;
@@ -142,8 +147,13 @@ export function useScheduleDetail(id: string): UseScheduleDetail {
     [],
   );
   useLive(() => load(false), delay, hydrated && real);
+  useRereadForRole(() => load(false));
 
-  const runs = useScheduleRuns(schedule ? id : null, runsVersion);
+  // A one-off is removed as it runs, and a rule is not a timed schedule: both still have the run.
+  const isWithheld = useScheduleWithheld();
+  const withheld = schedule !== null && isWithheld(schedule);
+  const hasRuns = schedule ? !withheld : missing && runId !== '';
+  const runs = useScheduleRuns(hasRuns ? id : null, runsVersion, runId ? NAMED_RUN_LIMIT : undefined);
 
   const update = useCallback(
     async (req: UpdateScheduleRequest) => {
@@ -195,7 +205,7 @@ export function useScheduleDetail(id: string): UseScheduleDetail {
         showSnackbar({
           message: describeScheduleError(e) ?? i18n.t('schedule.errors.saveFailed'),
           tone: 'danger',
-          action: { label: i18n.t('common.retry'), onPress: () => void retry.current.setPaused(paused) },
+          action: retryAction(e, () => void retry.current.setPaused(paused)),
         });
       }
     },
@@ -222,7 +232,7 @@ export function useScheduleDetail(id: string): UseScheduleDetail {
       showSnackbar({
         message: describeScheduleError(e) ?? i18n.t('schedule.errors.saveFailed'),
         tone: 'danger',
-        action: { label: i18n.t('common.retry'), onPress: () => void retry.current.runNow() },
+        action: retryAction(e, () => void retry.current.runNow()),
       });
     } finally {
       starting.current = false;
@@ -290,6 +300,7 @@ export function useScheduleDetail(id: string): UseScheduleDetail {
     error,
     failed,
     runs,
+    withheld,
     notice,
     actions: { refresh, refreshRuns, update, setPaused, runNow, answerMissed, remove },
   };

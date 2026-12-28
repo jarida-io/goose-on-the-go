@@ -18,6 +18,7 @@ import { ApiError, api } from '@/services/api-client';
 import { SharingUnavailableError, shareLogsCsv } from '@/services/log-export';
 import { showSnackbar } from '@/services/snackbar';
 import { SAMPLE_PROBLEMS, logsToCsv } from '@/models/log';
+import { describeRoleRefusal } from './describe-error';
 import { describeActivityError } from './use-activity';
 
 export interface UseLogExport {
@@ -50,7 +51,7 @@ export function useLogExport(): UseLogExport {
         showSnackbar({
           message: describeActivityError(e) ?? t('activity.export.failed'),
           tone: 'danger',
-          action: { label: t('common.retry'), onPress: () => void retry.current() },
+          action: describeRoleRefusal(e) ? undefined : { label: t('common.retry'), onPress: () => void retry.current() },
         });
       }
     } finally {

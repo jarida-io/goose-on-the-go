@@ -175,4 +175,14 @@ describe('pausing a rule', () => {
     expect(pond.pauseRule).toHaveBeenCalledTimes(2);
     expect(m.vm.data.rules[0].paused).toBe(true);
   });
+
+  it("offers no Try again for another member's rule, which would be refused again", async () => {
+    pond.pauseRule.mockRejectedValue(new ApiError('x', 403, null, 'x', { who_can_grant: 'owner', owners: ['Jerry'] }));
+    const m = await mount();
+    await act(async () => {
+      await m.vm.actions.setPaused(WARM, true);
+    });
+    expect(currentSnackbar()?.message).toBe(i18n.t('errors.ownerOnlyNamed', { owner: 'Jerry' }));
+    expect(currentSnackbar()?.action).toBeUndefined();
+  });
 });

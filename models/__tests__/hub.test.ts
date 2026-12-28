@@ -29,7 +29,9 @@ describe('reading /me/hub', () => {
       engine_log: false,
       cards: [],
       ideaCards: false,
+      checkIns: false,
     });
+    expect(readHub({ version: 1, check_ins: true })?.checkIns).toBe(true);
   });
 
   it('reads the idea engine parts a newer Pond serves', () => {

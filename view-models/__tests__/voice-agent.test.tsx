@@ -1,12 +1,13 @@
 // The Voice agent's form: edits stay on the phone until saved, a save sends only what changed, and a
-// refusal lands under the field it names, or says a guest cannot change it.
+// refusal lands under the field it names, or says the phone is linked to nobody.
 
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { ApiError, api } from '@/services/api-client';
-import type { VoiceAgent } from '@/services/types';
+import type { DeviceSelf, VoiceAgent } from '@/services/types';
 import { resetMockAgents } from '@/view-models/agents-source';
+import { setCaller } from '@/view-models/use-caller';
 import { useVoiceAgent, type UseVoiceAgent } from '@/view-models/use-voice-agent';
 import { resetMockVoice } from '@/view-models/voice-source';
 
@@ -24,6 +25,7 @@ jest.mock('@/services/api-client', () => {
   return {
     ...actual,
     api: {
+      deviceSelf: jest.fn(),
       voiceAgent: jest.fn(),
       updateVoiceAgent: jest.fn(),
       resetVoiceAgent: jest.fn(),
@@ -53,6 +55,9 @@ const AGENT: VoiceAgent = {
   prefill: { agent: 'voice', kind: 'default', status: 'ready', compiled_at: null, last_used_at: null },
 };
 
+/** One that names no role. */
+const OLDER_POND = { device_id: 'phone', profile: null };
+
 const trees: ReactTestRenderer[] = [];
 
 async function mount(): Promise<{ readonly vm: UseVoiceAgent }> {
@@ -79,12 +84,14 @@ beforeEach(() => {
   server.real = true;
   resetMockVoice();
   resetMockAgents();
+  pond.deviceSelf.mockResolvedValue(OLDER_POND);
   pond.voiceAgent.mockResolvedValue(AGENT);
 });
 
 afterEach(async () => {
   await act(async () => {
     trees.splice(0).forEach((t) => t.unmount());
+    setCaller(undefined);
   });
 });
 
@@ -116,6 +123,103 @@ it('keeps an edit in progress when the agent is read again', async () => {
   expect(m.vm.draft?.instructions).toBe('Answer out loud.');
 });
 
+describe('when the phone stops being a visitor’s', () => {
+  const HOUSEHOLDS: VoiceAgent = { ...AGENT, edited: true, instructions: 'Call Gran every Sunday.', max_turns: 7 };
+  const becomeMember = () => act(async () => setCaller({ memberId: 'sam', role: 'member' }));
+
+  it.each([['a guest', 'sam', 'guest'], ['linked to nobody', null, null]] as const)('drops what was typed while it was %s', async (_who, memberId, role) => {
+    setCaller({ memberId, role });
+    const m = await mount();
+    act(() => m.vm.actions.setInstructions('Answer out loud, please.'));
+    expect(m.vm.changed).toBe(true);
+
+    pond.voiceAgent.mockResolvedValue(HOUSEHOLDS);
+    await becomeMember();
+    expect(m.vm.draft?.instructions).toBe('Call Gran every Sunday.');
+    expect(m.vm.changed).toBe(false);
+
+    // Nor does the old edit hold on to the draft when somebody else changes the agent.
+    pond.voiceAgent.mockResolvedValue({ ...HOUSEHOLDS, max_turns: 5 });
+    await act(async () => m.vm.actions.refresh());
+    expect(m.vm.changed).toBe(false);
+    act(() => m.vm.actions.setInstructions('Call Gran every Monday.'));
+    pond.updateVoiceAgent.mockResolvedValueOnce(HOUSEHOLDS);
+    await act(async () => void (await m.vm.actions.save()));
+    expect(pond.updateVoiceAgent).toHaveBeenCalledWith({ instructions: 'Call Gran every Monday.' });
+  });
+
+  it('does not take the answer to a read the visitor began', async () => {
+    setCaller({ memberId: 'sam', role: 'guest' });
+    const m = await mount();
+    let answer!: (agent: VoiceAgent) => void;
+    pond.voiceAgent.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    let reading!: Promise<void>;
+    act(() => void (reading = m.vm.actions.refresh()));
+
+    pond.voiceAgent.mockResolvedValue(HOUSEHOLDS);
+    await becomeMember();
+    await act(async () => {
+      answer(AGENT);
+      await reading;
+    });
+    expect(m.vm.agent?.instructions).toBe('Call Gran every Sunday.');
+    expect(m.vm.loading).toBe(false);
+  });
+});
+
+it('keeps a member’s edit when the Pond first says who they are', async () => {
+  const m = await mount();
+  act(() => m.vm.actions.setInstructions('Be brief.'));
+  await act(async () => setCaller({ memberId: 'liz', role: 'member' }));
+  expect(m.vm.draft?.instructions).toBe('Be brief.');
+});
+
+describe('before the Pond has said who the phone is', () => {
+  it('reads nothing and takes no edit, so a member never saves the shipped words back', async () => {
+    let answer!: (self: DeviceSelf) => void;
+    pond.deviceSelf.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const m = await mount();
+    act(() => m.vm.actions.setInstructions('Answer out loud, please.'));
+    expect(m.vm.draft).toBeNull();
+    expect(m.vm.loading).toBe(true);
+    expect(pond.voiceAgent).not.toHaveBeenCalled();
+
+    pond.voiceAgent.mockResolvedValue({ ...AGENT, edited: true, instructions: 'Call Gran every Sunday.' });
+    await act(async () => answer({ ...OLDER_POND, profile: { id: 'liz', display_name: 'Liz' }, role: 'member' }));
+    expect(m.vm.draft?.instructions).toBe('Call Gran every Sunday.');
+    expect(m.vm.changed).toBe(false);
+  });
+
+  it('says that it could not read it when the Pond could not be asked, and reads it on the next try', async () => {
+    jest.spyOn(console, 'warn').mockImplementationOnce(() => {});
+    pond.deviceSelf.mockRejectedValueOnce(new ApiError('x → 503', 503, null));
+    const m = await mount();
+    expect(m.vm.failed).toBe(true);
+    expect(pond.voiceAgent).not.toHaveBeenCalled();
+    await act(async () => m.vm.actions.refresh());
+    expect(m.vm.failed).toBe(false);
+    expect(m.vm.draft?.instructions).toBe('Answer out loud.');
+  });
+
+  it.each([
+    ['names no role', () => Promise.resolve(OLDER_POND)],
+    ['has no such route', () => Promise.reject(new ApiError('x → 404', 404, null))],
+  ])('opens the form on an older Pond that %s', async (_what, says) => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    pond.deviceSelf.mockImplementation(says);
+    const m = await mount();
+    act(() => m.vm.actions.setInstructions('Be brief.'));
+    expect(m.vm.changed).toBe(true);
+  });
+
+  it('does not ask on the sample Pond', async () => {
+    server.real = false;
+    const m = await mount();
+    expect(m.vm.draft).not.toBeNull();
+    expect(pond.deviceSelf).not.toHaveBeenCalled();
+  });
+});
+
 it('puts each refusal under the field its path names', async () => {
   pond.updateVoiceAgent.mockRejectedValueOnce(
     new ApiError('x → 422', 422, null, null, {
@@ -136,14 +240,14 @@ it('puts each refusal under the field its path names', async () => {
   expect(m.vm.draft?.examples[0]).toEqual({ brief: 'Weather?', answer: '' });
 });
 
-it('tells a guest it cannot change the agent', async () => {
+it('tells a phone linked to nobody why it cannot change the agent', async () => {
   pond.updateVoiceAgent.mockRejectedValueOnce(new ApiError('x → 403', 403, null));
   const m = await mount();
   act(() => m.vm.actions.setMaxTurns(2));
   await act(async () => {
     await m.vm.actions.save();
   });
-  expect(m.vm.error).toMatch(/guest/);
+  expect(m.vm.error).toMatch(/isn't linked to anyone/);
 });
 
 it('goes back to the shipped agent', async () => {

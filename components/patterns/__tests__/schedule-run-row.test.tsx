@@ -125,6 +125,12 @@ describe('RunRow', () => {
     expect(markdowns(tree)).toHaveLength(0);
   });
 
+  it('starts open for the run a notification is about', async () => {
+    const tree = await render(<RunRow run={run({ result: WEATHER })} startOpen />);
+    expect(button(tree)?.props.accessibilityState).toEqual({ expanded: true });
+    expect(texts(tree).join('\n')).toContain('Sky: partly cloudy');
+  });
+
   it('gives a short answer no button, because there is nothing more to show', async () => {
     const tree = await render(<RunRow run={run({ result: 'All **three** lights are off.' })} />);
     expect(button(tree)).toBeNull();

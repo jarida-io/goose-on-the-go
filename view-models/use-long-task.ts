@@ -69,6 +69,14 @@ export interface UseLongTask {
   };
 }
 
+/**
+ * Whether the Pond has no such task for this phone: it is gone, it is not this person's to see, or
+ * the phone is linked to nobody, whom the Pond shows none (its 403 "nobody identified").
+ */
+export function isNotTheirs(e: unknown): boolean {
+  return e instanceof ApiError && (e.status === 404 || (e.status === 403 && e.detail === 'nobody identified'));
+}
+
 function statusOf(e: unknown): number | 'network' | 'shape' {
   if (e instanceof ApiError) return e.status;
   return e instanceof TypeError ? 'network' : 'shape';
@@ -94,7 +102,7 @@ export function useLongTask(taskId: string): UseLongTask {
       if (isEnded(next.state)) keepEndedTask(next);
     } catch (e) {
       console.warn('[long-task] read failed', { status: statusOf(e) });
-      if (e instanceof ApiError && e.status === 404) setGone(true);
+      if (isNotTheirs(e)) setGone(true);
       else if (!latest.current) setError(describeApiError(e) ?? i18n.t('chat.longTask.loadFailed'));
     }
   }, [source, taskId]);

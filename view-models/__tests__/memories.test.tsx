@@ -13,6 +13,7 @@ import { ApiError, CONSOLIDATION_NOT_BUILT, ONBOARDING_REQUIRED, api } from '@/s
 import i18n from '@/services/i18n';
 import { currentSnackbar, resetSnackbar } from '@/services/snackbar';
 import type { ConsolidationEvent, MemoryFragment } from '@/services/types';
+import { setCaller } from '@/view-models/use-caller';
 import { describeConsolidationError, useConsolidation, type UseConsolidation } from '@/view-models/use-consolidation';
 import { describeMemoryError, useMemories, type UseMemories } from '@/view-models/use-memories';
 
@@ -112,6 +113,21 @@ describe('useMemories, on the real Pond', () => {
     expect(m.vm.failed).toBe(false);
   });
 
+  it('reads the list again when its member becomes a guest, whom the home shares none with', async () => {
+    const own = fragment('own', { profile_id: 'liz' });
+    pond.listMemories.mockResolvedValue([own, fragment('shared')]);
+    setCaller({ memberId: 'liz', role: 'member' });
+    const m = await mount<UseMemories>(useMemories);
+    expect(m.vm.data.memories).toHaveLength(2);
+
+    pond.listMemories.mockResolvedValue([own]);
+    await act(async () => setCaller({ memberId: 'liz', role: 'guest' }));
+    await flush();
+    expect(m.vm.data.memories).toEqual([own]);
+    await m.unmount();
+    await act(async () => setCaller(undefined));
+  });
+
   it('is empty, not sampled, when the Pond holds no memories', async () => {
     const m = await mount<UseMemories>(useMemories);
     expect(pond.listMemories).toHaveBeenCalledTimes(1);
@@ -202,6 +218,20 @@ describe('useMemories, on the real Pond', () => {
     pond.deleteMemory.mockResolvedValue();
     await act(async () => currentSnackbar()?.action?.onPress());
     expect(pond.deleteMemory).toHaveBeenCalledTimes(2);
+  });
+
+  it('puts a shared memory back and names who can forget it, with nothing to try again', async () => {
+    const shared = { ...SAMPLE_MEMORIES[0], profile_id: null };
+    pond.listMemories.mockResolvedValue([shared]);
+    const m = await mount<UseMemories>(useMemories);
+    const body = { who_can_grant: 'owner', owners: ['Jerry'] };
+    pond.deleteMemory.mockRejectedValue(new ApiError('DELETE → 403', 403, null, 'only the owner', body));
+    await act(async () => {
+      await m.vm.actions.remove(shared);
+    });
+    expect(m.vm.data.memories).toEqual([shared]);
+    expect(currentSnackbar()?.message).toBe(i18n.t('errors.ownerOnlyNamed', { owner: 'Jerry' }));
+    expect(currentSnackbar()?.action).toBeUndefined();
   });
 
   it('says plainly when the Pond refuses this phone the memory routes', async () => {
@@ -301,6 +331,13 @@ describe('useConsolidation', () => {
     await act(async () => currentSnackbar()?.action?.onPress());
     await flush();
     expect(pond.stopConsolidation).toHaveBeenCalledTimes(3);
+
+    const body = { who_can_grant: 'owner', owners: ['Jerry'] };
+    pond.stopConsolidation.mockRejectedValue(new ApiError('POST → 403', 403, null, 'not for guests', body));
+    await act(async () => m.vm.actions.stop());
+    await flush();
+    expect(currentSnackbar()?.message).toBe(i18n.t('errors.ownerOnlyNamed', { owner: 'Jerry' }));
+    expect(currentSnackbar()?.action).toBeUndefined();
     warn.mockRestore();
     await m.unmount();
   });

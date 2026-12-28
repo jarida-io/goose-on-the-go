@@ -3,7 +3,8 @@
  *
  * Those are the two things `PUT /devices/{id}` lets a person set. The room is picked from the
  * household's rooms, or typed, and a name no room has yet becomes a new room on save. No room is a
- * choice too, and it puts the device under Unassigned.
+ * choice too, and it puts the device under Unassigned. A device this phone may not change is shown,
+ * not edited, with why.
  */
 
 import React, { useState } from 'react';
@@ -14,6 +15,7 @@ import { InkButton, InkChip, InkFormField, InkInput, InkNotice, InkSheet, InkTex
 import { confirm, reject } from '@/services/haptics';
 import type { Device, Room } from '@/services/types';
 import { Spacing } from '@/constants/spacing';
+import { useCaller, useRefusal } from '@/view-models/use-caller';
 import type { DeviceEdit } from '@/view-models/use-devices';
 
 export interface DeviceEditSheetProps {
@@ -23,6 +25,8 @@ export interface DeviceEditSheetProps {
   rooms: Room[];
   /** False on a Pond that cannot keep rooms: the room is shown, not offered. */
   roomsEditable: boolean;
+  /** Why this phone may not change it, or null when it may. */
+  refused: string | null;
   onClose: () => void;
   /** Resolves to why the Pond refused it, or null once it is saved. */
   onSave: (edits: DeviceEdit[]) => Promise<string | null>;
@@ -30,8 +34,10 @@ export interface DeviceEditSheetProps {
   roomNamed: (name: string) => Promise<{ id: string } | { error: string }>;
 }
 
-export function DeviceEditSheet({ device, rooms, roomsEditable, onClose, onSave, roomNamed }: DeviceEditSheetProps) {
+export function DeviceEditSheet({ device, rooms, roomsEditable, refused, onClose, onSave, roomNamed }: DeviceEditSheetProps) {
   const { t } = useTranslation();
+  const refusal = useRefusal();
+  const unlinked = useCaller()?.role === null;
   const [name, setName] = useState(device.name);
   // Typed, or set by a chip: a name, which is matched to a room, or made one, on save.
   const [room, setRoom] = useState(rooms.find((r) => r.id === device.room_id)?.name ?? '');
@@ -57,16 +63,30 @@ export function DeviceEditSheet({ device, rooms, roomsEditable, onClose, onSave,
       }
       roomId = found.id;
     }
-    const refused = await onSave([{ device, name, roomId }]);
+    const problem = await onSave([{ device, name, roomId }]);
     setSubmitting(false);
-    if (refused) {
+    if (problem) {
       void reject();
-      setError(refused);
+      setError(problem);
       return;
     }
     void confirm();
     onClose();
   };
+
+  if (refused) {
+    return (
+      <InkSheet open onClose={onClose} title={device.name}>
+        <InkFormField label={t('deviceEdit.room')}>
+          <InkText>{room || t('devices.roomUnassigned')}</InkText>
+        </InkFormField>
+        <InkText size="sm" tone="tertiary">{refused}</InkText>
+      </InkSheet>
+    );
+  }
+
+  const mayAddRoom = refusal('member') === null;
+  const roomHint = mayAddRoom ? 'deviceEdit.roomHint' : unlinked ? 'deviceEdit.roomPickHintUnlinked' : 'deviceEdit.roomPickHint';
 
   return (
     <InkSheet open onClose={onClose} title={t('deviceEdit.title')}>
@@ -76,9 +96,11 @@ export function DeviceEditSheet({ device, rooms, roomsEditable, onClose, onSave,
 
       {roomsEditable ? (
         <>
-          <InkFormField label={t('deviceEdit.room')}>
-            <InkInput value={room} onChange={setRoom} placeholder={t('deviceEdit.roomPlaceholder')} />
-          </InkFormField>
+          {mayAddRoom ? (
+            <InkFormField label={t('deviceEdit.room')}>
+              <InkInput value={room} onChange={setRoom} placeholder={t('deviceEdit.roomPlaceholder')} />
+            </InkFormField>
+          ) : null}
           <View style={styles.chips}>
             <InkChip selected={!room.trim()} onPress={() => setRoom('')}>
               {t('devices.roomUnassigned')}
@@ -89,7 +111,7 @@ export function DeviceEditSheet({ device, rooms, roomsEditable, onClose, onSave,
               </InkChip>
             ))}
           </View>
-          <InkText size="sm" tone="tertiary">{t('deviceEdit.roomHint')}</InkText>
+          <InkText size="sm" tone="tertiary">{t(roomHint)}</InkText>
         </>
       ) : (
         <InkText size="sm" tone="tertiary">{t('deviceEdit.roomReadOnly')}</InkText>

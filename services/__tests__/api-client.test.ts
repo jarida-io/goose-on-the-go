@@ -141,6 +141,51 @@ describe('request()', () => {
 });
 
 
+describe('health()', () => {
+  /** A Pond that answers after `ms`, unless the request is given up on first. */
+  const answersAfter = (ms: number) => jest.fn((_url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
+    setTimeout(() => resolve(new Response('{}', { status: 200 })), ms);
+    // What a phone's fetch says of an aborted request: no `AbortError`.
+    init.signal?.addEventListener('abort', () => reject(new Error('fetch request has been canceled')));
+  }));
+  const ask = async (url: string, ms: number, wait: number) => {
+    setFetch(answersAfter(ms));
+    const asked = new PondApiClient(url).health();
+    await jest.advanceTimersByTimeAsync(wait);
+    return asked;
+  };
+  let info: jest.SpyInstance;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    info = jest.spyOn(console, 'info').mockImplementation(() => {});
+  });
+  afterEach(() => { jest.useRealTimers(); info.mockRestore(); });
+
+  it.each(['https://100.64.0.9:4443', 'https://pond.example.com'])('waits out a stall on the way to %s', async (url) => {
+    expect((await ask(url, 8_500, 8_500)).ok).toBe(true);
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['https://192.168.1.2:4443', 'local', 3_000],
+    ['https://pond.local:4443', 'local', 3_000],
+    ['https://100.64.0.9:4443', 'remote', 10_000],
+    ['https://pond.example.com', 'remote', 10_000],
+  ])('gives up on %s after its own wait, and says it timed out', async (url, route, wait) => {
+    expect((await ask(url, 60_000, wait)).ok).toBe(false);
+    expect(info).toHaveBeenCalledWith('[connection] probe got no answer', expect.objectContaining({ route, reason: 'timeout', latencyMs: wait }));
+  });
+});
+
+describe('listSessions()', () => {
+  it('leaves the mark for a voice note out of a title, and a conversation with no title as it is', async () => {
+    const sessions = [{ id: 's1', title: 'About the roof [Voice note]' }, { id: 's2', title: null }];
+    setFetch(stubFetch({ status: 200, body: { sessions } }));
+    const listed = await new PondApiClient('https://pond.test').listSessions();
+    expect(listed.map((s) => s.title)).toEqual(['About the roof', null]);
+  });
+});
+
 describe('handshakeRevoke()', () => {
   it('retains credentials when durable revocation fails and does not replay the write', async () => {
     const fetch = stubFetch({ status: 503, body: { error: 'revocation_unavailable' } });

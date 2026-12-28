@@ -16,11 +16,12 @@
  *
  * The form only exists while the sheet is open, so the device list it reads
  * is not polled behind a closed sheet, closing it clears what was typed, and
- * an edit opens on the rule as it is now.
+ * an edit opens on the rule as it is now. Somebody who may not change the rule
+ * reads what it does instead, with who made it and why there is no form.
  */
 
 import React, { useState } from 'react';
-import { Platform, ScrollView, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import {
   InkButton,
@@ -36,12 +37,15 @@ import {
   type InkRadioOption,
 } from '@/components/ui/ink';
 
-import { sourceKey } from '@/components/patterns/automation-card';
+import { describeTrigger, sourceKey } from '@/components/patterns/automation-card';
+import { Spacing } from '@/constants/spacing';
 import { describeSignal, fractionFromPercent, measureOfSignal, percentText, type Measure } from '@/models/vision';
+import { actionsWithheld } from '@/models/schedule';
 import { useConfirm } from '@/providers/confirm-provider';
 import { confirm, reject } from '@/services/haptics';
 import type { TranslationKey } from '@/services/i18n';
 import type { Rule, RuleRequest, TriggerAction, TriggerCondition, TriggerSource } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 import { supports, useDevices } from '@/view-models/use-devices';
 import { useVisionSignals } from '@/view-models/use-vision-signals';
 
@@ -58,13 +62,24 @@ export interface AutomationFormSheetProps {
   onSubmit: (req: RuleRequest) => Promise<string | null>;
   /** Only for an edit. Resolves to why it was refused, or null once it is gone. */
   onDelete?: () => Promise<string | null>;
+  /** "Made by ...", for a rule this person may only read. */
+  madeBy?: string | null;
 }
 
 /** "HH:MM", 24-hour, as the Pond parses a time bound. */
 const TIME_BOUND = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export function AutomationFormSheet({ open, onClose, rule, prefill, onSubmit, onDelete }: AutomationFormSheetProps) {
+export function AutomationFormSheet({ open, onClose, rule, prefill, onSubmit, onDelete, madeBy = null }: AutomationFormSheetProps) {
   const { t } = useTranslation();
+  const refusal = useRefusal();
+  const why = rule ? refusal({ maker: rule.made_by }) : null;
+  if (rule && why) {
+    return (
+      <InkSheet open={open} onClose={onClose} title={rule.name}>
+        {open ? <AutomationFacts rule={rule} madeBy={madeBy} why={why} /> : null}
+      </InkSheet>
+    );
+  }
   return (
     <InkSheet
       open={open}
@@ -73,6 +88,57 @@ export function AutomationFormSheet({ open, onClose, rule, prefill, onSubmit, on
     >
       {open ? <AutomationForm onClose={onClose} rule={rule} prefill={prefill} onSubmit={onSubmit} onDelete={onDelete} /> : null}
     </InkSheet>
+  );
+}
+
+/** What a camera rule listens for, with a face signal's member named. */
+function CameraTrigger({ rule }: { rule: Rule }) {
+  const { t } = useTranslation();
+  const { nameOf } = useVisionSignals();
+  return <InkText>{describeTrigger(rule, nameOf, t)}</InkText>;
+}
+
+/** What a rule does, to read. */
+function AutomationFacts({ rule, madeBy, why }: { rule: Rule; madeBy: string | null; why: string }) {
+  const { t } = useTranslation();
+  const { data } = useDevices();
+  const deviceName = (id: string) => data.devices.find((d) => d.id === id)?.name ?? id;
+  const isCamera = rule.source.kind === 'camera';
+  // A camera rule's sentence already says between which hours.
+  const { after, before } = isCamera ? {} : (rule.condition ?? {});
+  const does = (action: TriggerAction): string => {
+    if (actionsWithheld([action])) return t('caller.notShown');
+    switch (action.type) {
+      case 'agent_prompt':
+        return action.prompt;
+      case 'device_power':
+        return action.on
+          ? t('schedule.detail.deviceOn', { name: deviceName(action.device_id) })
+          : t('schedule.detail.deviceOff', { name: deviceName(action.device_id) });
+      case 'notify':
+        return [action.title, action.body].filter(Boolean).join('\n');
+    }
+  };
+
+  return (
+    <>
+      {madeBy ? <InkText size="sm" tone="secondary">{madeBy}</InkText> : null}
+      <View style={{ gap: Spacing.xs }}>
+        <InkText size="sm" tone="tertiary">{t(sourceKey(rule.source.kind))}</InkText>
+        {!isCamera && rule.source.device_id ? <InkText>{deviceName(rule.source.device_id)}</InkText> : null}
+        {isCamera ? <CameraTrigger rule={rule} /> : <InkText>{describeTrigger(rule, () => null, t)}</InkText>}
+        {after ? <InkText>{t('visionAutomations.window.after', { time: after })}</InkText> : null}
+        {before ? <InkText>{t('visionAutomations.window.before', { time: before })}</InkText> : null}
+        <InkText>{t('schedule.card.cooldown', { seconds: rule.cooldown_secs })}</InkText>
+      </View>
+      <View style={{ gap: Spacing.xs }}>
+        <InkText size="sm" tone="tertiary">{t('schedule.form.action')}</InkText>
+        {rule.actions.map((action, i) => (
+          <InkText key={i}>{does(action)}</InkText>
+        ))}
+      </View>
+      <InkText size="sm" tone="secondary">{why}</InkText>
+    </>
   );
 }
 
@@ -161,7 +227,7 @@ function CameraFields({
   );
 }
 
-export function AutomationForm({ onClose, rule, prefill, onSubmit, onDelete }: Omit<AutomationFormSheetProps, 'open'>) {
+export function AutomationForm({ onClose, rule, prefill, onSubmit, onDelete }: Omit<AutomationFormSheetProps, 'open' | 'madeBy'>) {
   const { t } = useTranslation();
   const ask = useConfirm();
   const { data } = useDevices();
@@ -214,7 +280,7 @@ export function AutomationForm({ onClose, rule, prefill, onSubmit, onDelete }: O
       case 'device_power':
         return targetId ? { type: 'device_power', device_id: targetId, on: turnOn === 'on' } : null;
       case 'notify':
-        return notifyTitle.trim() ? { type: 'notify', title: notifyTitle.trim(), body: notifyBody.trim() } : null;
+        return notifyTitle.trim() || notifyBody.trim() ? { type: 'notify', title: notifyTitle.trim(), body: notifyBody.trim() } : null;
     }
   };
 
@@ -231,6 +297,7 @@ export function AutomationForm({ onClose, rule, prefill, onSubmit, onDelete }: O
     if ([after, before].some((b) => b.trim() && !TIME_BOUND.test(b.trim()))) return t('schedule.errors.timeBound');
     const act = action();
     if (!act) return t('schedule.errors.actionIncomplete');
+    if (actionsWithheld(rest)) return t('schedule.errors.withheld');
     const condition: TriggerCondition = {
       ...(op && reading !== null ? { op, value: reading } : {}),
       ...(after.trim() ? { after: after.trim() } : {}),

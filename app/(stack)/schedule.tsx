@@ -8,8 +8,9 @@
  * the other says. See `models/schedule.ts` for the rest of that decision.
  *
  * Opened with a `schedule_id` search param, as a schedule notification does,
- * it goes straight on to that schedule's own screen. The list stays beneath
- * it, so Back lands on the schedules rather than leaving the app.
+ * it goes straight on to that schedule's own screen, at the run `run_id` names.
+ * The list stays beneath it, so Back lands on the schedules rather than leaving
+ * the app.
  */
 
 import React, { useEffect } from 'react';
@@ -18,6 +19,7 @@ import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
 
 import { UnifiedSchedulesView } from '@/components/patterns/unified-schedules';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
+import { routeId } from '@/models/me-read';
 import { linkedScheduleId } from '@/models/schedule';
 import { PullSectionsProvider, usePullSections, usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import type { ThemeColors } from '@/constants/colors';
@@ -26,16 +28,17 @@ import { Spacing } from '@/constants/spacing';
 export default function ScheduleScreen() {
   const styles = useThemedStyles(makeStyles);
   const router = useRouter();
-  const { schedule_id } = useLocalSearchParams<{ schedule_id?: string }>();
+  const { schedule_id, run_id } = useLocalSearchParams<{ schedule_id?: string; run_id?: string }>();
   const linked = linkedScheduleId(schedule_id);
+  const run = routeId(run_id);
   const { registry, reload } = usePullSections();
   const pull = usePullToRefresh(reload);
 
   useEffect(() => {
     if (!linked) return;
-    router.setParams({ schedule_id: undefined });
-    router.push({ pathname: '/(stack)/schedule-detail', params: { id: linked } });
-  }, [linked, router]);
+    router.setParams({ schedule_id: undefined, run_id: undefined });
+    router.push({ pathname: '/(stack)/schedule-detail', params: { id: linked, ...(run ? { run } : {}) } });
+  }, [linked, router, run]);
 
   return (
     <ScrollView

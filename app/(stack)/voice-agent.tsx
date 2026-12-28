@@ -22,6 +22,7 @@ import { confirm, reject, selectionTick, tap } from '@/services/haptics';
 import i18n from '@/services/i18n';
 import type { VoiceThinking } from '@/services/types';
 import { prefillDetail, prefillLabel, prefillTimes } from '@/view-models/agent-words';
+import { useRefusal } from '@/view-models/use-caller';
 import { usePondSettings } from '@/view-models/use-pond-settings';
 import { useVoiceAgent } from '@/view-models/use-voice-agent';
 import { useVoicePrints } from '@/view-models/use-voice-prints';
@@ -115,6 +116,11 @@ export default function VoiceAgentScreen() {
 
   const { agent, draft, fieldErrors } = vm;
   const busy = vm.saving || vm.resetting;
+  // The Pond gives a visitor the shipped agent, which is not shown as the household's: they get no form.
+  const refusal = useRefusal();
+  const notLinked = refusal('linked');
+  const notMember = refusal('member');
+  const fixed = busy || notLinked !== null;
   // A refusal can be marked a screen above the save button, so the button's own line says so.
   const refused = Object.keys(fieldErrors).length + Object.keys(vm.exampleErrors).length + vm.otherErrors.length > 0;
   const household = householdThinkingWords(settings.settings?.thinking_mode);
@@ -155,7 +161,14 @@ export default function VoiceAgentScreen() {
         </View>
       ) : null}
 
-      {agent && draft ? (
+      {agent && notLinked ? <SettingsNotice tone="neutral">{notLinked}</SettingsNotice> : null}
+      {agent && notMember ? (
+        <SettingsGroup>
+          <SettingsRow label={t('voiceAgent.household')} note={t('caller.notShown')} />
+        </SettingsGroup>
+      ) : null}
+
+      {agent && draft && !notMember ? (
         <>
           <SettingsGroup title={t('voiceAgent.speaks.title')} footer={t('voiceAgent.speaks.footer')}>
             {agent.edited ? (
@@ -168,7 +181,7 @@ export default function VoiceAgentScreen() {
               onChange={vm.actions.setInstructions}
               error={fieldErrors.instructions}
               multiline
-              disabled={busy}
+              disabled={fixed}
             />
           </SettingsGroup>
 
@@ -185,7 +198,7 @@ export default function VoiceAgentScreen() {
                 onChange={(brief) => vm.actions.setExample(i, { ...example, brief })}
                 placeholder={t('voiceAgent.examples.askedPlaceholder')}
                 error={vm.exampleErrors[`${i}.brief`]}
-                disabled={busy}
+                disabled={fixed}
               />,
               <FieldRow
                 key={`answer-${i}`}
@@ -195,19 +208,23 @@ export default function VoiceAgentScreen() {
                 placeholder={t('voiceAgent.examples.answerPlaceholder')}
                 multiline
                 error={vm.exampleErrors[`${i}.answer`]}
-                disabled={busy}
+                disabled={fixed}
               />,
-              <SettingsRow
-                key={`remove-${i}`}
-                label={t('voiceAgent.examples.remove', { number: i + 1 })}
-                icon="trash"
-                tile="red"
-                destructive
-                disabled={busy}
-                onPress={() => vm.actions.removeExample(i)}
-              />,
+              notLinked ? null : (
+                <SettingsRow
+                  key={`remove-${i}`}
+                  label={t('voiceAgent.examples.remove', { number: i + 1 })}
+                  icon="trash"
+                  tile="red"
+                  destructive
+                  disabled={busy}
+                  onPress={() => vm.actions.removeExample(i)}
+                />
+              ),
             ])}
-            <SettingsRow label={t('voiceAgent.examples.add')} icon="plus" tile="pink" action disabled={busy} onPress={vm.actions.addExample} />
+            {notLinked ? null : (
+              <SettingsRow label={t('voiceAgent.examples.add')} icon="plus" tile="pink" action disabled={busy} onPress={vm.actions.addExample} />
+            )}
           </SettingsGroup>
 
           <SettingsGroup title={t('voiceAgent.uses.title')} footer={fieldErrors.tools ?? t('voiceAgent.uses.footer')}>
@@ -218,7 +235,7 @@ export default function VoiceAgentScreen() {
                 label={group.label}
                 value={!draft.off.includes(group.group)}
                 onChange={(on) => vm.actions.setGroup(group.group, on)}
-                disabled={busy}
+                disabled={fixed}
               />
             ))}
             <NumberRow
@@ -231,7 +248,7 @@ export default function VoiceAgentScreen() {
               step={1}
               error={fieldErrors.maxTurns}
               onCommit={vm.actions.setMaxTurns}
-              disabled={busy}
+              disabled={fixed}
             />
           </SettingsGroup>
 
@@ -249,7 +266,7 @@ export default function VoiceAgentScreen() {
                   label={row.label}
                   description={row.hint}
                   selected={draft.thinking === row.value}
-                  disabled={busy}
+                  disabled={fixed}
                   onSelect={() => {
                     if (draft.thinking === row.value) return;
                     void selectionTick();
@@ -274,31 +291,33 @@ export default function VoiceAgentScreen() {
             </Text>
           ) : null}
 
-          <View style={styles.footer}>
-            <View style={styles.state}>
-              <InkText size="sm" tone="secondary">
-                {vm.saving
-                  ? t('agents.editor.saving')
-                  : refused
-                    ? t('voiceAgent.notSaved')
-                    : vm.changed
-                      ? t('agents.editor.unsaved')
-                      : t('agents.editor.noChanges')}
-              </InkText>
-            </View>
-            <View style={styles.actions}>
-              {vm.changed ? (
-                <InkButton variant="quiet" onPress={vm.actions.revert} disabled={busy}>
-                  {t('voiceAgent.revert')}
+          {notLinked ? null : (
+            <View style={styles.footer}>
+              <View style={styles.state}>
+                <InkText size="sm" tone="secondary">
+                  {vm.saving
+                    ? t('agents.editor.saving')
+                    : refused
+                      ? t('voiceAgent.notSaved')
+                      : vm.changed
+                        ? t('agents.editor.unsaved')
+                        : t('agents.editor.noChanges')}
+                </InkText>
+              </View>
+              <View style={styles.actions}>
+                {vm.changed ? (
+                  <InkButton variant="quiet" onPress={vm.actions.revert} disabled={busy}>
+                    {t('voiceAgent.revert')}
+                  </InkButton>
+                ) : null}
+                <InkButton variant="primary" icon="check" onPress={() => void save()} disabled={busy || !vm.changed}>
+                  {t('common.save')}
                 </InkButton>
-              ) : null}
-              <InkButton variant="primary" icon="check" onPress={() => void save()} disabled={busy || !vm.changed}>
-                {t('common.save')}
-              </InkButton>
+              </View>
             </View>
-          </View>
+          )}
 
-          {agent.edited ? (
+          {agent.edited && !notLinked ? (
             <SettingsGroup footer={t('voiceAgent.reset.footer')}>
               <SettingsRow
                 label={vm.resetting ? t('voiceAgent.reset.resetting') : t('voiceAgent.reset.row')}
@@ -341,15 +360,25 @@ export default function VoiceAgentScreen() {
                 value={detectorWords(room.room.wake.detector)}
                 description={wakeReasonWords(room.room.wake.reason)}
               />,
-              <SwitchRow
-                key="room"
-                label={t('voiceAgent.hears.room')}
-                description={room.room.available ? t('voiceAgent.hears.roomHint') : unavailableWords(room.room.unavailable_reason)}
-                value={room.room.enabled}
-                onChange={(on) => void switchRoom(on)}
-                disabled={!room.room.available || room.switching}
-                error={roomError}
-              />,
+              notMember ? (
+                <SettingsRow
+                  key="room"
+                  label={t('voiceAgent.hears.room')}
+                  description={room.room.available ? t('voiceAgent.hears.roomHint') : unavailableWords(room.room.unavailable_reason)}
+                  value={room.room.enabled ? t('common.on') : t('common.off')}
+                  note={notLinked ? null : notMember}
+                />
+              ) : (
+                <SwitchRow
+                  key="room"
+                  label={t('voiceAgent.hears.room')}
+                  description={room.room.available ? t('voiceAgent.hears.roomHint') : unavailableWords(room.room.unavailable_reason)}
+                  value={room.room.enabled}
+                  onChange={(on) => void switchRoom(on)}
+                  disabled={!room.room.available || room.switching}
+                  error={roomError}
+                />
+              ),
               <SettingsRow key="interrupts" label={t('voiceAgent.hears.interrupts')} description={interruptWords(room.room.interrupts, phrase)} />,
             ]
           : null}
@@ -375,15 +404,16 @@ export default function VoiceAgentScreen() {
       </SettingsGroup>
 
       {agent ? (
-        <SettingsGroup title={t('agents.editor.copyTitle')} footer={canRebuild(agent.prefill) ? t('agents.prefill.rebuildHint') : t('voiceAgent.prefill.footer')}>
+        <SettingsGroup title={t('agents.editor.copyTitle')} footer={canRebuild(agent.prefill) && !notLinked ? (notMember ?? t('agents.prefill.rebuildHint')) : t('voiceAgent.prefill.footer')}>
           <SettingsRow
             label={prefillLabel(agent.prefill.status)}
-            description={prefillDetail(agent.prefill.status, DEFAULT_RETENTION_DAYS)}
+            // Its words for a failed copy say to rebuild it.
+            description={agent.prefill.status === 'failed' && notMember ? null : prefillDetail(agent.prefill.status, DEFAULT_RETENTION_DAYS)}
             destructive={agent.prefill.status === 'failed'}
           />
           {times ? <SettingsRow label={t('agents.prefill.compiled')} value={times.compiled || t('agents.prefill.never')} /> : null}
           {times ? <SettingsRow label={t('agents.prefill.lastUsed')} value={times.used || t('agents.prefill.never')} /> : null}
-          {canRebuild(agent.prefill) ? (
+          {canRebuild(agent.prefill) && !notMember ? (
             <SettingsRow
               label={vm.rebuilding ? t('agents.prefill.rebuilding') : t('agents.prefill.rebuild')}
               icon="refresh"

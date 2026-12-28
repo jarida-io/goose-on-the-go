@@ -23,19 +23,12 @@
  * notice that a reply finished while nobody was reading it
  * (`services/reply-notices.ts`), which the Pond does not send.
  *
- * Exposes the received list (newest first, capped), an unread count, and
- * `markAllRead()` for the notifications UI.
+ * What was received is read from the Pond, which keeps it (`view-models/use-notices.ts`). The
+ * shade is this phone's own: the household's notices are taken out of it on a guest's phone or one
+ * linked to nobody, and all of them once the phone is no longer the person's it was.
  */
 
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type PropsWithChildren,
-} from 'react';
+import React, { useEffect, useState, type PropsWithChildren } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { api } from '@/services/api-client';
@@ -54,32 +47,22 @@ import {
 } from '@/services/background-connection';
 import { chatRuns } from '@/services/chat-runs';
 import { getInstallId } from '@/services/install-id';
-import { drainPending, onDelivered } from '@/services/notification-delivery';
-import type { ServerNotification } from '@/services/notification-stream';
+import { drainPending } from '@/services/notification-delivery';
 import { registerPushToken, watchPushTokenRotation } from '@/services/push-token';
 import { announceTurn } from '@/services/reply-notices';
 import { configureLocalNotifications, watchLinkTaps } from '@/services/local-notifications';
+import { dismissHouseholdNotices, dismissMemberNotices } from '@/services/household-notices';
 import { useServer } from '@/providers/server-provider';
-
-/** Newest notifications kept in memory for the UI. */
-const MAX_KEPT = 50;
-
-interface NotificationsContextValue {
-  /** Newest first. */
-  notifications: ServerNotification[];
-  unreadCount: number;
-  markAllRead: () => void;
-}
-
-const NotificationsContext = createContext<NotificationsContextValue | null>(null);
+import { isRefused, useChangedHands, useRefusal } from '@/view-models/use-caller';
 
 /** How long to wait before retrying a stream whose token refresh could not complete. */
 const AUTH_RETRY_MS = 30_000;
 
+const forgetShade = () => void dismissMemberNotices();
+
 export function NotificationsProvider({ children }: PropsWithChildren) {
   const { serverUrl, token, online, paired, recover, revoke, connectionState } = useServer();
-  const [notifications, setNotifications] = useState<ServerNotification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const notForHousehold = useRefusal()('member') !== null;
   const [stayConnected, setStayConnected] = useState(stayConnectedEnabled);
   const [active, setActive] = useState(AppState.currentState === 'active');
 
@@ -93,11 +76,13 @@ export function NotificationsProvider({ children }: PropsWithChildren) {
     return () => sub.remove();
   }, []);
 
-  // Every delivery path reaches the in-app list, not only the stream.
-  useEffect(() => onDelivered((n) => {
-    setNotifications((prev) => [n, ...prev].slice(0, MAX_KEPT));
-    setUnreadCount((prev) => prev + 1);
-  }), []);
+  // Notices that came while this phone was a member's do not stay in the shade once it is not.
+  useEffect(() => {
+    if (notForHousehold) void dismissHouseholdNotices();
+  }, [notForHousehold]);
+
+  // A Daily Brief says nothing of whose it was, so what one person was sent does not stay for the next.
+  useChangedHands(forgetShade);
 
   // The foreground service. Started only while the app is in front, because Android 12 and
   // later refuse to start one from the background; stopped on unpair or when the setting is off.
@@ -199,7 +184,7 @@ export function NotificationsProvider({ children }: PropsWithChildren) {
   // Taps work whether or not a Pond is reachable: a link goes to Uber or a maps app, a screen opens here.
   // A tap on an iPhone's wake line fetches now when the app was already running; a starting app
   // fetches above once its pairing is restored, and the tap waits for that.
-  useEffect(() => watchLinkTaps(() => {
+  useEffect(() => watchLinkTaps(isRefused, () => {
     if (!api.hasSession) return;
     drainPending(api, 'foreground').catch((e: unknown) => {
       console.warn('[notifications] pending fetch failed', { kind: 'notification_pending', source: 'wake_tap', error: String(e) });
@@ -209,26 +194,5 @@ export function NotificationsProvider({ children }: PropsWithChildren) {
   // The Pond says nothing when a turn ends, so the phone says it, to whoever was not reading.
   useEffect(() => chatRuns.onAnnounce((notice) => void announceTurn(notice)), []);
 
-  const markAllRead = useCallback(() => setUnreadCount(0), []);
-
-  const value = useMemo<NotificationsContextValue>(
-    () => ({ notifications, unreadCount, markAllRead }),
-    [notifications, unreadCount, markAllRead],
-  );
-
-  return (
-    <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>
-  );
-}
-
-/**
- * Access live server notifications.
- * Must be called within a `<NotificationsProvider>`.
- */
-export function useNotifications(): NotificationsContextValue {
-  const ctx = useContext(NotificationsContext);
-  if (!ctx) {
-    throw new Error('useNotifications must be used within a <NotificationsProvider>');
-  }
-  return ctx;
+  return <>{children}</>;
 }

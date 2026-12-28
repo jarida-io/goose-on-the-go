@@ -51,7 +51,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Goose On The Go uses your camera to scan QR codes, such as your Pond's pairing code and the setup code on a device you are adding, and to take photos you choose to send to Goose.",
+          "cameraPermission": "Goose On The Go uses your camera to scan QR codes, such as your Pond's pairing code and the setup code on a device you are adding, and to take photos you choose to send to Goose or to use as a profile picture.",
           "recordAudioAndroid": false
         }
       ],
@@ -71,7 +71,7 @@
         {
           "microphonePermission": "Goose On The Go uses your microphone so you can talk to Goose.",
           "enableBackgroundRecording": false,
-          "enableBackgroundPlayback": false
+          "enableBackgroundPlayback": true
         }
       ],
       [
@@ -122,15 +122,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Goose On The Go reads your photos to send Goose the pictures you choose, your new screenshots, and new photos in the albums you pick, so Goose can read what they show. They go to your own Pond, nowhere else, and you can turn this off in My Goose.",
-          "cameraPermission": "Goose On The Go uses your camera to scan QR codes, such as your Pond's pairing code and the setup code on a device you are adding, and to take photos you choose to send to Goose.",
+          "photosPermission": "Goose On The Go reads your photos to send Goose the pictures you choose, your new screenshots, and new photos in the albums you pick, so Goose can read what they show, and to use a photo you choose as a profile picture. They go to your own Pond, nowhere else, and you can turn this off in My Goose.",
+          "cameraPermission": "Goose On The Go uses your camera to scan QR codes, such as your Pond's pairing code and the setup code on a device you are adding, and to take photos you choose to send to Goose or to use as a profile picture.",
           "microphonePermission": "Goose On The Go uses the microphone when you talk to Goose. What you say goes to your own Pond, nowhere else."
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "Goose On The Go reads your photos to send Goose the pictures you choose, your new screenshots, and new photos in the albums you pick, so Goose can read what they show. They go to your own Pond, nowhere else, and you can turn this off in My Goose.",
+          "photosPermission": "Goose On The Go reads your photos to send Goose the pictures you choose, your new screenshots, and new photos in the albums you pick, so Goose can read what they show, and to use a photo you choose as a profile picture. They go to your own Pond, nowhere else, and you can turn this off in My Goose.",
           "savePhotosPermission": false,
           "isAccessMediaLocationEnabled": false,
           "granularPermissions": [
@@ -151,7 +151,8 @@
       "./plugins/with-pond-keyguard",
       "./plugins/with-release-signing",
       "./plugins/with-appearance-resync",
-      "expo-asset"
+      "expo-asset",
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": true,

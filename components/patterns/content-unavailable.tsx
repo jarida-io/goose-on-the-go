@@ -1,15 +1,17 @@
 /**
  * ContentUnavailable — what a screen shows in place of content that did not arrive.
  *
- * The one view for the two states of `models/content-state.ts` that are not the screen's own:
+ * The one view for the three states of `models/content-state.ts` that are not the screen's own:
  *
  * - `unreachable`: the connection indicator at the top is already saying the Pond cannot be used.
  *   This says only that the content will fill in. No cause, no button: a second "Pond
  *   unreachable" with a second Retry under the first is what this replaced.
  * - `failed`: the connection is fine and the read failed anyway. A short title, one sentence, and
  *   the hint "Pull down to try again".
+ * - `refused`: the Pond does not show this to whoever holds the phone. The Pond's reason, and no
+ *   hint, since trying again changes nothing.
  *
- * Neither form has a button, because trying again is the screen's pull to refresh
+ * None of them has a button, because trying again is the screen's pull to refresh
  * (`usePullToRefresh`), the same gesture as on every other screen. So this must sit inside the
  * scrollable that carries the `RefreshControl` -- as a `ListEmptyComponent`, or in a `ScrollView`
  * -- or there is nothing to pull. A screen reader cannot easily pull, so the hint is also an
@@ -30,7 +32,7 @@ import { InkEmptyState, InkIcon, InkText } from '@/components/ui/ink';
 import { Spacing } from '@/constants/spacing';
 
 export interface ContentUnavailableProps {
-  state: 'unreachable' | 'failed';
+  state: 'refused' | 'unreachable' | 'failed';
   /**
    * The view-model's own sentence for this failure, when it has one more useful than the shared
    * one -- "Your Pond is busy", or a feature the Pond is too old for. Ignored while unreachable.
@@ -67,6 +69,20 @@ export function ContentUnavailable({ state, reason, onRetry, compact }: ContentU
   }, [state]);
 
   const waiting = state === 'unreachable' || resuming;
+
+  if (state === 'refused') {
+    return (
+      <View accessibilityLiveRegion="polite">
+        <InkEmptyState
+          icon={<InkIcon name="lock" size={compact ? 24 : 28} tone="neutral" />}
+          title={t('contentState.refusedTitle')}
+          style={compact ? styles.compact : null}
+        >
+          {reason ?? t('errors.ownerOnly')}
+        </InkEmptyState>
+      </View>
+    );
+  }
 
   return (
     <View accessibilityLiveRegion="polite">

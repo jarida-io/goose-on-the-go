@@ -78,6 +78,13 @@ asks that prompt on arrival, as picking one inside a conversation does. The
 screen clears the param once it has asked, so the activity being recreated on a
 return to the app cannot send it twice.
 
+A voice note shows as a note, never as the `[Voice note]` the Pond saves in its place, and
+a title that ends in that mark is shown without it (`models/voice-mark.ts`). When the Pond
+gave the model a transcription in place of the sound, the note says "Goose heard" and those
+words. They are saved before the turn's `done` frame, which says so with `hearing`, so the
+phone reads the note once when the turn ends, and once more only if that read fails. A note
+the model heard as sound shows no words.
+
 A root-stack screen is outside `ChromeProvider`, so its hooks answer their
 defaults: no bar height to clear and no shared stage. The conversation clears
 the home indicator with `useSafeAreaInsets()` and drives its title bar with its
@@ -146,6 +153,52 @@ vision contract in goose-in-a-pond's `.ai/vision-finish-plan.md`.
   last one left on locked (an empty list means every kind to the Pond), then the pause between
   events and how sure the detector must be.
 - **Faces**: recognition on or off, and whether to look for a face in plain movement too.
+
+Cameras and vision, Vision events, Faces, Vision automations and Activity (`/(stack)/logs`), and the
+Cameras tab of Devices, are for the people who live here. `MembersOnly` stands in for them on a
+guest's phone and on one linked to nobody in a home of several: it says so, and the page behind it is
+not mounted, so nothing the Pond would refuse is asked for. If the Pond refuses while the page is
+open (its 403 names who can grant it), `refusedForRole` in `view-models/use-caller.ts` reads again
+who the phone is, and until that answers the page says it is not shown on this phone, never that it
+failed to load, and keeps nothing it had. The pictures held in memory go at the same moment.
+
+Nothing leads such a phone to them either. `ROUTE_NEEDS` in `constants/settings-pages.ts` lists these
+pages (and Secrets) with what each needs, and the Settings menu, the pages' own links, the Settings
+search, Help's links and "More your Goose can do" leave out what it says is not for the person
+(`useRouteShown`). A new page of this kind goes in that table and is wrapped in `MembersOnly`.
+
+Other pages stay open to such a phone with part of them kept back, and say so (`caller.notShown`)
+where the value would be. The Pond sends those values blank, and a blank is never drawn as the truth:
+
+- **Settings.** A row marked `membersOnly` in the catalogue (Goose's personality, the standing
+  instructions, the custom prompt, the home's exact position, the main member's name) says that it is
+  not shown. The settings
+  store remembers whether it was read as a visitor, and starts over when that changes, so a member's
+  form never opens on the blanks. It sends only the setting that was changed.
+- **Schedules and automations.** The name, the time and whether it is paused stay. What it asks or
+  says and when it last ran are not shown, and its runs are not asked for, unless this person made it
+  (`useScheduleWithheld`). A card leaves out "Never run". No form saves a routine or an automation
+  with those words blank (`actionsWithheld`): it says to open it again. The news page
+  (`use-briefs.ts`) reads only what is theirs.
+- **Agents.** Only this person's own are listed, and the list says that others are not shown.
+- **The Voice agent and Goose's instructions.** The Pond gives a visitor the shipped text in place of
+  what the household wrote. Nothing in the Voice agent's answer says so, so its page draws none of it
+  and has one line instead. An instruction the household edited is still marked as edited, or comes
+  without its date, and only that one is not shown. What was read or typed as a visitor is dropped when
+  the phone stops being one, because saved it would replace the household's words with the shipped ones.
+  For the same reason neither page reads anything until the Pond has said who the phone is
+  (`knowCaller`). A Pond too old to say counts as having answered.
+- **The household's notes to Goose.** Which there are, and whether each is on, stay. The Pond stores no
+  blank note, so a blank one is one it kept back: it says that it is not shown, with no switch, Edit or
+  Delete.
+- **Pond Wi-Fi & Bluetooth.** The devices the Pond knows are not asked for. The phone that is setting
+  the Pond up still sees them, though it is linked to nobody yet: the Pond's `can_change` says so.
+  "Let the Pond know when I'm home" is not offered: the Pond links only a member's phone. The switch
+  shows until the Pond has said who the phone is, and is read again when that changes.
+- **A long task or its report** that is not theirs says that it is gone or not theirs, and is not
+  asked for again. The ones held in memory go with the pictures.
+
+`useRereadForRole` reads a list again the moment the phone becomes a visitor's or stops being one.
 
 Every vision setting applies live except the detector (`vision_classifier_model`), which the
 contract leaves out of its live list and still says waits for a restart.
@@ -420,12 +473,16 @@ them:
 | `schedule` (with `schedule_id`, `run_id`) | `/(stack)/schedule`, going on to that schedule | a schedule result |
 | `devices` | `/(stack)/devices` | pairing, a Matter device, and a device removed |
 | `devices` with `action: "pairing_request"` | `/(stack)/pairing-lock` | a phone asking a locked Pond to pair |
-| `chat` | `/(tabs)/chat` | a suggestion |
+| `devices` with `action: "device_link"` | `/(stack)/devices` | a dashboard asking to become a member's: that member, and the main member, answer it at the top of the screen |
+| `chat` (with `proposal_id`, `session_id` or `long_task_id`) | `/(stack)/suggestions`, the conversation, or `/(stack)/task-report`; nothing with none of them | a suggestion, a long task done, a reminder heard in a chat |
 | `models` | `/(stack)/models` | a model download finished or failed, the disk running low or recovering, a start with speech or voice down |
 | `extensions` | `/(stack)/extensions` | a start where a saved extension failed |
 | `remote_access` | `/(stack)/remote-access` | remote access stopped, needs signing in, or works again |
-| `todos` (with `todo_id`) | `/(stack)/goose-todos` | a reminder or a hook firing |
-| `news` (with `story_id`, or `digest_id`) | `/(stack)/goose-story` for a story, else `/(stack)/goose-news` | a story or the digest |
+| `reliability` | `/(stack)/pond-reliability` over 30 days | the Pond lost power or its internet |
+| `vision_events` (with `camera_id`) | `/(stack)/vision-events` at that camera | what a camera saw |
+| `check_in` | `/(stack)/goose-check-ins` | the day's health check-in |
+| `todos` (with `todo_id`) | `/(stack)/goose-todo` for that one, else `/(stack)/goose-todos` | a reminder or a hook firing |
+| `news` (with `story_id`, or `digest_id`) | `/(stack)/goose-story` or `/(stack)/goose-digest`, else `/(stack)/goose-news` | a story or the digest |
 | `cart` (with `cart_id`) | `/(stack)/goose-cart-item`, else `/(stack)/goose-cart` | a watched price moved |
 
 Goose's questions carry buttons, answered without opening the app (`services/todo-prompts.ts`):
@@ -463,7 +520,7 @@ says the Pond needs an update, where the mock would show a made-up household.
   phone. How it speaks (instructions and examples) and what it can use (tool groups
   it can only lose, and steps per answer) are held on the phone and saved with one
   button through `PUT /agents/voice`, which sends only what changed; a refusal is
-  shown under the field its path names, a guest is told it cannot change it, and Go
+  shown under the field its path names, a guest is told that it is not shown, and Go
   back to the shipped agent (`DELETE /agents/voice`) asks first. How it sounds links
   to Speaking. How it hears shows the wake phrase (to Wake word), the detector in use
   and why, Listen in this room (`PUT /voice/room`) and how a reply is stopped, then
@@ -471,7 +528,10 @@ says the Pond needs an update, where the mock would show a made-up household.
   prefill, with Rebuild. Leaving with unsaved changes asks first.
 - **In this room** is the first thing on the Voice agent page: what the Pond's own
   microphone and speaker are doing, who woke it, what it heard and is saying, who it
-  last heard by name, and Stop talking (`POST /voice/room/interrupt`). It folds
+  last heard by name, and Stop talking (`POST /voice/room/interrupt`). Speech the Pond
+  answered without writing it down shows as "Goose heard you", never as a quotation,
+  until its words arrive in a `heard` event, which comes before the turn ends and only
+  when the Pond transcribed the speech for the model. It folds
   `GET /voice/room/events` into what it shows while the page is in front, and reads
   `GET /voice/room` every 15 s besides. Home has a card with the state, who was last
   heard and Stop talking, shown only where the Pond can listen in the room; it reads

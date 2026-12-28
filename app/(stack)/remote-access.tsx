@@ -37,7 +37,7 @@ export default function RemoteAccessScreen() {
   const styles = useThemedStyles(makeStyles);
   const theme = useInkTheme();
   const router = useRouter();
-  const { setupUnavailable, progress, error, busy, enable, recover, reviewId, reviewKey, localOnly, lapse, backgroundPaused } = useRemoteAccess();
+  const { ownerOnly, setupUnavailable, progress, error, busy, enable, recover, reviewId, reviewKey, localOnly, lapse, backgroundPaused } = useRemoteAccess();
   const pairingLock = usePairingLock();
   const [passcodeOpen, setPasscodeOpen] = useState(false);
   const [passcode, setPasscode] = useState('');
@@ -50,7 +50,10 @@ export default function RemoteAccessScreen() {
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <InkTitle level={2}>{t('remote.title')}</InkTitle>
         <InkText tone="secondary">{t('remote.description')}</InkText>
-        {progress && !error ? (
+        {ownerOnly ? <InkNotice tone="neutral">{t('remote.ownerOnly')}</InkNotice> : null}
+        {/* Getting back an enrollment the Pond already gave is open to every phone it is approved for. */}
+        {ownerOnly && !busy ? <InkText tone="secondary">{t('remote.recoverHint')}</InkText> : null}
+        {progress && !error && (busy || !ownerOnly) ? (
           <View accessibilityLiveRegion="polite" style={styles.progress}>
             {busy ? <InkSpinner label={progressLabel(t, progress)} /> : null}
             <InkText weight="semibold">{progressLabel(t, progress)}</InkText>
@@ -65,12 +68,12 @@ export default function RemoteAccessScreen() {
         {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
       </ScrollView>
       <View style={styles.foot}>
-        {progress !== 'enabled' ? (
+        {progress !== 'enabled' && !ownerOnly ? (
           <InkButton variant="primary" block loading={busy} onPress={enable}>
             {t('remote.enable')}
           </InkButton>
         ) : null}
-        {error && !setupUnavailable && progress !== 'enabled' ? (
+        {(error || ownerOnly) && !setupUnavailable && progress !== 'enabled' ? (
           <InkButton
             block
             disabled={busy}
@@ -91,7 +94,7 @@ export default function RemoteAccessScreen() {
           block
           onPress={() => router.push('/(stack)/ngrok-tunnel')}
         >
-          Ngrok Tunnel
+          {t('remoteAccessPage.ngrokTunnel')}
         </InkButton>
         <InkButton
           variant={progress === 'enabled' ? 'primary' : 'quiet'}
@@ -103,10 +106,10 @@ export default function RemoteAccessScreen() {
           {t(progress === 'enabled' ? 'remote.done' : 'remote.localOnly')}
         </InkButton>
       </View>
-      <InkSheet open={passcodeOpen} onClose={() => setPasscodeOpen(false)} title="Security Passcode" scroll>
+      <InkSheet open={passcodeOpen} onClose={() => setPasscodeOpen(false)} title={t('remoteAccessPage.passcodeSheet')} scroll>
         <PasscodePad
-          title="Enter Passcode"
-          subtitle="Verify your Security passcode to recover remote access"
+          title={t('adminLock.enterPasscode')}
+          subtitle={t('remoteAccessPage.passcodeBody')}
           length={lock?.minPinDigits ?? 4}
           value={passcode}
           busy={busy}

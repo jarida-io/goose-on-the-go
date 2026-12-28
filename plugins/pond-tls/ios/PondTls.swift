@@ -47,6 +47,13 @@ final class PondTls: NSObject {
     } catch { reject("pond_tls_configuration", "Invalid Pond trust configuration", error) }
   }
 
+  @objc(hostsNetwork:rejecter:)
+  func hostsNetwork(
+    _ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock
+  ) {
+    resolve(PondNetwork.hostsNetwork())
+  }
+
   @objc(trustFailed:resolver:rejecter:)
   func trustFailed(
     _ text: String, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock

@@ -94,8 +94,20 @@ export function useMyPond(): UseMyPond {
   }, [readStatus]);
 
   // A Pond that predates My Pond, or a guest's phone, will not answer differently in 30 s.
-  const polling = hydrated && gate.phase !== 'unsupported' && gate.phase !== 'members_only';
-  useLive(poll, ADMIN_STATUS_MS, polling);
+  const settled = gate.phase === 'unsupported' || gate.phase === 'members_only';
+  useLive(poll, ADMIN_STATUS_MS, hydrated && !settled);
+
+  // By the next visit it may: the phone was paired again as a member's, or the Pond updated. The
+  // answer outlives this screen, so without this only restarting the app would ask again.
+  const arrivedSettled = useRef(settled);
+  useEffect(() => {
+    arrivedSettled.current = settled;
+  });
+  useFocusEffect(
+    useCallback(() => {
+      if (hydrated && arrivedSettled.current) void readStatus();
+    }, [hydrated, readStatus]),
+  );
 
   // Read once on each arrival and after each unlock, never on the poll's beat. The key changes with
   // each unlock and is null while closed.

@@ -5,7 +5,8 @@
 
 import { Linking } from 'react-native';
 
-import { presentLocally, watchLinkTaps } from '@/services/local-notifications';
+import { refusalFor, type Need } from '@/models/caller';
+import { noticeOpens, openNotice, presentLocally, watchLinkTaps } from '@/services/local-notifications';
 import { noteDrained, noteFetched, resetWakeAlerts } from '@/services/wake-alert';
 
 const mockPush = jest.fn();
@@ -52,6 +53,12 @@ jest.mock('@/services/notifications-module', () => ({
   },
 }));
 
+/** A phone the Pond refuses nothing. */
+const toAnyone = () => false;
+/** What the Pond refuses a guest, and a phone linked to nobody in a home of several. */
+const guest = (need: Need) => refusalFor({ memberId: 'sam', role: 'guest' }, need) !== null;
+const unlinked = (need: Need) => refusalFor({ memberId: null, role: null }, need) !== null;
+
 let next = 0;
 
 /** Let the tap's check of the conversation settle. */
@@ -67,21 +74,30 @@ describe('openTapped', () => {
   beforeEach(() => {
     mockPush.mockClear();
     mockNavigate.mockClear();
-    stop = watchLinkTaps();
+    stop = watchLinkTaps(toAnyone);
   });
   afterEach(() => stop());
 
   it('opens the schedule a schedule notification names', () => {
     tap({ id: 'a', open: 'schedule', schedule_id: 'sched-1', run_id: 'run-9' });
-    expect(mockPush).toHaveBeenCalledWith({ pathname: '/(stack)/schedule', params: { schedule_id: 'sched-1' } });
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/(stack)/schedule', params: { schedule_id: 'sched-1', run_id: 'run-9' } });
   });
 
-  it('opens the devices screen and the chat tab', () => {
+  it("opens the devices screen, a suggestion where it is answered, and an agent's run at its report", () => {
     tap({ open: 'devices' });
     tap({ open: 'chat', proposal_id: 'p-1' });
-    // A tab is gone back to rather than pushed, so the history holds one tab bar.
-    expect(mockPush.mock.calls).toEqual([['/(stack)/devices']]);
-    expect(mockNavigate.mock.calls).toEqual([['/(tabs)/chat']]);
+    tap({ id: 'agent-run-t1', open: 'chat', long_task_id: 't1' });
+    expect(mockPush.mock.calls).toEqual([
+      ['/(stack)/devices'],
+      [{ pathname: '/(stack)/suggestions', params: { id: 'p-1' } }],
+      [{ pathname: '/(stack)/task-report', params: { id: 't1' } }],
+    ]);
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('opens the list for a quiet-hours summary left in the shade with a held notice\'s data', () => {
+    tap({ id: 'quiet-202612240700:phone-1', category: 'info', open: 'news', digest_id: 'd1' });
+    expect(mockPush.mock.calls).toEqual([['/(stack)/notifications']]);
   });
 
   it('opens the models, extensions and remote access screens', () => {
@@ -160,9 +176,27 @@ describe('openTapped', () => {
 
   it('opens the chat wall when the Pond has no such conversation for this phone', async () => {
     mockSessionMessages.mockRejectedValueOnce(new MockApiError(404));
-    tap({ open: 'chat', session_id: 'sess-deleted', proposal_id: 'p-1' });
+    tap({ open: 'chat', session_id: 'sess-deleted' });
     await settle();
-    expect(mockPush.mock.calls).toEqual([['/(tabs)/chat']]);
+    // A tab is gone back to rather than pushed, so the history holds one tab bar.
+    expect(mockNavigate.mock.calls).toEqual([['/(tabs)/chat']]);
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('opens the report itself when its conversation is gone', async () => {
+    mockSessionMessages.mockRejectedValueOnce(new MockApiError(404));
+    tap({ open: 'chat', session_id: 'sess-deleted', long_task_id: 't1' });
+    await settle();
+    expect(mockPush.mock.calls).toEqual([[{ pathname: '/(stack)/task-report', params: { id: 't1' } }]]);
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('opens a suggestion where it is answered though its conversation is still there', async () => {
+    mockSessionMessages.mockClear();
+    tap({ open: 'chat', session_id: 'sess-1', proposal_id: 'p-1' });
+    await settle();
+    expect(mockPush.mock.calls).toEqual([[{ pathname: '/(stack)/suggestions', params: { id: 'p-1' } }]]);
+    expect(mockSessionMessages).not.toHaveBeenCalled();
   });
 
   it('still opens the conversation when the Pond cannot be asked', async () => {
@@ -185,13 +219,95 @@ describe('openTapped', () => {
   });
 });
 
+describe('noticeOpens', () => {
+  it('says a notice leads somewhere only when a screen is about it', () => {
+    const opens = (data: unknown, id = 'n-1') => noticeOpens({ id, data }, toAnyone);
+    expect(opens({ open: 'chat', long_task_id: 't1' })).toBe(true);
+    expect(opens({ kind: 'pond_lost_power', leads_morning: true })).toBe(true);
+    expect(opens({ open: 'news', digest_id: 'd1', quiet_pass: true })).toBe(true);
+    // A camera alert from a Pond that sent no data, a chat that names nothing, a screen unknown here.
+    expect(opens(undefined)).toBe(false);
+    expect(opens({ open: 'chat' })).toBe(false);
+    expect(opens({ open: 'somewhere-new' })).toBe(false);
+    expect(opens({ open: 'vision_events', camera_id: 'Back\nyard' })).toBe(false);
+  });
+
+  it('does not lead a quiet-hours summary anywhere from the list, unless one notice leads it', () => {
+    const copied = { open: 'news', digest_id: 'd1', quiet_pass: true };
+    expect(noticeOpens({ id: 'quiet-202612240700', data: copied }, toAnyone)).toBe(false);
+    expect(noticeOpens({ id: 'quiet-202612240700:phone-1', data: { open: 'notifications' } }, toAnyone)).toBe(false);
+    expect(noticeOpens({ id: 'quiet-202612240700', data: { open: 'reliability', leads_morning: true } }, toAnyone)).toBe(true);
+  });
+});
+
+describe('a notice for a screen this person is not shown', () => {
+  const HOME = [{ open: 'vision_events', camera_id: 'gate' }, { open: 'vision_events' }, { open: 'reliability' }, { kind: 'pond_lost_power' }, { open: 'my_pond' }];
+  const THEIRS = [
+    { open: 'check_in' },
+    { open: 'todos', todo_id: 't1' },
+    { open: 'reminders' },
+    { open: 'news' },
+    { open: 'cart' },
+    { open: 'goose_activity' },
+    { open: 'ideas' },
+    { open: 'idea_cards' },
+    { open: 'anchor', anchor_id: 'a1' },
+    { open: 'deliverable', deliverable_id: 'd1' },
+    { open: 'questions' },
+  ];
+
+  it.each(HOME)('%j leads a guest nowhere, from the list or the shade', (data) => {
+    const info = jest.spyOn(console, 'info').mockImplementation(() => {});
+    mockPush.mockClear();
+    expect(noticeOpens({ id: 'n', data }, guest)).toBe(false);
+    expect(noticeOpens({ id: 'n', data }, unlinked)).toBe(false);
+    expect(noticeOpens({ id: 'n', data }, toAnyone)).toBe(true);
+    const stop = watchLinkTaps(guest);
+    tap(data);
+    stop();
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ kind: 'notification_open_refused' }));
+    info.mockRestore();
+  });
+
+  it.each(THEIRS)('%j is a guest’s own, and nobody’s on a phone linked to nobody', (data) => {
+    expect(noticeOpens({ id: 'n', data }, guest)).toBe(true);
+    expect(noticeOpens({ id: 'n', data }, unlinked)).toBe(false);
+  });
+
+  it('still leads a guest to what their own notice is about', () => {
+    expect(noticeOpens({ id: 'n', data: { open: 'chat', long_task_id: 't1' } }, guest)).toBe(true);
+    expect(noticeOpens({ id: 'n', data: { open: 'schedule' } }, unlinked)).toBe(true);
+  });
+});
+
+it('opens the check-ins from the list and from the shade, where a dashboard’s request opens Devices', async () => {
+  const checkIn = { open: 'check_in', quiet_pass: true };
+  const link = { open: 'devices', action: 'device_link' };
+  expect(noticeOpens({ id: 'n', data: checkIn }, toAnyone)).toBe(true);
+  expect(noticeOpens({ id: 'n', data: link }, toAnyone)).toBe(true);
+  mockPush.mockClear();
+  await openNotice({ id: 'n', data: checkIn }, toAnyone);
+  await openNotice({ id: 'n', data: link }, toAnyone);
+
+  const stop = watchLinkTaps(toAnyone);
+  for (const [id, data] of [['c', checkIn], ['l', link]] as const) {
+    mockSchedule.mockClear();
+    await presentLocally({ id, target: 'phone-1', category: 'info', title: 't', body: 'b', timestamp: '', data });
+    tap(mockSchedule.mock.calls[0][0].content.data);
+  }
+  stop();
+  mockSchedule.mockClear();
+  expect(mockPush.mock.calls).toEqual([['/(stack)/goose-check-ins'], ['/(stack)/devices'], ['/(stack)/goose-check-ins'], ['/(stack)/devices']]);
+});
+
 describe('telling the Pond a notice was opened', () => {
   let stop: () => void;
   beforeEach(() => {
     mockPush.mockClear();
     mockNavigate.mockClear();
     mockOpened.mockReset().mockResolvedValue(undefined);
-    stop = watchLinkTaps();
+    stop = watchLinkTaps(toAnyone);
   });
   afterEach(() => stop());
 
@@ -243,7 +359,7 @@ describe('a tap on the iPhone wake line', () => {
     mockNavigate.mockClear();
     mockOpened.mockReset().mockResolvedValue(undefined);
     onWakeTap.mockClear();
-    stop = watchLinkTaps(onWakeTap);
+    stop = watchLinkTaps(toAnyone, onWakeTap);
   });
   afterEach(() => stop());
 
@@ -287,10 +403,57 @@ describe('presentLocally', () => {
     expect(mockSchedule.mock.calls[0][0].content.data).toEqual({
       id: 'n-1',
       category: 'alert',
+      household: true,
       open: 'schedule',
       schedule_id: 'sched-1',
     });
   });
+
+  it('marks this phone’s copy of a household notice, and not one for its member', async () => {
+    mockSchedule.mockClear();
+    const base = { target: 'phone-1', category: 'info', title: 't', body: 'b', timestamp: '2026-12-23T08:00:00Z' };
+    await presentLocally({ ...base, id: 'alarm:phone-1', data: { audience: 'household' } });
+    await presentLocally({ ...base, id: 'brief:phone-1' });
+    expect(mockSchedule.mock.calls[0][0].content.data).toEqual({ id: 'alarm:phone-1', category: 'info', household: true });
+    expect(mockSchedule.mock.calls[1][0].content.data).toEqual({ id: 'brief:phone-1', category: 'info' });
+  });
+
+  it('keeps what each notice is about, so the tap opens the same thing the list does', async () => {
+    const kept = async (id: string, data: unknown) => {
+      mockSchedule.mockClear();
+      await presentLocally({ id, target: 'phone-1', category: 'info', title: 't', body: 'b', timestamp: '', data });
+      return mockSchedule.mock.calls[0][0].content;
+    };
+    expect((await kept('a', { open: 'chat', long_task_id: 't1' })).data).toEqual({ id: 'a', category: 'info', open: 'chat', long_task_id: 't1' });
+    expect((await kept('b', { open: 'chat', session_id: 's1', proposal_id: 'p1' })).data).toEqual({
+      id: 'b', category: 'info', open: 'chat', proposal_id: 'p1',
+    });
+    expect((await kept('c', { open: 'vision_events', camera_id: 'Back yard' })).data).toEqual({ id: 'c', category: 'info', open: 'vision_events', camera_id: 'Back yard' });
+    expect((await kept('d', { open: 'idea_cards', card_id: 'c1' })).data).toEqual({ id: 'd', category: 'info', open: 'idea_cards', card_id: 'c1' });
+  });
+
+  it('keeps a quiet-hours summary as the list\'s, without a held notice\'s screen or buttons', async () => {
+    mockSchedule.mockClear();
+    const summary = { target: 'phone-1', category: 'info', title: '3 notices from quiet hours', body: 'b', timestamp: '' };
+    const offer = { action: 'todo_offer', open: 'todos', reminder_id: 'r1', text: 'call', when_said: 'friday' };
+    await presentLocally({ ...summary, id: 'quiet-202612240700:phone-1', data: offer });
+    expect(mockSchedule.mock.calls[0][0].content.data).toEqual({ id: 'quiet-202612240700:phone-1', category: 'info', open: 'notifications' });
+    expect(mockSchedule.mock.calls[0][0].content.categoryIdentifier).toBeUndefined();
+  });
+
+  it('opens the lead of a quiet-hours summary from the shade, not the list', async () => {
+    mockSchedule.mockClear();
+    mockPush.mockClear();
+    await presentLocally({
+      id: 'quiet-202612250700:phone-1', target: 'phone-1', category: 'info', title: 'Your Pond lost power', body: 'b', timestamp: '',
+      data: { kind: 'pond_lost_power', leads_morning: true },
+    });
+    const stop = watchLinkTaps(toAnyone);
+    tap(mockSchedule.mock.calls[0][0].content.data);
+    stop();
+    expect(mockPush.mock.calls).toEqual([[{ pathname: '/(stack)/pond-reliability', params: { days: '30' } }]]);
+  });
+
   it('keeps the ids the idea engine’s notices open, and the Budget offer with its Turn on button', async () => {
     mockSchedule.mockClear();
     await presentLocally({
@@ -311,7 +474,7 @@ describe('presentLocally', () => {
       timestamp: '2026-11-17T08:00:00Z',
       data: { action: 'agent_offer', agent: 'budget', label: 'Turn on' },
     });
-    expect(mockSchedule.mock.calls[0][0].content.data).toEqual({ id: 'n-q', category: 'action_required', open: 'questions', batch_id: 'b-1' });
+    expect(mockSchedule.mock.calls[0][0].content.data).toEqual({ id: 'n-q', category: 'action_required', household: true, open: 'questions', batch_id: 'b-1' });
     expect(mockSchedule.mock.calls[1][0].content).toMatchObject({
       data: { id: 'n-b', category: 'action_required', action: 'agent_offer', agent: 'budget', label: 'Turn on' },
       categoryIdentifier: 'agent_offer',
@@ -353,8 +516,8 @@ describe('presentLocally', () => {
     const base = { target: 'broadcast', category: 'alert', title: 'Remote access stopped', body: 'b', timestamp: '2026-10-27T08:00:00Z' } as const;
     await presentLocally({ ...base, id: 'n-2', data: { open: 'remote_access' } });
     await presentLocally({ ...base, id: 'n-3', data: { open: 'storage' } });
-    expect(mockSchedule.mock.calls[0][0].content.data).toEqual({ id: 'n-2', category: 'alert', open: 'remote_access' });
-    expect(mockSchedule.mock.calls[1][0].content.data).toEqual({ id: 'n-3', category: 'alert' });
+    expect(mockSchedule.mock.calls[0][0].content.data).toEqual({ id: 'n-2', category: 'alert', household: true, open: 'remote_access' });
+    expect(mockSchedule.mock.calls[1][0].content.data).toEqual({ id: 'n-3', category: 'alert', household: true });
   });
 
   it('says whether it reached the shade, so a pull only acknowledges what was shown', async () => {

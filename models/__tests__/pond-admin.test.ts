@@ -550,6 +550,17 @@ describe('the reliability report', () => {
     for (const raw of GARBAGE) expect(readReliability(raw)).toBeNull();
   });
 
+  it('reads each cut, and keeps none at all apart from a Pond that does not say', () => {
+    const power = { kind: 'power', ended_at: '2026-12-24T09:00:00Z', lasted_secs: 7500 };
+    const internet = { kind: 'internet', ended_at: '2026-12-20T09:00:00Z', lasted_secs: null };
+    expect(readReliability({ ...WIRE, outages: [power, internet] })?.outages).toEqual([power, internet]);
+    expect(readReliability({ ...WIRE, outages: [{ ...power, lasted_secs: -1 }] })?.outages).toEqual([{ ...power, lasted_secs: null }]);
+    expect(readReliability({ ...WIRE, outages: [null, { ...power, kind: 'water' }, { ...power, ended_at: 'soon' }] })?.outages).toEqual([]);
+    expect(readReliability({ ...WIRE, outages: [] })?.outages).toEqual([]);
+    expect(readReliability(WIRE)?.outages).toBeUndefined();
+    expect(readReliability({ ...WIRE, outages: 'none' })?.outages).toBeUndefined();
+  });
+
   it('rounds a share down, as the Pond does, and has none of nothing', () => {
     expect(percentOf(9, 20)).toBe(45);
     expect(percentOf(2, 3)).toBe(66);

@@ -4,9 +4,10 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import '@/services/i18n';
+import i18n from '@/services/i18n';
 import HelpScreen from '@/app/(stack)/help';
 import { ThemeProvider } from '@/providers/theme-provider';
+import { setCaller } from '@/view-models/use-caller';
 
 const mockPush = jest.fn();
 const mockWrite = jest.fn().mockResolvedValue(undefined);
@@ -60,6 +61,19 @@ describe('the Help & Feedback screen', () => {
 
     await press(tree, 'Open Remote access');
     expect(mockPush).toHaveBeenCalledWith('/(stack)/remote-access');
+  });
+
+  it('answers a guest without pointing to Activity, which is not shown to them', async () => {
+    setCaller({ memberId: 'sam', role: 'guest' });
+    const tree = await render();
+    await press(tree, i18n.t('help.guide.whatHappened.title'));
+    const label = i18n.t('help.guide.open', { screen: i18n.t('screens.logs') });
+    const link = () => tree.root.findAll((n) => n.props.accessibilityLabel === label).length;
+    expect(shownText(tree)).toContain(i18n.t('help.guide.whatHappened.body'));
+    expect(link()).toBe(0);
+    await act(async () => setCaller({ memberId: 'liz', role: 'member' }));
+    expect(link()).toBeGreaterThan(0);
+    await act(async () => setCaller(undefined));
   });
 
   it('writes a problem report or feedback to support', async () => {

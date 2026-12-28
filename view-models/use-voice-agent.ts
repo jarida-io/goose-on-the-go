@@ -5,6 +5,10 @@
  *
  * Edits are held on the phone until saved. The agent is read again every 15 seconds while its page is
  * in front, 5 while its start-up copy is being built, and a read never overwrites an edit in progress.
+ *
+ * The Pond gives a visitor the shipped agent, not the household's. What was read or typed as a visitor
+ * is dropped when the phone stops being one, and the other way round: saved over the household's
+ * agent, it would put the shipped words back. So nothing is read until the Pond has said who this is.
  */
 
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -16,8 +20,9 @@ import type { RecipeFieldError, VoiceAgent, VoiceAgentExample, VoiceThinking } f
 import { draftOf, patchFrom, voiceAgentExampleField, voiceAgentField, voiceAgentProblem, type VoiceAgentDraft } from '@/models/voice-room';
 import { isMissingRoute, useAgentsSource } from './agents-source';
 import { describeApiError, logFailure } from './describe-error';
+import { knowCaller, useRereadForRole } from './use-caller';
 import { MIN_POLL_MS, useLive } from './use-live';
-import { useVoiceSource } from './voice-source';
+import { POND_VOICE, useVoiceSource } from './voice-source';
 
 export const VOICE_AGENT_MS = 15_000;
 
@@ -61,8 +66,10 @@ export interface UseVoiceAgent {
 
 /** Why a save was refused, when the refusal is not a list of fields. */
 export function describeVoiceAgentError(e: unknown): string {
-  if (e instanceof ApiError && e.status === 403) return i18n.t('voiceAgent.error.guest');
-  return describeApiError(e) ?? i18n.t('voiceAgent.error.saveFailed');
+  const said = describeApiError(e);
+  if (said) return said;
+  // A 403 that names nobody who may is for a phone linked to nobody, a home of one's included.
+  return e instanceof ApiError && e.status === 403 ? i18n.t('caller.notLinked') : i18n.t('voiceAgent.error.saveFailed');
 }
 
 function fieldErrorsOf(e: unknown): RecipeFieldError[] | null {
@@ -92,6 +99,8 @@ export function useVoiceAgent(): UseVoiceAgent {
   const [rebuilding, setRebuilding] = useState(false);
   const latest = useRef<VoiceAgent | null>(null);
   const editing = useRef(false);
+  /** Counts the changes of reader, so an answer to the one before is not taken. */
+  const reader = useRef(0);
 
   // The Developer toggle swapping the source: nothing read from the old one describes the new one.
   const [from, setFrom] = useState(source);
@@ -114,16 +123,21 @@ export function useVoiceAgent(): UseVoiceAgent {
 
   const load = useCallback(
     async (loud: boolean) => {
+      const mine = reader.current;
       if (loud) {
         setLoading(true);
         setError(null);
       }
       try {
-        take(await source.agent(), false);
+        if (source === POND_VOICE) await knowCaller();
+        const next = await source.agent();
+        if (mine !== reader.current) return;
+        take(next, false);
         setMissing(false);
         setFailed(false);
         if (loud) setError(null);
       } catch (e) {
+        if (mine !== reader.current) return;
         if (isMissingRoute(e)) {
           setMissing(true);
         } else {
@@ -132,11 +146,22 @@ export function useVoiceAgent(): UseVoiceAgent {
           if (latest.current === null) setFailed(true);
         }
       } finally {
-        setLoading(false);
+        if (mine === reader.current) setLoading(false);
       }
     },
     [source, take],
   );
+
+  useRereadForRole(() => {
+    reader.current += 1;
+    latest.current = null;
+    editing.current = false;
+    setAgent(null);
+    setDraft(null);
+    setErrors([]);
+    setNotice(null);
+    void load(true);
+  });
 
   const refresh = useCallback(() => load(true), [load]);
 

@@ -48,16 +48,17 @@ function runStatus(run: ScheduleRun): { tone: InkTone; key: TranslationKey } {
 }
 
 /** A run's result is what the agent said, and an error is why it did not. */
-export const RunRow = React.memo(function RunRow({ run }: { run: ScheduleRun }) {
+export const RunRow = React.memo(function RunRow({ run, startOpen = false }: { run: ScheduleRun; startOpen?: boolean }) {
   const { t } = useTranslation();
   const theme = useInkTheme();
   const reduced = useReduceMotion();
-  const [open, setOpen] = useState(false);
   const { tone, key } = runStatus(run);
   const failure = run.error ?? null;
   const output = failure ?? run.result ?? '';
   const preview = output ? runPreview(output) : null;
   const canOpen = preview?.truncated === true;
+  // Open from the start for the run a notification is about: its answer is what was asked for.
+  const [open, setOpen] = useState(startOpen && canOpen);
   const ink = failure ? theme.color.dangerFg : theme.color.textSecondary;
   const snippetText = inkText(theme, { size: 'sm', color: ink });
 

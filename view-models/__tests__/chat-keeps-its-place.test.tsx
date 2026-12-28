@@ -10,7 +10,8 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import { api } from '@/services/api-client';
+import { ApiError, api } from '@/services/api-client';
+import i18n from '@/services/i18n';
 import {
   MAX_THREADS,
   NEW_DRAFT,
@@ -82,10 +83,12 @@ function hangUntilAborted(signal: AbortSignal | undefined): Promise<void> {
 /** A promise settled from outside, to hold a read in flight. */
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => {
-    resolve = r;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 interface Mounted {
@@ -167,6 +170,47 @@ describe('reopening a conversation', () => {
     expect(screen.vm.data.messages).toHaveLength(2);
   });
 
+  // The Pond answers a conversation this phone may not read as it answers a deleted one.
+  it('leaves a conversation the Pond says is not there, and the next message starts a new one', async () => {
+    const first = await mount();
+    await act(async () => first.vm.actions.open('s1', 'Porch light'));
+    await settle();
+    await first.unmount();
+
+    pond.listSessionMessages.mockRejectedValue(new ApiError('GET /api/v1/sessions/s1/messages → 404', 404, null));
+    const again = await mount();
+    await act(async () => again.vm.actions.open('s1'));
+    await settle();
+
+    expect(again.vm.data.messages).toEqual([]);
+    expect(again.vm.data.sessionId).toBeNull();
+    expect(again.vm.data.title).toBeNull();
+    expect(again.vm.error).toBe(i18n.t('chat.notHere'));
+    expect(threadFor('s1')).toBeUndefined();
+
+    pond.streamChat.mockResolvedValue(undefined);
+    await act(async () => {
+      void again.vm.actions.send('Is it on now?');
+    });
+    await settle();
+    expect(pond.streamChat.mock.calls[0][0]).not.toHaveProperty('session_id', 's1');
+  });
+
+  it('keeps the question a missing conversation refused, and not the conversation', async () => {
+    const screen = await mount();
+    await act(async () => screen.vm.actions.open('s1'));
+    await settle();
+    pond.streamChat.mockRejectedValue(new ApiError('GET /api/v1/sessions/s1/messages → 404', 404, null));
+    await act(async () => {
+      void screen.vm.actions.send('Turn it on');
+    });
+    await settle();
+
+    expect(screen.vm.data.messages.map((m) => m.content)).toEqual(['Turn it on']);
+    expect(screen.vm.data.sessionId).toBeNull();
+    expect(screen.vm.error).toBe(i18n.t('chat.notHere'));
+  });
+
   it('keeps what was on screen when the re-read fails', async () => {
     const first = await mount();
     await act(async () => first.vm.actions.open('s1'));
@@ -196,6 +240,25 @@ describe('reopening a conversation', () => {
     await act(async () => slow.resolve(HISTORY));
     await settle();
     expect(screen.vm.data.messages.map((m) => m.content)).toEqual(['Turn it on', 'On it.']);
+  });
+
+  it('keeps a question sent while the read that finds the conversation gone is on its way', async () => {
+    const slow = deferred<SessionMessage[]>();
+    pond.listSessionMessages.mockReturnValueOnce(slow.promise);
+    const turn = deferred<void>();
+    pond.streamChat.mockReturnValueOnce(turn.promise);
+    const gone = new ApiError('GET /api/v1/sessions/s1/messages → 404', 404, null);
+    const screen = await mount();
+    await act(async () => screen.vm.actions.open('s1'));
+    await act(async () => {
+      void screen.vm.actions.send('Turn it on');
+    });
+    await act(async () => slow.reject(gone));
+    await settle();
+    await act(async () => turn.reject(gone));
+    await settle();
+    expect(screen.vm.data.messages.map((m) => m.content)).toEqual(['Turn it on']);
+    expect(screen.vm.data.sessionId).toBeNull();
   });
 });
 

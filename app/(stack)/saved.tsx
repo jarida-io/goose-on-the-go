@@ -11,16 +11,22 @@ import { useTranslation } from 'react-i18next';
 import { InkCard, InkChip, InkEmptyState, InkNotice, InkSpinner, InkText } from '@/components/ui/ink';
 
 import { GPressable } from '@/components/ui/g-pressable';
+import { NotLinked } from '@/components/patterns/not-linked';
 import type { ThemeColors } from '@/constants/colors';
 import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import type { SavedItem } from '@/models/web-watches';
 import { selectionTick } from '@/services/haptics';
+import { useRefusal } from '@/view-models/use-caller';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { savedKindKey, savedSummary } from '@/view-models/saved-words';
 import { useSavedItems } from '@/view-models/use-saved-items';
 
 export default function SavedScreen() {
+  return useRefusal()('linked') ? <NotLinked /> : <Saved />;
+}
+
+function Saved() {
   const { t } = useTranslation();
   const styles = useThemedStyles(makeStyles);
   const { data, loading, error, actions } = useSavedItems();

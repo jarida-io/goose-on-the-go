@@ -13,6 +13,7 @@ import { SettingsScroll } from '@/components/settings/settings-scroll';
 import { useSettingsColors } from '@/components/settings/settings-theme';
 import { GIcon } from '@/components/ui/g-icon';
 import { HELP_TOPICS, type HelpTopic } from '@/constants/help-guide';
+import { useRouteShown } from '@/view-models/use-caller';
 import { useHelp } from '@/view-models/use-help';
 
 /** One question; tapping it shows the answer, and a row to the screen that fixes it. */
@@ -20,7 +21,8 @@ function TopicRows({ topic, onOpen }: { topic: HelpTopic; onOpen: (route: string
   const { t } = useTranslation();
   const colors = useSettingsColors();
   const [open, setOpen] = useState(false);
-  const link = topic.link;
+  const shown = useRouteShown();
+  const link = topic.link && shown(topic.link.route) ? topic.link : null;
   return (
     <>
       <SettingsRow

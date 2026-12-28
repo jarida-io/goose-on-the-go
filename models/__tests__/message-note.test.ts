@@ -17,12 +17,28 @@ describe('readNote', () => {
     expect(readNote({ from: { kind: 'reminder' } })?.from).toEqual({ kind: 'reminder', label: '', refId: null });
   });
 
+  it('keeps a note that only says the turn was interrupted', () => {
+    expect(readNote({ interrupted: true })).toEqual({ interrupted: true });
+    expect(readNote({ interrupted: 'yes' })).toBeNull();
+  });
+
   it('reads an offer in any state, but not an open one with nothing to send', () => {
     const offer = { noticed: 'Bin day is tomorrow.', action: 'Remind me', prompt: 'Remind me tonight', state: 'open' };
     expect(readNote({ suggestion: offer })?.offer?.state).toBe('open');
     expect(readNote({ suggestion: { ...offer, state: 'done', prompt: '' } })?.offer?.state).toBe('done');
     expect(readNote({ suggestion: { ...offer, prompt: ' ' } })).toBeNull();
     expect(readNote({ suggestion: { ...offer, state: 'pending' } })).toBeNull();
+  });
+});
+
+describe('what Goose heard', () => {
+  it('is read as words, and is nothing without any', () => {
+    expect(readNote({ heard: { text: 'how far is Ndenderu', by: 'whisper' } })).toEqual({ heard: 'how far is Ndenderu' });
+    expect(readNote({ heard: { text: ' ', by: 'whisper' } })).toBeNull();
+  });
+
+  it('is kept beside a turn that was interrupted', () => {
+    expect(readNote({ interrupted: true, heard: { text: 'plan my week', by: 'whisper' } })).toEqual({ interrupted: true, heard: 'plan my week' });
   });
 });
 

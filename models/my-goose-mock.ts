@@ -806,6 +806,7 @@ export function createMockHub({ fresh = false, clock = Date.now }: MockHubOption
         engine_log: false,
         cards: [],
         ideaCards: false,
+      checkIns: false,
       };
     },
     async interests() {

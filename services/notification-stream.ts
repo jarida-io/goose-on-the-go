@@ -24,7 +24,7 @@ import { isInsecureDevOrigin } from '@/models/connection';
 
 export interface ServerNotification {
   id: string;
-  /** Target device id, or "broadcast". */
+  /** Target device id, or "broadcast". A household notice can have either: see `isHouseholdNotice`. */
   target: string;
   /** "alert" | "info" | "action_required" */
   category: string;

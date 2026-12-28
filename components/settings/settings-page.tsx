@@ -2,8 +2,9 @@
  * Draws one page of `SETTINGS_PAGES`: its header, then each section as a group of rows.
  */
 
+import { AccentPicker } from '@/components/settings/accent-picker';
 import React, { useCallback, useMemo, useState, type ReactElement } from 'react';
-import { Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Platform, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -13,25 +14,28 @@ import { ContentUnavailable } from '@/components/patterns/content-unavailable';
 import { isUnavailable } from '@/models/content-state';
 import { useContentState } from '@/view-models/use-content-state';
 import { PullSectionsProvider, usePullSections, usePullToRefresh } from '@/view-models/use-pull-to-refresh';
-import { SETTINGS_PAGES } from '@/constants/settings-pages';
+import { ROUTE_NEEDS, SETTINGS_PAGES } from '@/constants/settings-pages';
 import type { TranslationKey } from '@/services/i18n';
 import {
   type SettingItem,
+  type SettingsSection,
   type SettingsPageId,
   type SpecialId,
   type SummaryId,
 } from '@/models/pond-settings';
-import { ACCENT_OPTIONS, useTheme } from '@/providers/theme-provider';
+import { useTheme } from '@/providers/theme-provider';
 import { hapticsEnabled, saveHapticsPreference, selectionTick } from '@/services/haptics';
 import { saveStayConnectedPreference, stayConnectedEnabled } from '@/services/background-connection';
 import { replyNoticesEnabled, saveReplyNoticePreference } from '@/services/reply-notices';
 import type { PondSettings } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 import { summarize, useSummaryExtras, type Extras } from '@/view-models/use-settings-extras';
 import { usePondSettings, type UsePondSettings } from '@/view-models/use-pond-settings';
 import {
   listRows,
   MenuRow,
   NumberRow,
+  ReadOnlyControls,
   radioRows,
   SliderRow,
   SwitchRow,
@@ -54,8 +58,9 @@ import {
   ToolModelRow,
   WakeWordResetRow,
 } from './special-rows';
-import { SettingsScroll } from './settings-scroll';
+import { SettingsNotice, SettingsScroll } from './settings-scroll';
 import { VisionStatusCard, visionEventTypeRows } from './vision-rows';
+import { ExtraCameraRows, MainCameraMirrorRow } from './extra-camera-rows';
 import { DebugScreenGroup } from './debug-row';
 import { VoicePicker } from './voice-picker';
 import { RoomInterruptRow, RoomVoiceRows } from './room-voice-rows';
@@ -76,12 +81,28 @@ const BARE_SPECIALS = new Set<SpecialId>(['visionStatus', 'debugScreen']);
 /** Settings that live on this phone, so the page works with no Pond at all. */
 const PHONE_PAGES = new Set<SettingsPageId>(['appearance', 'phoneNotifications']);
 
+/** Rows that change this phone alone, which whoever holds it may do. */
+const PHONE_SPECIALS = new Set<SpecialId>(['theme', 'accent', 'haptics', 'stayConnected', 'replyNotices', 'phoneAssistant']);
+
+/** Rows that only say how things stand. */
+const DISPLAY_SPECIALS = new Set<SpecialId>(['visionStatus', 'posture']);
+
+/** Whether a section holds a setting of the Pond's, rather than links, words and this phone's own. */
+function changesPond(section: SettingsSection): boolean {
+  return section.items.some(
+    (item) => item.kind !== 'link' && !(item.kind === 'special' && (PHONE_SPECIALS.has(item.id) || DISPLAY_SPECIALS.has(item.id))),
+  );
+}
+
 interface Context {
   settings: PondSettings;
   vm: UsePondSettings;
   extras: Extras;
+  refusal: ReturnType<typeof useRefusal>;
   t: TFunction;
   restartNoted: boolean;
+  /** This phone may not change the Pond's settings. */
+  readOnly: boolean;
   go: (route: string) => void;
   theme: ReturnType<typeof useTheme>;
   haptics: { on: boolean; set: (next: boolean) => void };
@@ -90,7 +111,7 @@ interface Context {
 }
 
 function noteFor(item: { restart?: boolean }, ctx: Context): string | null {
-  return item.restart && !ctx.restartNoted ? ctx.t('settings.restartNote') : null;
+  return item.restart && !ctx.restartNoted && !ctx.readOnly ? ctx.t('settings.restartNote') : null;
 }
 
 function rowsFor(item: SettingItem, i: number, ctx: Context): ReactElement[] {
@@ -98,6 +119,8 @@ function rowsFor(item: SettingItem, i: number, ctx: Context): ReactElement[] {
   const update = vm.actions.update;
   if (item.kind === 'special') return specialRows(item.id, ctx);
   if (item.kind === 'link') {
+    const need = ROUTE_NEEDS[item.route];
+    if (need && ctx.refusal(need)) return [];
     return [
       <SettingsRow
         key={`link:${item.route}`}
@@ -110,6 +133,8 @@ function rowsFor(item: SettingItem, i: number, ctx: Context): ReactElement[] {
       />,
     ];
   }
+  // What a visitor's phone was given here is no setting of the household's, so it is not shown as one.
+  if (item.membersOnly && ctx.readOnly) return [<SettingsRow key={item.key} label={t(item.labelKey)} note={t('caller.notShown')} />];
   const common = {
     label: t(item.labelKey),
     description: item.hintKey ? t(item.hintKey) : null,
@@ -212,9 +237,14 @@ function specialRows(id: SpecialId, ctx: Context): ReactElement[] {
     case 'timezone':
       return [<TimezoneRow key={id} {...props} />];
     case 'location':
-      return [<LocationRows key={id} {...props} />, <PhonePlaceRow key={`${id}-phone`} />];
+      return [
+        <LocationRows key={id} {...props} />,
+        <ReadOnlyControls key={`${id}-phone`} when={false}>
+          <PhonePlaceRow />
+        </ReadOnlyControls>,
+      ];
     case 'retitle':
-      return [<RetitleRow key={id} />];
+      return ctx.refusal('member') ? [] : [<RetitleRow key={id} />];
     case 'retentionOverrides':
       return [<RetentionOverridesRow key={id} {...props} />];
     case 'speechCategories':
@@ -235,6 +265,10 @@ function specialRows(id: SpecialId, ctx: Context): ReactElement[] {
       return [<DebugScreenGroup key={id} onOpen={() => ctx.go('/(stack)/debug')} />];
     case 'visionEventTypes':
       return visionEventTypeRows({ ...props, t });
+    case 'extraCameras':
+      return [<ExtraCameraRows key={id} {...props} />];
+    case 'mainCameraMirror':
+      return [<MainCameraMirrorRow key={id} settings={props.settings} />];
     case 'theme':
       return radioRows({
         name: 'theme',
@@ -248,52 +282,7 @@ function specialRows(id: SpecialId, ctx: Context): ReactElement[] {
         t,
       });
     case 'accent':
-      return [
-        <View key={id} style={accentStyles.row}>
-          <Text style={[accentStyles.label, { color: ctx.theme.colors.text }]}>Accent</Text>
-          <View style={accentStyles.swatches}>
-            {ACCENT_OPTIONS.map((opt) => {
-              const selected = ctx.theme.accent === opt.name;
-              return (
-                <Pressable
-                  key={opt.name}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={opt.name}
-                  onPress={() => {
-                    if (selected) return;
-                    void selectionTick();
-                    ctx.theme.setAccent(opt.name);
-                  }}
-                  style={accentStyles.swatchItem}
-                >
-                  <View
-                    style={[
-                      accentStyles.ring,
-                      {
-                        borderColor: selected ? opt.hex : 'transparent',
-                      },
-                    ]}
-                  >
-                    <View style={[accentStyles.dot, { backgroundColor: opt.hex }]} />
-                  </View>
-                  <Text
-                    style={[
-                      accentStyles.name,
-                      {
-                        color: selected ? ctx.theme.colors.text : ctx.theme.colors.textSecondary,
-                        fontWeight: selected ? '600' : '400',
-                      },
-                    ]}
-                  >
-                    {opt.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>,
-      ];
+      return [<AccentPicker key={id} />];
     case 'haptics':
       return [
         <SwitchRow key={id} label={t('settings.hapticsLabel')} value={ctx.haptics.on} onChange={ctx.haptics.set} />,
@@ -333,6 +322,8 @@ export function SettingsPageScreen({ page: id }: { page: SettingsPageId }) {
   const router = useRouter();
   const theme = useTheme();
   const vm = usePondSettings();
+  const refusal = useRefusal();
+  const refused = refusal('member');
   const summaryIds = useMemo(() => linkSummaries(id), [id]);
   const extras = useSummaryExtras(summaryIds, vm.settings?.vision_camera_id ?? null);
   const [hapticsOn, setHapticsOn] = useState(hapticsEnabled);
@@ -364,6 +355,8 @@ export function SettingsPageScreen({ page: id }: { page: SettingsPageId }) {
       settings: settings ?? ({} as PondSettings),
       vm,
       extras,
+      refusal,
+      readOnly: refused !== null,
       t,
       go,
       theme,
@@ -389,22 +382,29 @@ export function SettingsPageScreen({ page: id }: { page: SettingsPageId }) {
         },
       },
     };
+    const firstOfPond = page.sections.findIndex(changesPond);
     body = page.sections.map((section, s) => {
       const sectionCtx = { ...ctx, restartNoted: !!section.footerKey && RESTART_FOOTERS.has(section.footerKey) };
       // The camera's status card is the page's picture, and wears its own edge rather than sit as a row.
-      if (section.items.length === 1 && section.items[0].kind === 'special' && BARE_SPECIALS.has(section.items[0].id)) {
-        return <React.Fragment key={`bare-${s}`}>{rowsFor(section.items[0], 0, sectionCtx)}</React.Fragment>;
-      }
+      const bare = section.items.length === 1 && section.items[0].kind === 'special' && BARE_SPECIALS.has(section.items[0].id);
       const hasTiles = section.items.every((item) => item.kind === 'link' && !!item.icon);
+      const rows = section.items.flatMap((item, i) => rowsFor(item, i, sectionCtx));
       return (
-        <SettingsGroup
-          key={section.titleKey ?? `section-${s}`}
-          title={section.titleKey ? t(section.titleKey) : null}
-          footer={section.footerKey ? t(section.footerKey) : null}
-          inset={hasTiles ? TILE_INSET : undefined}
-        >
-          {section.items.flatMap((item, i) => rowsFor(item, i, sectionCtx))}
-        </SettingsGroup>
+        <ReadOnlyControls key={section.titleKey ?? `section-${s}`} when={refused !== null && changesPond(section)}>
+          {/* Above the first setting it is about, below any of this phone's own. */}
+          {refused && s === firstOfPond ? <SettingsNotice tone="neutral">{refused}</SettingsNotice> : null}
+          {bare ? (
+            rows
+          ) : (
+            <SettingsGroup
+              title={section.titleKey ? t(section.titleKey) : null}
+              footer={section.footerKey ? t(section.footerKey) : null}
+              inset={hasTiles ? TILE_INSET : undefined}
+            >
+              {rows}
+            </SettingsGroup>
+          )}
+        </ReadOnlyControls>
       );
     });
   }
@@ -417,41 +417,3 @@ export function SettingsPageScreen({ page: id }: { page: SettingsPageId }) {
   );
 }
 
-const accentStyles = StyleSheet.create({
-  row: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 12,
-  },
-  label: {
-    fontSize: 16,
-    fontWeight: '500',
-  },
-  swatches: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  swatchItem: {
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 4,
-    paddingHorizontal: 4,
-  },
-  ring: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-  },
-  name: {
-    fontSize: 12,
-  },
-});

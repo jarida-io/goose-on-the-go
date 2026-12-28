@@ -10,6 +10,9 @@
  * back data that has been stored in the phone's notification shade.
  */
 
+import type { Need } from '@/models/caller';
+import { cameraIdOf } from '@/models/me-read';
+
 /** Hosts whose links open Uber, Google Maps or Apple Maps. */
 const ALLOWED_HOSTS = new Set(['m.uber.com', 'www.google.com', 'maps.apple.com']);
 
@@ -92,30 +95,39 @@ export function rideOfferFromData(data: unknown): RideOffer | null {
  * `Notification.data` as `{ open: "schedule", schedule_id, run_id }`, as
  * `{ open: "chat", session_id }` (the conversation a long task was started from,
  * or a reminder was heard in; `session_id` is left out when there is none), or as
- * `{ open: "devices" }`, `"models"`, `"extensions"`, `"remote_access"` or
- * `"my_pond"` (the
+ * `{ open: "devices" }`, `"models"`, `"extensions"`, `"remote_access"`,
+ * `"reliability"` or `"my_pond"` (the
  * Pond's `OpenScreen` in pond-core's `mcp/ports/notification.rs`; the contract
  * is "Route hints" in the Pond's `docs/architecture/notifications.md`). The
  * phone's own notice that a reply finished names
  * `{ open: "conversation", session_id }`, and a Pond `chat` hint with a
- * conversation becomes the same route. A phone asking to pair arrives as
+ * conversation becomes the same route. A `chat` hint with a `proposal_id` is a
+ * suggestion waiting for a yes or no, and opens where it is answered even when it
+ * names a conversation too, because the conversation does not show the question.
+ * One with no conversation opens the long task's report it names (`long_task_id`),
+ * and one that names nothing opens nothing, since the list of chats says nothing about it. A phone asking to pair arrives as
  * `{ action: "pairing_request", request_id, open: "devices" }` and opens the
  * page that answers it, not the devices list.
  *
  * Only these screens are accepted, and only ids of the shape the Pond
- * mints, so a notification can open one of them and nothing else. An older Pond
- * sends no `open`, and the tap opens the app where it was, as before; a value
- * this app does not know does the same.
+ * mints, so a notification can open one of them and nothing else. A notice with
+ * no `open` leads nowhere unless its `kind` says where it belongs
+ * (`openForKind`); a value this app does not know leads nowhere either.
  */
 export type OpenRoute =
   | { open: 'schedule'; scheduleId?: string; runId?: string }
   | { open: 'devices' }
   | { open: 'chat' }
+  | TaskRoute
+  | SuggestionRoute
   | { open: 'models' }
   | { open: 'extensions' }
   | { open: 'remote_access' }
   | { open: 'my_pond' }
-  | { open: 'conversation'; sessionId: string }
+  /** `otherwise` is the report the notice is about when the conversation has been deleted since. */
+  | { open: 'conversation'; sessionId: string; otherwise?: TaskRoute }
+  | { open: 'reliability' }
+  | { open: 'vision_events'; cameraId?: string }
   | { open: 'watch'; watchId?: string }
   | { open: 'todos'; todoId?: string }
   | { open: 'reminders' }
@@ -127,9 +139,16 @@ export type OpenRoute =
   | { open: 'anchor'; anchorId?: string }
   | { open: 'deliverable'; deliverableId?: string }
   | { open: 'questions'; batchId?: string; anchorId?: string }
-  | { open: 'idea_cards' }
+  | { open: 'idea_cards'; cardId?: string }
+  | { open: 'check_in' }
+  | { open: 'notifications' }
   /** Never named by the Pond: where a tapped specialist offer opens. */
   | { open: 'specialists' };
+
+/** A long task's own report. */
+type TaskRoute = { open: 'task'; taskId: string };
+/** One suggestion, where it is accepted or declined. */
+type SuggestionRoute = { open: 'suggestion'; proposalId: string };
 
 /** A Pond id: a UUID, optionally prefixed (`timer-...`). Nothing that could be a path. */
 const POND_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -139,9 +158,48 @@ function pondId(raw: unknown): string | undefined {
 }
 
 /**
+ * The screen for a notice that names none but says what kind it is. The Pond sent its power and
+ * internet notices without a hint until 2026-12-24, and still sends a refused sign-in that way.
+ */
+function openForKind(kind: unknown): string | null {
+  switch (kind) {
+    case 'pond_lost_power':
+    case 'pond_lost_internet':
+      return 'reliability';
+    // Extensions is where an account such as Spotify is signed in to.
+    case 'sign_in_expired':
+      return 'extensions';
+    default:
+      return null;
+  }
+}
+
+/** The one notice a phone gets for the several held in quiet hours; `:device` may follow. */
+const QUIET_SUMMARY_ID = 'quiet-';
+
+/**
+ * A notice's `data`, as far as it speaks for the notice. A quiet-hours summary from a Pond before
+ * 2026-12-24 carries a copy of one held notice's data, so "3 notices from quiet hours" would open
+ * the news because the last of the three was about the news. Only a summary led by one notice
+ * (`leads_morning`: its title and text are that notice's) is about what its data names; any other
+ * stands for the list. `quiet_pass` cannot tell them apart, since single notices carry it too.
+ */
+export function noticeData(notice: { id?: unknown; data?: unknown }): unknown {
+  const { id, data } = notice;
+  if (typeof id !== 'string' || !id.startsWith(QUIET_SUMMARY_ID)) return data;
+  return leadsMorning(data) ? data : { open: 'notifications' };
+}
+
+/** Whether this is the notice a quiet-hours summary is told as, rather than one line in it. */
+export function leadsMorning(data: unknown): data is Record<string, unknown> {
+  return isRecord(data) && data.leads_morning === true;
+}
+
+/**
  * The screen in a notification's `data`, or null when it names none or one we
  * do not open. A malformed schedule or run id is dropped, not the screen: the
- * schedules list is still the right place to land.
+ * schedules list is still the right place to land. An unusable camera name is not
+ * dropped, since the main camera's events are not what the notice is about.
  */
 export function openRouteFromData(data: unknown): OpenRoute | null {
   if (!isRecord(data)) return null;
@@ -149,7 +207,7 @@ export function openRouteFromData(data: unknown): OpenRoute | null {
     const requestId = pondId(data.request_id);
     return requestId ? { open: 'pairing', requestId } : { open: 'pairing' };
   }
-  switch (data.open) {
+  switch (data.open ?? openForKind(data.kind)) {
     case 'schedule': {
       const route: OpenRoute = { open: 'schedule' };
       const scheduleId = pondId(data.schedule_id);
@@ -160,11 +218,24 @@ export function openRouteFromData(data: unknown): OpenRoute | null {
     }
     case 'devices':
       return { open: 'devices' };
-    case 'chat': {
-      // A Pond older than the conversation hint sends none, and a malformed id is dropped: the
-      // wall is still the right place to land.
+    // `conversation` is this phone's own spelling: its reply notice's, and what the shade keeps.
+    case 'chat':
+    case 'conversation': {
+      const proposalId = pondId(data.proposal_id);
+      if (proposalId) return { open: 'suggestion', proposalId };
       const sessionId = pondId(data.session_id);
-      return sessionId ? { open: 'conversation', sessionId } : { open: 'chat' };
+      const taskId = pondId(data.long_task_id);
+      const task: TaskRoute | null = taskId ? { open: 'task', taskId } : null;
+      if (!sessionId) return task;
+      return task ? { open: 'conversation', sessionId, otherwise: task } : { open: 'conversation', sessionId };
+    }
+    case 'reliability':
+      return { open: 'reliability' };
+    case 'vision_events': {
+      // No camera named is the main one; one named and unusable must not open another's events.
+      if (data.camera_id === undefined || data.camera_id === null) return { open: 'vision_events' };
+      const cameraId = cameraIdOf(data.camera_id);
+      return cameraId ? { open: 'vision_events', cameraId } : null;
     }
     case 'models':
       return { open: 'models' };
@@ -174,22 +245,21 @@ export function openRouteFromData(data: unknown): OpenRoute | null {
       return { open: 'remote_access' };
     case 'my_pond':
       return { open: 'my_pond' };
+    // The quiet-hours summary stands for several notices, so it opens the list of them.
+    case 'notifications':
+      return { open: 'notifications' };
     case 'watch': {
       // A digest across several watches names none: the list is still the right place to land.
       const watchId = pondId(data.watch_id);
       return watchId ? { open: 'watch', watchId } : { open: 'watch' };
-    }
-    case 'conversation': {
-      // Without a conversation it can open, the wall is still where it was about.
-      const sessionId = pondId(data.session_id);
-      return sessionId ? { open: 'conversation', sessionId } : { open: 'chat' };
     }
     // My Goose's hub: a reminder or a check-in, a story or the digest, a price that moved. A
     // malformed id drops the id, not the screen.
     case 'reminders':
       return { open: 'reminders' };
     case 'todos': {
-      const todoId = pondId(data.todo_id);
+      // A check-in is answered on the list, where Done and Not yet are; a reminder is the to-do itself.
+      const todoId = data.action === 'todo_checkin' ? undefined : pondId(data.todo_id);
       return todoId ? { open: 'todos', todoId } : { open: 'todos' };
     }
     case 'news': {
@@ -231,8 +301,13 @@ export function openRouteFromData(data: unknown): OpenRoute | null {
     // A pushed idea card: the set it belongs to, where it can be done, saved or waved off. `cards`
     // is an earlier spelling of the hint, kept since no other link uses it.
     case 'idea_cards':
-    case 'cards':
-      return { open: 'idea_cards' };
+    case 'cards': {
+      const cardId = pondId(data.card_id);
+      return cardId ? { open: 'idea_cards', cardId } : { open: 'idea_cards' };
+    }
+    // The notice names no topic, so this is the only place it says what the question is.
+    case 'check_in':
+      return { open: 'check_in' };
     default:
       return null;
   }
@@ -282,51 +357,102 @@ export function todoPromptFromData(data: unknown): TodoPrompt | null {
   return null;
 }
 
-/** Where a route opens: an expo-router path, with the schedule's id when it names one. */
+/**
+ * What a route's screen needs of whoever holds this phone, or null for one that shows itself to
+ * anybody. A notice does not lead where its reader would only be told the page is not for them:
+ * the cameras, and My Pond's pages, which the Pond refuses a guest's phone before its passcode.
+ */
+export function needOf(route: OpenRoute): Need | null {
+  switch (route.open) {
+    case 'vision_events':
+    case 'reliability':
+    case 'my_pond':
+      return 'member';
+    case 'watch':
+      return 'linked';
+    case 'todos':
+    case 'reminders':
+    case 'news':
+    case 'check_in':
+    case 'cart':
+    case 'goose_activity':
+    case 'ideas':
+    case 'idea_cards':
+    case 'anchor':
+    case 'deliverable':
+    case 'questions':
+      return 'known';
+    default:
+      return null;
+  }
+}
+
+/** Where a route opens: an expo-router path, with the id of what it names when it names one. */
 type ScreenHref =
   | '/(stack)/schedule'
-  | { pathname: '/(stack)/schedule'; params: { schedule_id: string } }
+  | { pathname: '/(stack)/schedule'; params: { schedule_id: string; run_id?: string } }
   | '/(stack)/devices'
   | '/(tabs)/chat'
+  | { pathname: '/(stack)/task-report'; params: { id: string } }
+  | { pathname: '/(stack)/suggestions'; params: { id: string } }
+  | { pathname: '/(stack)/pond-reliability'; params: { days: '30' } }
+  | '/(stack)/vision-events'
+  | { pathname: '/(stack)/vision-events'; params: { camera: string } }
   | '/(stack)/models'
   | '/(stack)/extensions'
   | '/(stack)/remote-access'
   | '/(stack)/pond'
   | '/(stack)/goose-activity'
+  | '/(stack)/notifications'
   | { pathname: '/conversation'; params: { session: string } }
   | '/(stack)/web-watches'
   | { pathname: '/(stack)/web-watch'; params: { id: string } }
   | '/(stack)/goose-todos'
+  | { pathname: '/(stack)/goose-todo'; params: { id: string } }
   | '/(stack)/reminders'
   | '/(stack)/goose-news'
   | { pathname: '/(stack)/goose-story'; params: { id: string } }
+  | { pathname: '/(stack)/goose-digest'; params: { id: string } }
   | '/(stack)/goose-cart'
   | { pathname: '/(stack)/goose-cart-item'; params: { id: string } }
   | '/(stack)/goose-ideas'
+  | { pathname: '/(stack)/goose-idea'; params: { id: string } }
   | '/(stack)/pairing-lock'
   | '/(stack)/goose-plans'
   | { pathname: '/(stack)/goose-anchor'; params: { id: string } }
   | { pathname: '/(stack)/goose-deliverable'; params: { id: string } }
   | { pathname: '/(stack)/goose-questions'; params: { batch?: string; anchor?: string } }
   | '/(stack)/goose-specialists'
-  | '/(stack)/goose-cards';
+  | '/(stack)/goose-cards'
+  | { pathname: '/(stack)/goose-cards'; params: { card: string } }
+  | '/(stack)/goose-check-ins';
 
 /**
  * The expo-router location a route opens. A schedule notification names the
- * schedule that ran, so the list is opened with its `schedule_id` and can go on
- * to that schedule. The id is already one `openRouteFromData` accepted; without
+ * schedule that ran, so the list is opened with its `schedule_id` and goes on
+ * to that schedule, at the run named by `run_id`. The id is already one `openRouteFromData` accepted; without
  * one the list opens as it is. A list that does not read the param ignores it.
  */
 export function screenPath(route: OpenRoute): ScreenHref {
   switch (route.open) {
     case 'schedule':
       return route.scheduleId
-        ? { pathname: '/(stack)/schedule', params: { schedule_id: route.scheduleId } }
+        ? { pathname: '/(stack)/schedule', params: { schedule_id: route.scheduleId, ...(route.runId ? { run_id: route.runId } : {}) } }
         : '/(stack)/schedule';
     case 'devices':
       return '/(stack)/devices';
     case 'chat':
       return '/(tabs)/chat';
+    case 'task':
+      return { pathname: '/(stack)/task-report', params: { id: route.taskId } };
+    case 'suggestion':
+      return { pathname: '/(stack)/suggestions', params: { id: route.proposalId } };
+    // One of My Pond's pages: locked, it draws My Pond's own lock, and the report once opened. Over
+    // 30 days, as long as a notice is kept, so a cut from last week is on it too.
+    case 'reliability':
+      return { pathname: '/(stack)/pond-reliability', params: { days: '30' } };
+    case 'vision_events':
+      return route.cameraId ? { pathname: '/(stack)/vision-events', params: { camera: route.cameraId } } : '/(stack)/vision-events';
     case 'models':
       return '/(stack)/models';
     case 'extensions':
@@ -335,20 +461,23 @@ export function screenPath(route: OpenRoute): ScreenHref {
       return '/(stack)/remote-access';
     case 'my_pond':
       return '/(stack)/pond';
+    case 'notifications':
+      return '/(stack)/notifications';
     case 'conversation':
       return { pathname: '/conversation', params: { session: route.sessionId } };
     case 'watch':
       return route.watchId ? { pathname: '/(stack)/web-watch', params: { id: route.watchId } } : '/(stack)/web-watches';
     case 'todos':
-      return '/(stack)/goose-todos';
+      return route.todoId ? { pathname: '/(stack)/goose-todo', params: { id: route.todoId } } : '/(stack)/goose-todos';
     case 'reminders':
       return '/(stack)/reminders';
     case 'news':
-      return route.storyId ? { pathname: '/(stack)/goose-story', params: { id: route.storyId } } : '/(stack)/goose-news';
+      if (route.storyId) return { pathname: '/(stack)/goose-story', params: { id: route.storyId } };
+      return route.digestId ? { pathname: '/(stack)/goose-digest', params: { id: route.digestId } } : '/(stack)/goose-news';
     case 'cart':
       return route.cartId ? { pathname: '/(stack)/goose-cart-item', params: { id: route.cartId } } : '/(stack)/goose-cart';
     case 'ideas':
-      return '/(stack)/goose-ideas';
+      return route.ideaId ? { pathname: '/(stack)/goose-idea', params: { id: route.ideaId } } : '/(stack)/goose-ideas';
     case 'goose_activity':
       return '/(stack)/goose-activity';
     case 'pairing':
@@ -365,6 +494,8 @@ export function screenPath(route: OpenRoute): ScreenHref {
     case 'specialists':
       return '/(stack)/goose-specialists';
     case 'idea_cards':
-      return '/(stack)/goose-cards';
+      return route.cardId ? { pathname: '/(stack)/goose-cards', params: { card: route.cardId } } : '/(stack)/goose-cards';
+    case 'check_in':
+      return '/(stack)/goose-check-ins';
   }
 }

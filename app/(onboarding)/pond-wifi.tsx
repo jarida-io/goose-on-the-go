@@ -21,7 +21,7 @@ export default function PondWifiScreen() {
   const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const wifi = usePondWifi();
-  const { phase, networks, cardId, scanFailure, canResume } = wifi.data;
+  const { phase, networks, title, scanFailure, canResume } = wifi.data;
 
   // Back would abandon a Pond that is already claimed; the only ways on are forward or "Find it again".
   useFocusEffect(
@@ -47,9 +47,14 @@ export default function PondWifiScreen() {
             icon="wifi"
             title={phase.ssid ? t('bleSetup.wifi.unreachableTitle', { ssid: phase.ssid }) : t('bleSetup.wifi.unreachableTitleWired')}
             action={
-              <InkButton variant="primary" icon="refresh" loading={phase.checking} onPress={wifi.actions.checkAgain}>
-                {t('bleSetup.wifi.checkAgain')}
-              </InkButton>
+              <View style={styles.actions}>
+                <InkButton variant="primary" icon="refresh" loading={phase.checking} onPress={wifi.actions.checkAgain}>
+                  {t('bleSetup.wifi.checkAgain')}
+                </InkButton>
+                <InkButton variant="quiet" disabled={phase.checking} onPress={wifi.actions.chooseAnother}>
+                  {t('bleSetup.wifi.chooseAnother')}
+                </InkButton>
+              </View>
             }
           >
             {phase.ssid ? t('bleSetup.wifi.unreachableBody', { ssid: phase.ssid }) : t('bleSetup.wifi.unreachableBodyWired')}
@@ -58,7 +63,7 @@ export default function PondWifiScreen() {
       case 'reconnecting':
         return (
           <View accessibilityLiveRegion="polite">
-            <InkSpinner label={t('bleSetup.wifi.reconnecting', { id: cardId })} />
+            <InkSpinner label={t('bleSetup.wifi.reconnecting', { name: title })} />
           </View>
         );
       case 'lost': {
@@ -69,7 +74,7 @@ export default function PondWifiScreen() {
             icon="bluetooth"
             title={t('bleSetup.wifi.lostTitle')}
             action={
-              <View style={styles.lostActions}>
+              <View style={styles.actions}>
                 {resumable ? (
                   <InkButton variant="primary" icon="refresh" onPress={wifi.actions.reconnect}>
                     {t('bleSetup.wifi.reconnect')}
@@ -120,8 +125,8 @@ export default function PondWifiScreen() {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <Stack.Screen options={{ gestureEnabled: false }} />
       <GKeyboardScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* Not an eyebrow: its capitals would print the id unlike the card and the advertised name. */}
-        {cardId ? <InkText size="sm" tone="secondary">{t('bleSetup.find.rowName', { id: cardId })}</InkText> : null}
+        {/* Not an eyebrow: its capitals would print a name or id unlike the way it is written. */}
+        {title ? <InkText size="sm" tone="secondary">{title}</InkText> : null}
         <InkTitle level={1}>{t('bleSetup.wifi.title')}</InkTitle>
         {body}
       </GKeyboardScrollView>
@@ -134,5 +139,5 @@ const makeStyles = (c: ThemeColors) =>
     safe: { flex: 1, backgroundColor: c.background },
     scroll: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.md, paddingBottom: Spacing.xl, gap: Spacing.lg },
     start: { alignItems: 'flex-start' },
-    lostActions: { gap: Spacing.sm, alignItems: 'center' },
+    actions: { gap: Spacing.sm, alignItems: 'center' },
   });

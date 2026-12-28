@@ -18,7 +18,7 @@ import { useServer } from '@/providers/server-provider';
 import { ApiError, api } from '@/services/api-client';
 import i18n, { type TranslationKey } from '@/services/i18n';
 import { showSnackbar } from '@/services/snackbar';
-import { describeApiError } from './describe-error';
+import { describeApiError, describeRoleRefusal } from './describe-error';
 import { useLive } from './use-live';
 
 /**
@@ -97,7 +97,7 @@ function sorted(keys: readonly string[]): SecretRow[] {
  */
 function refusal(e: unknown): string | null {
   if (isReservedRefusal(e)) return i18n.t('secrets.reserved');
-  if (e instanceof ApiError && e.status === 403) return i18n.t('secrets.refused');
+  if (e instanceof ApiError && e.status === 403) return describeRoleRefusal(e) ?? i18n.t('secrets.refused');
   if (e instanceof ApiError && e.status === 503) return i18n.t('secrets.unavailable');
   return describeApiError(e);
 }

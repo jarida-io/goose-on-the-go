@@ -6,8 +6,9 @@
  * nothing when they do. Behind the Developer toggle for `settings`, as the rest of the Assistant
  * page is: on mock, `SAMPLE_PROMPT_EXTRAS` render and the actions change them locally.
  *
- * Every route is the Pond's protected tier, which any paired phone's token passes; nothing here
- * is owner-only.
+ * Any paired phone may read which there are. To a guest, and to a phone linked to nobody in a home of
+ * several, the Pond sends each one with its words blank, and it refuses their changes. The list is
+ * read again when the phone becomes such a visitor's or stops being one.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -18,7 +19,8 @@ import i18n from '@/services/i18n';
 import { showSnackbar } from '@/services/snackbar';
 import type { PromptExtra } from '@/services/types';
 import { SAMPLE_PROMPT_EXTRAS, inPondOrder, newNote, problemKey } from '@/models/prompt-extras';
-import { describeApiError } from './describe-error';
+import { describeApiError, describeRoleRefusal } from './describe-error';
+import { useRereadForRole } from './use-caller';
 import { useLive } from './use-live';
 
 /** Notes change when somebody edits them, which is rare; a minute keeps another editor's in view. */
@@ -79,10 +81,13 @@ export function usePromptExtras(): UsePromptExtras {
   }, [real]);
   // A read that started before a local change must not undo it when it lands.
   const changes = useRef(0);
+  /** Counts the changes of reader, so an answer to the one before is not taken. */
+  const reader = useRef(0);
 
   const load = useCallback(
     async (loud: boolean) => {
       if (!real) return;
+      const mine = reader.current;
       if (loud) {
         setLoading(true);
         setError(null);
@@ -90,16 +95,18 @@ export function usePromptExtras(): UsePromptExtras {
       const startedAt = changes.current;
       try {
         const list = await api.listPromptExtras();
+        if (mine !== reader.current) return;
         if (startedAt === changes.current) setExtras(inPondOrder(list));
         loaded.current = true;
         setError(null);
         setFailed(false);
       } catch (e) {
+        if (mine !== reader.current) return;
         if (loud || !loaded.current) setError(describePromptExtraError(e));
         else console.warn('[prompt-extras] refresh failed; showing the last result', e instanceof ApiError ? e.status : 'network');
         if (!loaded.current) setFailed(true);
       } finally {
-        setLoading(false);
+        if (mine === reader.current) setLoading(false);
       }
     },
     [real],
@@ -109,19 +116,35 @@ export function usePromptExtras(): UsePromptExtras {
 
   useLive(() => load(false), PROMPT_EXTRAS_MS, hydrated && real);
 
-  /** Saves `next` over whatever has its key, and resolves to why the Pond refused it, if it did. */
+  useRereadForRole(() => {
+    if (!real) return;
+    reader.current += 1;
+    loaded.current = false;
+    setExtras([]);
+    void load(true);
+  });
+
+  /** Saves `next` over whatever has its key. */
+  const save = useCallback(
+    async (next: PromptExtra): Promise<void> => {
+      if (real) await api.savePromptExtra(next);
+      changes.current += 1;
+      setExtras((current) => inPondOrder([...current.filter((e) => e.key !== next.key), next]));
+    },
+    [real],
+  );
+
+  /** `save`, resolving to why the Pond refused it, if it did. */
   const put = useCallback(
     async (next: PromptExtra): Promise<string | null> => {
       try {
-        if (real) await api.savePromptExtra(next);
-        changes.current += 1;
-        setExtras((current) => inPondOrder([...current.filter((e) => e.key !== next.key), next]));
+        await save(next);
         return null;
       } catch (e) {
         return describePromptExtraError(e) ?? i18n.t('promptNotes.errors.saveFailed');
       }
     },
-    [real],
+    [save],
   );
 
   const add = useCallback(
@@ -151,17 +174,20 @@ export function usePromptExtras(): UsePromptExtras {
 
   const setActive = useCallback(
     async (extra: PromptExtra, active: boolean) => {
-      const refused = await put({ ...extra, active });
-      if (refused) {
+      try {
+        await save({ ...extra, active });
+      } catch (e) {
         console.warn('[prompt-extras] switch refused', extra.key);
         showSnackbar({
-          message: refused,
+          message: describePromptExtraError(e) ?? i18n.t('promptNotes.errors.saveFailed'),
           tone: 'danger',
-          action: { label: i18n.t('common.retry'), onPress: () => void retry.current.setActive(extra, active) },
+          action: describeRoleRefusal(e)
+            ? undefined
+            : { label: i18n.t('common.retry'), onPress: () => void retry.current.setActive(extra, active) },
         });
       }
     },
-    [put],
+    [save],
   );
 
   const remove = useCallback(
@@ -178,7 +204,7 @@ export function usePromptExtras(): UsePromptExtras {
         showSnackbar({
           message: describePromptExtraError(e) ?? i18n.t('promptNotes.errors.deleteFailed'),
           tone: 'danger',
-          action: { label: i18n.t('common.retry'), onPress: () => void retry.current.remove(extra) },
+          action: describeRoleRefusal(e) ? undefined : { label: i18n.t('common.retry'), onPress: () => void retry.current.remove(extra) },
         });
       }
     },

@@ -186,6 +186,7 @@ describe('the reliability report', () => {
     android_push_key: true,
     apple_push_key: false,
   };
+  const NOW = new Date(2026, 11, 24, 18, 0);
   const row = (sections: ReturnType<typeof reliabilitySections>, key: string) =>
     sections.flatMap((s) => s.rows).find((r) => r.key === key);
 
@@ -196,7 +197,7 @@ describe('the reliability report', () => {
   });
 
   it('reads each count in plain words, in the order the Pond prints them', () => {
-    const sections = reliabilitySections(REPORT);
+    const sections = reliabilitySections(REPORT, NOW);
     expect(sections.map((s) => s.title)).toEqual(['Notices', 'Messages', 'Phones', 'Pond']);
     expect(row(sections, 'withinAMinute')).toMatchObject({ label: 'Fetched within a minute', value: '9 of 20 (45%)' });
     expect(row(sections, 'neverFetched')).toMatchObject({ value: '1', warn: true });
@@ -207,9 +208,36 @@ describe('the reliability report', () => {
     expect(row(sections, 'androidKey')?.warn).toBeFalsy();
   });
 
+  it('puts the cuts first, each with when the Pond was back and how long it was gone', () => {
+    const back = new Date(2026, 11, 24, 12, 5);
+    const time = back.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    const [cuts, next] = reliabilitySections(
+      {
+        ...REPORT,
+        outages: [
+          { kind: 'power', ended_at: back.toISOString(), lasted_secs: 7500 },
+          { kind: 'internet', ended_at: new Date(2026, 11, 23, 12, 5).toISOString(), lasted_secs: null },
+        ],
+      },
+      NOW,
+    );
+    expect(cuts).toMatchObject({ key: 'outages', title: 'Power and internet cuts' });
+    expect(cuts.rows).toMatchObject([
+      { label: 'Power cut', description: `Back today ${time}`, value: '2 hours 5 minutes' },
+      { label: 'Internet cut', description: `Back yesterday ${time}`, value: 'Length unknown' },
+    ]);
+    expect(next.key).toBe('notices');
+  });
+
+  it('says plainly when there were no cuts, and nothing about them for a Pond that does not report them', () => {
+    const [none] = reliabilitySections({ ...REPORT, outages: [] }, NOW);
+    expect(none.rows.map((r) => r.label)).toEqual(['No power or internet cuts in the last 7 days']);
+    expect(reliabilitySections(REPORT, NOW).map((s) => s.key)).not.toContain('outages');
+  });
+
   it('names test devices only when there are some', () => {
-    expect(row(reliabilitySections(REPORT), 'test')).toBeUndefined();
-    expect(row(reliabilitySections({ ...REPORT, phones: { ...REPORT.phones, test: 1 } }), 'test')).toMatchObject({ value: '1' });
+    expect(row(reliabilitySections(REPORT, NOW), 'test')).toBeUndefined();
+    expect(row(reliabilitySections({ ...REPORT, phones: { ...REPORT.phones, test: 1 } }, NOW), 'test')).toMatchObject({ value: '1' });
   });
 
   it('flags nothing when everything arrived and was answered', () => {
@@ -218,7 +246,7 @@ describe('the reliability report', () => {
       notices: { ...REPORT.notices, fetched: 20 },
       turns: { asked: 40, answered: 40 },
       apple_push_key: true,
-    });
+    }, NOW);
     expect(fine.flatMap((s) => s.rows).filter((r) => r.warn)).toEqual([]);
   });
 });

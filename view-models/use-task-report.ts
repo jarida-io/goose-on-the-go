@@ -13,7 +13,7 @@ import { canMakePdf, shareReportFile, shareReportPdf, SharingUnavailableError } 
 import type { LongTaskKind, ReportFormat } from '@/services/types';
 import { describeApiError } from './describe-error';
 import type { LongTasksSource } from '@/models/long-tasks-mock';
-import { useLongTasksSource } from './use-long-task';
+import { isNotTheirs, useLongTasksSource } from './use-long-task';
 
 export interface ShownReport {
   title: string;
@@ -55,7 +55,7 @@ export function shareOptions(report: ShownReport | null, pdf: boolean): ShareOpt
 }
 
 function isMissing(e: unknown): boolean {
-  return e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501);
+  return isNotTheirs(e) || (e instanceof ApiError && (e.status === 405 || e.status === 501));
 }
 
 /**

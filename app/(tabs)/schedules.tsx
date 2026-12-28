@@ -15,6 +15,7 @@ import { Spacing } from '@/constants/spacing';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import { useBottomBarInset, useChromeScroll } from '@/providers/chrome-provider';
 import { selectionTick } from '@/services/haptics';
+import { useRefusal } from '@/view-models/use-caller';
 import { PullSectionsProvider, usePullSections, usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 
 export default function SchedulesTab() {
@@ -24,6 +25,8 @@ export default function SchedulesTab() {
   const chrome = useChromeScroll();
   const { registry, reload } = usePullSections();
   const pull = usePullToRefresh(reload);
+  // The list says why there is no button.
+  const cannotAdd = useRefusal()('member') !== null;
   const [composerOpen, setComposerOpen] = useState(false);
 
   return (
@@ -48,7 +51,7 @@ export default function SchedulesTab() {
           {t('screens.schedule')}
         </InkTitle>
         <InkText size="sm" tone="secondary" style={styles.subtitle}>
-          Routines on a clock and event-driven automations.
+          {t('schedulesPage.subtitle')}
         </InkText>
 
         <PullSectionsProvider value={registry}>
@@ -59,16 +62,18 @@ export default function SchedulesTab() {
         </PullSectionsProvider>
       </ScrollView>
 
-      <View pointerEvents="box-none" style={[styles.fabWrap, { bottom: bottomInset + Spacing.sm }]}>
-        <ChromePuck
-          icon="plus"
-          label={t('schedule.list.newSchedule')}
-          onPress={() => {
-            void selectionTick();
-            setComposerOpen(true);
-          }}
-        />
-      </View>
+      {cannotAdd ? null : (
+        <View pointerEvents="box-none" style={[styles.fabWrap, { bottom: bottomInset + Spacing.sm }]}>
+          <ChromePuck
+            icon="plus"
+            label={t('schedule.list.newSchedule')}
+            onPress={() => {
+              void selectionTick();
+              setComposerOpen(true);
+            }}
+          />
+        </View>
+      )}
     </SafeAreaView>
   );
 }

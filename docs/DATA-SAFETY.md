@@ -116,8 +116,9 @@ What the app sends it, beyond the control traffic of the screens themselves:
 | The device's location | Once, when the user asks for a ride fare | `view-models/use-ride.ts` (`locateHere`), `services/api-client.ts` (`POST /api/v1/rides/quote`) |
 | The device's location, as the home's | At home only, on the Pond's own network: when the user takes the offer shown once per launch while the Pond's location is a guess and location is already allowed, or taps Find my location | `services/home-location.ts`, `services/api-client.ts` (`PUT /api/v1/location/device`) |
 | The name of the place the device is in | With each message, only while the user has turned on Tell Goose where this phone is | `services/phone-place.ts`, `services/api-client.ts` (`streamChat`, `device_place`) |
+| How the user slept and feels, 1 to 5, and a note | Only when the user fills in a check-in | `app/(stack)/goose-check-ins.tsx`, `services/api-client.ts` (`POST /api/v1/me/check-ins`) |
 
-Each is described under its own heading below.
+Each is described under its own heading below; check-ins are under Health check-ins.
 
 ### 2. The coordinator — only after the user opts in to remote access
 
@@ -234,12 +235,15 @@ Pond, as pairing's `device_name` always has.
 
 ## Camera, photos and files
 
-The camera has two uses, and they answer the forms differently.
+The camera has three uses, and they answer the forms differently.
 
 - **QR codes,** through `expo-camera`: the Pond's pairing code, and a Matter device's setup
   code. Decoding happens on device. No image is stored, and no image is transmitted.
 - **A photo for a message,** through `expo-image-picker` (`launchCameraAsync` in
   `services/media.ts`), when the user chooses to take one. It is sent to the Pond.
+- **A profile picture,** through `expo-image-picker` (`pickPortrait` in `services/media.ts`),
+  taken or picked, and cropped in the system's own screen. The Pond keeps it and serves it to the
+  phones paired with it.
 
 Photos from the library and files come through the system pickers (`launchImageLibraryAsync`
 and `expo-document-picker`'s `getDocumentAsync`, in `services/media.ts`), so the app sees
@@ -278,9 +282,11 @@ for. It is read for three things in the foreground, and one in the background:
   (`PUT /api/v1/location/device`). It does so only while the app reaches the Pond on its local
   network (`connectionState === 'local'`), and the Pond refuses a fix from anywhere else
   (`not_on_home_network`), so a phone away from home never moves the household. Unasked, the app
-  only offers it, in a snackbar at most once per launch, while the Pond's location is still a guess
-  and with a location grant the user already gave; nothing is read or sent unless the user takes
-  the offer (`app/_layout.tsx`, `HomeLocationSync`). Find my location in Settings
+  sends it at most once per launch, while the Pond's location is still a guess and only with a
+  location grant the user already gave, then says where the Pond now is; it never asks for the
+  grant to do this, and without one nothing is read or sent (`app/_layout.tsx`,
+  `HomeLocationSync`). Until 2026-11-18 it asked in a snackbar first, on every launch, which the
+  user asked to stop: the grant is the answer, as for every other permission. Find my location in Settings
   asks for permission and replaces whatever the Pond had. The Pond stores the place rounded to
   about 110 m. Nothing is kept on the phone.
 - **Where the phone is**, by name. Tell Goose where this phone is (Settings, off until the user
@@ -321,6 +327,15 @@ the user's own Pond.
 
 ---
 
+## Health check-ins
+
+Off until the user turns them on. They give their own phone up to four answers (sleep, energy,
+mood, pain) from 1 to 5 and a note, and each can be skipped. The phone sends them to the user's own
+Pond and keeps no copy: nothing is written to its storage or its log. The Pond serves them only to a
+phone linked to that person, and the user can delete one day or all of them on the same screen. The
+notice that asks says only that Goose has a question, so nothing about health passes through Google
+or Apple or shows on a locked phone. Goose gives no medical advice from them.
+
 ## Draft answers
 
 ### Google Play — Data safety
@@ -330,10 +345,11 @@ the user's own Pond.
 | Does your app collect or share any of the required user data types? | See below; no data is shared with third parties for advertising or analytics | no such SDK exists in the tree |
 | Device or other IDs | Collected, not shared. Sent only to the user's own Pond | `install-id.ts`, `push-token.ts` |
 | Location → Precise location | Collected, for app functionality, optional: one reading when the user asks for a ride fare. Passed by the Pond to Uber for that ride; see open input 8 on whether Play counts that as shared | `use-ride.ts` |
-| Photos and videos → Photos | Collected, for app functionality, optional: only photos the user picks or takes for a message, sent to the user's own Pond | `media.ts` |
+| Photos and videos → Photos | Collected, for app functionality, optional: only photos the user picks or takes for a message or a profile picture, sent to the user's own Pond | `media.ts` |
 | Files and docs | Collected, for app functionality, optional: only files the user attaches, sent to the user's own Pond | `media.ts` |
 | Audio → Voice or sound recordings | Collected, for app functionality, optional: speech in voice mode, sent to the user's own Pond and deleted from the phone once sent | `use-voice.ts` |
 | Messages → Other in-app messages | Collected, for app functionality: what the user types to Goose, sent to the user's own Pond | `api-client.ts` |
+| Health and fitness → Health info | Collected, for app functionality, optional: check-in answers and notes, sent to the user's own Pond | `use-check-ins.ts` |
 | App activity, personal info, contacts | Not collected | no such permission or code path |
 | Is data encrypted in transit? | Yes — pinned HTTPS locally, encrypted tunnel remotely | `services/api-client.ts`, `PondNetwork.kt` |
 | Can users request data deletion? | Yes — unpairing releases this phone's access, and the Pond is the user's own hardware | `profile.signOutWarning` in `services/i18n/locales/en.json` |
@@ -346,6 +362,8 @@ the user's own Pond.
   asks for.
 - **User Content → Photos or Videos**, **Audio Data**, **Other User Content** (files, and what
   the user types to Goose): App Functionality; sent only to the user's own Pond.
+- **Health & Fitness → Health**: App Functionality; check-in answers and notes, only when the user
+  gives them, sent only to the user's own Pond.
 - Not used for tracking, in every category above.
 - **Data not collected** for every other category.
 - **Tracking**: none. No ATT prompt is required, and none should be added.
@@ -386,6 +404,10 @@ recording a guess here would be worse than recording the gap.
    fare is one. Whether to rely on that exemption, or declare location as shared with Uber
    anyway, is a judgement for whoever submits. Apple's label asks whether data is linked to
    the user's identity: the pickup reaches Uber on the member's own Uber account.
+
+9. **Health apps declaration.** Play asks every app to say whether it has health features, on a form
+   of its own beside Data safety. Check-ins are likely one ("wellness" or "mood and sleep"). It has
+   to be answered before the first release that carries them.
 
 ---
 

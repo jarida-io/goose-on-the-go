@@ -9,6 +9,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { ApiError, api } from '@/services/api-client';
 import { AttachError, pickAttachments } from '@/services/media';
 import type { FaceOverview, FacePerson } from '@/services/types';
+import { setCaller } from '@/view-models/use-caller';
 import { describeFaceError, useFaceEnrolment, useFaces, type UseFaceEnrolment, type UseFaces } from '@/view-models/use-faces';
 
 jest.mock('@/services/pond-trust', () => ({ assertPondTrust: jest.fn().mockResolvedValue(undefined) }));
@@ -108,12 +109,28 @@ beforeEach(() => {
 
 afterEach(async () => {
   for (const tree of mounted.splice(0)) await act(async () => tree.unmount());
+  setCaller(undefined);
   jest.restoreAllMocks();
 });
 
 describe('reading', () => {
   it('asks for nothing before the connection has hydrated', async () => {
     server.hydrated = false;
+    await mountFaces();
+    expect(pond.listFaces).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a guest', { memberId: 'sam', role: 'guest' }],
+    ['a phone linked to nobody', { memberId: null, role: null }],
+  ] as const)('asks for nothing for %s, and drops the faces it had when the role changes', async (_who, caller) => {
+    const m = await mountFaces();
+    expect(m.vm.data.people).toHaveLength(2);
+    await act(async () => setCaller(caller));
+    expect(m.vm.data.people).toEqual([]);
+    expect(m.vm.nameOf('amina')).toBeNull();
+
+    pond.listFaces.mockClear();
     await mountFaces();
     expect(pond.listFaces).not.toHaveBeenCalled();
   });

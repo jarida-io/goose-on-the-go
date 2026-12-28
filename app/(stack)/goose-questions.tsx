@@ -25,7 +25,7 @@ export default function GooseQuestionsScreen() {
   const anchorId = routeId(params.anchor) || null;
   const questions = useQuestions({ batchId, anchorId });
   const pull = usePullToRefresh(questions.actions.reload);
-  const state = useContentState({ loading: questions.loading, failed: questions.failed, hasContent: questions.batches.length > 0 });
+  const state = useContentState({ refused: questions.refused, loading: questions.loading, failed: questions.failed, hasContent: questions.batches.length > 0 });
 
   return (
     <ScreenScroll pull={pull} gap={Spacing.xl}>

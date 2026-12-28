@@ -20,7 +20,8 @@
  *
  * A message the Pond wrote for itself says where it came from in one quiet line
  * above it, and a reply carries a chip for each thing it set or could not set,
- * and what it offers to do (`message-note.tsx`).
+ * and what it offers to do (`message-note.tsx`). A turn cut short says so under its reply, or under
+ * the request when Goose had not answered yet.
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -39,7 +40,7 @@ import { ReplyPartSheet } from '@/components/patterns/reply-part-sheet';
 import { SwipeToReply } from '@/components/patterns/swipe-to-reply';
 import { citedLinks, mergeSources } from '@/models/sources';
 import { Markdown } from '@/components/patterns/markdown';
-import { FromLine, OfferPanel, ReceiptChips } from '@/components/patterns/message-note';
+import { FromLine, HeardLine, InterruptedLine, OfferPanel, ReceiptChips } from '@/components/patterns/message-note';
 import { sourcesOf } from '@/constants/tools';
 import { usePagePictures } from '@/view-models/use-page-pictures';
 import { useKokoroVoiceNote } from '@/view-models/use-kokoro-voice-note';
@@ -296,6 +297,8 @@ function MyMessage({
             </InkBubble>
           </GPressable>
         ) : null}
+        {message.note?.heard ? <HeardLine words={message.note.heard} /> : null}
+        {message.note?.interrupted ? <InterruptedLine mine /> : null}
         {queued && onUnqueue ? <QueuedNote onRemove={() => onUnqueue(message.id)} /> : null}
       </View>
       <PictureViewer
@@ -338,6 +341,7 @@ function TheirMessage({
   onLayout?: (height: number) => void;
 }) {
   const theme = useInkTheme();
+  const { t } = useTranslation();
   const done = !message.pending;
   const [viewing, setViewing] = useState<ReplyPicture | null>(null);
   const [part, setPart] = useState<string | null>(null);
@@ -402,7 +406,7 @@ function TheirMessage({
           >
             <GIcon name="voice" size={15} color={theme.color.accentLine} />
             <Text style={inkText(theme, { size: 'xs', color: theme.color.textSecondary }).style}>
-              Goose is recording a voice note…
+              {t('dock.recordingVoiceNote')}
             </Text>
           </View>
         ) : kokoroNote ? (
@@ -431,6 +435,7 @@ function TheirMessage({
         {parts}
         {trail.mounted ? <TrailSheet state={shown} tools={folded} /> : null}
         {note?.receipts?.length ? <ReceiptChips receipts={note.receipts} /> : null}
+        {note?.interrupted ? <InterruptedLine /> : null}
         {note?.offer ? (
           <OfferPanel offer={note.offer} onAnswer={onOffer ? (take) => onOffer(message.id, take) : undefined} />
         ) : null}
@@ -453,10 +458,10 @@ function TheirMessage({
         onReply={(text) => {
           void copyText(text);
         }}
-        title="Copy part"
-        hint="Select the words you want to copy."
-        selectionLabel="Copy selection"
-        allLabel="Copy all"
+        title={t('dock.copyPart.title')}
+        hint={t('dock.copyPart.hint')}
+        selectionLabel={t('dock.copyPart.selection')}
+        allLabel={t('dock.copyPart.all')}
       />
     </SwipeToReply>
   );

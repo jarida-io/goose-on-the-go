@@ -13,9 +13,11 @@ import { RoundButton, ScreenScroll, SectionHead } from '@/components/goose/hub-p
 import { PlacesList, SavePlaceHere } from '@/components/goose/places';
 import { CheckinRow, LocationSheet, OfferRow, TodoRow, openTodo } from '@/components/goose/todo-parts';
 import { ContentUnavailable } from '@/components/patterns/content-unavailable';
+import { NotLinked } from '@/components/patterns/not-linked';
 import { Spacing } from '@/constants/spacing';
 import { isUnavailable } from '@/models/content-state';
 import { selectionTick } from '@/services/haptics';
+import { useCaller } from '@/view-models/use-caller';
 import { useContentState } from '@/view-models/use-content-state';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 import { useTodos } from '@/view-models/use-todos';
@@ -23,6 +25,10 @@ import { useTodos } from '@/view-models/use-todos';
 type Showing = 'open' | 'done';
 
 export default function GooseTodosScreen() {
+  return useCaller()?.role === null ? <NotLinked /> : <GooseTodos />;
+}
+
+function GooseTodos() {
   const theme = useInkTheme();
   const { t } = useTranslation();
   const todos = useTodos();

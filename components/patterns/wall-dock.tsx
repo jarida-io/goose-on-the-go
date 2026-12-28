@@ -17,7 +17,7 @@
 
 import { GPressable } from '@/components/ui/g-pressable';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Keyboard, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, Keyboard, Platform, StyleSheet, Text, TextInput } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { glassLift, hitSlop } from '@jarida/ink';
 import { inkText, useInkTheme, useReduceMotion } from '@/components/ui/ink';
@@ -67,12 +67,12 @@ export function WallDock({
   const [lift] = useState(() => new Animated.Value(0));
   const [showTip, setShowTip] = useState(false);
 
+  // Search opening puts the tip away, so closing it again does not bring back an old one.
+  if (showTip && (!onComposeIncognito || open)) setShowTip(false);
+
   // Periodically inform the user that long-pressing Compose starts an incognito session.
   useEffect(() => {
-    if (!onComposeIncognito || open) {
-      setShowTip(false);
-      return;
-    }
+    if (!onComposeIncognito || open) return;
     let hideTimer: ReturnType<typeof setTimeout> | null = null;
     const flash = () => {
       setShowTip(true);
@@ -236,7 +236,7 @@ export function WallDock({
           feedback="none"
           onPress={() => setShowTip(false)}
           accessibilityRole="button"
-          accessibilityLabel="Long-press Compose to start an incognito session"
+          accessibilityLabel={t('dock.incognito.tipLabel')}
           style={[
             styles.tip,
             {
@@ -250,7 +250,7 @@ export function WallDock({
         >
           <GIcon name="eye-off" size={13} color={theme.color.accentLine} />
           <Text style={inkText(theme, { size: 'xs', color: theme.color.textSecondary }).style}>
-            Hold to start incognito chat
+            {t('dock.incognito.tip')}
           </Text>
         </GPressable>
       ) : null}

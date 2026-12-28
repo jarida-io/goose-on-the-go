@@ -15,8 +15,8 @@ import { useReduceMotion } from '@/components/ui/ink';
 
 import { BackButton, BackTitle, StackHeader } from '@/components/navigation/back-button';
 import { ConnectionStatus } from '@/components/patterns/connection-status';
-import { ACCENT_OPTIONS, useTheme } from '@/providers/theme-provider';
-import { JaridaPurple } from '@/constants/colors';
+import { NowListening } from '@/components/patterns/now-listening';
+import { useTheme } from '@/providers/theme-provider';
 import { face } from '@/constants/typography';
 
 /**
@@ -29,13 +29,13 @@ function ScreenWithStatus({ route, children }: { route: { name: string }; childr
     <View style={styles.screen}>
       <ConnectionStatus placement="inline" screen={route.name} />
       {children}
+      <NowListening placement="floating" />
     </View>
   );
 }
 
 export default function StackLayout() {
-  const { colors, accent } = useTheme();
-  const accentHex = ACCENT_OPTIONS.find((o) => o.name === accent)?.hex ?? JaridaPurple[500];
+  const { colors } = useTheme();
   const { t } = useTranslation();
   const reduced = useReduceMotion();
   const modalRise = reduced ? 'none' : ('fade_from_bottom' as const);
@@ -47,7 +47,7 @@ export default function StackLayout() {
         headerShown: true,
         header: (props) => <StackHeader {...props} />,
         headerStyle: { backgroundColor: colors.background },
-        headerTintColor: accentHex,
+        headerTintColor: colors.textBrand,
         headerTitleAlign: 'center',
         headerTitleStyle: {
           color: colors.text,
@@ -123,8 +123,8 @@ export default function StackLayout() {
       <Stack.Screen name="goose-connectors" options={{ title: t('screens.gooseConnectors') }} />
       <Stack.Screen name="goose-connector" options={{ title: t('screens.gooseConnector') }} />
       <Stack.Screen name="devices" options={{ title: t('tabs.devices') }} />
-      <Stack.Screen name="weather" options={{ title: 'Weather', animation: modalRise }} />
-      <Stack.Screen name="music" options={{ title: 'Now Playing', animation: modalRise }} />
+      <Stack.Screen name="weather" options={{ title: t('screens.weather'), animation: modalRise }} />
+      <Stack.Screen name="music" options={{ title: t('screens.nowPlaying'), animation: modalRise }} />
       <Stack.Screen name="goose-interests" options={{ title: t('screens.gooseInterests') }} />
       <Stack.Screen name="goose-interview" options={{ title: t('screens.gooseInterview') }} />
       <Stack.Screen name="goose-member-interview" options={{ title: t('screens.gooseMemberInterview') }} />
@@ -132,6 +132,7 @@ export default function StackLayout() {
       <Stack.Screen name="goose-about" options={{ title: t('screens.gooseAbout') }} />
       <Stack.Screen name="goose-about-archived" options={{ title: t('screens.gooseAboutArchived') }} />
       <Stack.Screen name="goose-notes" options={{ title: t('screens.gooseNotes') }} />
+      <Stack.Screen name="notifications" options={{ title: t('screens.notifications') }} />
       <Stack.Screen name="goose-activity" options={{ title: t('screens.gooseActivity') }} />
       <Stack.Screen name="goose-screenshots" options={{ title: t('screens.gooseScreenshots') }} />
       <Stack.Screen name="goose-catalog" options={{ title: t('screens.gooseCatalog') }} />
@@ -143,6 +144,7 @@ export default function StackLayout() {
       <Stack.Screen name="goose-facts" options={{ title: t('screens.gooseFacts') }} />
       <Stack.Screen name="goose-specialists" options={{ title: t('screens.gooseSpecialists') }} />
       <Stack.Screen name="goose-ledger" options={{ title: t('screens.gooseLedger') }} />
+      <Stack.Screen name="goose-check-ins" options={{ title: t('screens.gooseCheckIns') }} />
       <Stack.Screen name="goose-work" options={{ title: t('screens.gooseWork') }} />
       <Stack.Screen name="goose-captures" options={{ title: t('screens.gooseCaptures') }} />
       <Stack.Screen name="ride" options={{ title: t('screens.ride') }} />
@@ -175,6 +177,7 @@ export default function StackLayout() {
       <Stack.Screen name="commission-device" options={{ title: t('screens.commissionDevice') }} />
       <Stack.Screen name="switch-pond" options={{ title: t('screens.switchPond') }} />
       <Stack.Screen name="pond-connections" options={{ title: t('screens.pondWifi') }} />
+      <Stack.Screen name="pond-bluetooth" options={{ title: t('screens.pondBluetooth') }} />
       <Stack.Screen
         name="connect-desktop"
         options={{

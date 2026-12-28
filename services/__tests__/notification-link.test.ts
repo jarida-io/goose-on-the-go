@@ -6,6 +6,7 @@
 import {
   allowedUrl,
   linkFromData,
+  noticeData,
   openRouteFromData,
   rideOfferFromData,
   screenPath,
@@ -109,10 +110,9 @@ describe('openRouteFromData', () => {
     });
   });
 
-  it('reads the devices and chat routes', () => {
+  it('reads the devices and reminders routes', () => {
     expect(openRouteFromData({ open: 'devices' })).toEqual({ open: 'devices' });
     expect(openRouteFromData({ open: 'reminders', reminder_id: 'r-1' })).toEqual({ open: 'reminders' });
-    expect(openRouteFromData({ open: 'chat', proposal_id: 'p-1', rationale: 'why' })).toEqual({ open: 'chat' });
   });
 
   it('reads the models, extensions and remote access routes the Pond names', () => {
@@ -120,6 +120,7 @@ describe('openRouteFromData', () => {
     expect(openRouteFromData({ open: 'extensions' })).toEqual({ open: 'extensions' });
     expect(openRouteFromData({ open: 'remote_access' })).toEqual({ open: 'remote_access' });
     expect(openRouteFromData({ open: 'my_pond' })).toEqual({ open: 'my_pond' });
+    expect(openRouteFromData({ open: 'check_in', quiet_pass: true })).toEqual({ open: 'check_in' });
     expect(openRouteFromData({ open: 'ideas' })).toEqual({ open: 'ideas' });
     expect(openRouteFromData({ open: 'ideas', idea_id: 'idea-1' })).toEqual({ open: 'ideas', ideaId: 'idea-1' });
     expect(openRouteFromData({ open: 'goose_activity' })).toEqual({ open: 'goose_activity' });
@@ -132,20 +133,80 @@ describe('openRouteFromData', () => {
     expect(openRouteFromData({ open: 'schedule', schedule_id: 'x'.repeat(129) })).toEqual({ open: 'schedule' });
   });
 
-  it('opens the conversation a Pond chat hint names, and the wall without a usable one', () => {
+  it('opens the conversation a chat hint names, under either spelling', () => {
+    expect(openRouteFromData({ open: 'chat', session_id: RUN })).toEqual({ open: 'conversation', sessionId: RUN });
+    expect(openRouteFromData({ open: 'conversation', session_id: RUN })).toEqual({ open: 'conversation', sessionId: RUN });
     expect(openRouteFromData({ open: 'chat', session_id: RUN, long_task_id: 't-1' })).toEqual({
       open: 'conversation',
       sessionId: RUN,
+      otherwise: { open: 'task', taskId: 't-1' },
     });
-    expect(openRouteFromData({ open: 'chat', session_id: '../settings' })).toEqual({ open: 'chat' });
-    expect(openRouteFromData({ open: 'chat', session_id: '' })).toEqual({ open: 'chat' });
-    expect(openRouteFromData({ open: 'chat', session_id: 42 })).toEqual({ open: 'chat' });
   });
 
-  it('reads the conversation a finished reply names, and lands on the wall without one', () => {
-    expect(openRouteFromData({ open: 'conversation', session_id: RUN })).toEqual({ open: 'conversation', sessionId: RUN });
-    expect(openRouteFromData({ open: 'conversation', session_id: '../settings' })).toEqual({ open: 'chat' });
-    expect(openRouteFromData({ open: 'conversation' })).toEqual({ open: 'chat' });
+  it("opens a task's own report when the hint names no usable conversation", () => {
+    const task = openRouteFromData({ open: 'chat', long_task_id: 't-1' });
+    expect(task).toEqual({ open: 'task', taskId: 't-1' });
+    expect(screenPath(task!)).toEqual({ pathname: '/(stack)/task-report', params: { id: 't-1' } });
+    expect(openRouteFromData({ open: 'chat', session_id: '../settings', long_task_id: 't-1' })).toEqual(task);
+  });
+
+  it('opens a suggestion where it is answered, also when it names a conversation', () => {
+    const suggestion = openRouteFromData({ open: 'chat', proposal_id: 'p-1', rationale: 'why' });
+    expect(suggestion).toEqual({ open: 'suggestion', proposalId: 'p-1' });
+    expect(screenPath(suggestion!)).toEqual({ pathname: '/(stack)/suggestions', params: { id: 'p-1' } });
+    expect(openRouteFromData({ open: 'chat', session_id: RUN, proposal_id: 'p-1' })).toEqual(suggestion);
+    // What the shade still holds from an app that opened the conversation.
+    expect(openRouteFromData({ open: 'conversation', session_id: RUN, proposal_id: 'p-1' })).toEqual(suggestion);
+    expect(openRouteFromData({ open: 'chat', session_id: RUN, proposal_id: '../x' })).toEqual({ open: 'conversation', sessionId: RUN });
+  });
+
+  it('opens nothing for a chat hint that names nothing: the list of chats says nothing about it', () => {
+    expect(openRouteFromData({ open: 'chat' })).toBeNull();
+    expect(openRouteFromData({ open: 'chat', session_id: '../settings' })).toBeNull();
+    expect(openRouteFromData({ open: 'chat', session_id: 42, long_task_id: 'a/b', proposal_id: '' })).toBeNull();
+    expect(openRouteFromData({ open: 'conversation' })).toBeNull();
+  });
+
+  it('opens the reliability report for a lost supply or line, also from a Pond that named no screen', () => {
+    for (const data of [{ open: 'reliability' }, { kind: 'pond_lost_power', leads_morning: true }, { kind: 'pond_lost_internet' }]) {
+      const route = openRouteFromData(data);
+      expect(route).toEqual({ open: 'reliability' });
+      // Over 30 days, as long as a notice is kept: a cut from last week is on the page it opens.
+      expect(screenPath(route!)).toEqual({ pathname: '/(stack)/pond-reliability', params: { days: '30' } });
+    }
+  });
+
+  it('opens Extensions, where the account is signed in to, for a refused sign-in', () => {
+    expect(openRouteFromData({ kind: 'sign_in_expired' })).toEqual({ open: 'extensions' });
+  });
+
+  it('lets no other kind choose a screen, nor a kind overrule the hint', () => {
+    expect(openRouteFromData({ kind: 'pond_restarting' })).toBeNull();
+    expect(openRouteFromData({ kind: 'toString' })).toBeNull();
+    expect(openRouteFromData({ kind: 'pond_lost_power', open: 'somewhere-new' })).toBeNull();
+  });
+
+  it('opens what the camera saw, on the camera the notice names', () => {
+    const route = openRouteFromData({ open: 'vision_events', camera_id: 'front-door' });
+    expect(route).toEqual({ open: 'vision_events', cameraId: 'front-door' });
+    expect(screenPath(route!)).toEqual({ pathname: '/(stack)/vision-events', params: { camera: 'front-door' } });
+    expect(screenPath(openRouteFromData({ open: 'vision_events' })!)).toBe('/(stack)/vision-events');
+    expect(screenPath(openRouteFromData({ open: 'vision_events', camera_id: null })!)).toBe('/(stack)/vision-events');
+  });
+
+  it('takes a camera name as it was typed in settings, and opens nothing rather than another camera', () => {
+    const route = openRouteFromData({ open: 'vision_events', camera_id: ' Back yard ' });
+    expect(route).toEqual({ open: 'vision_events', cameraId: 'Back yard' });
+    expect(screenPath(route!)).toEqual({ pathname: '/(stack)/vision-events', params: { camera: 'Back yard' } });
+    for (const camera_id of ['', '  ', 'Back\nyard', 'x'.repeat(129), 7]) {
+      expect(openRouteFromData({ open: 'vision_events', camera_id })).toBeNull();
+    }
+  });
+
+  it('opens the reminder that came due, and the list where a check-in is answered', () => {
+    expect(screenPath(openRouteFromData({ open: 'todos', todo_id: 't-1' })!)).toEqual({ pathname: '/(stack)/goose-todo', params: { id: 't-1' } });
+    expect(screenPath(openRouteFromData({ open: 'todos', todo_id: 't-1', action: 'todo_checkin' })!)).toBe('/(stack)/goose-todos');
+    expect(screenPath(openRouteFromData({ open: 'todos', action: 'todo_offer', reminder_id: 'r-1' })!)).toBe('/(stack)/goose-todos');
   });
 
   it('ignores a screen outside the allow-list, and data with no open', () => {
@@ -169,18 +230,20 @@ describe('screenPath', () => {
     expect(screenPath({ open: 'extensions' })).toBe('/(stack)/extensions');
     expect(screenPath({ open: 'remote_access' })).toBe('/(stack)/remote-access');
     expect(screenPath({ open: 'my_pond' })).toBe('/(stack)/pond');
+    expect(screenPath({ open: 'check_in' })).toBe('/(stack)/goose-check-ins');
     expect(screenPath({ open: 'conversation', sessionId: 's-1' })).toEqual({
       pathname: '/conversation',
       params: { session: 's-1' },
     });
     expect(screenPath({ open: 'ideas' })).toBe('/(stack)/goose-ideas');
+    expect(screenPath({ open: 'ideas', ideaId: 'idea-1' })).toEqual({ pathname: '/(stack)/goose-idea', params: { id: 'idea-1' } });
     expect(screenPath({ open: 'goose_activity' })).toBe('/(stack)/goose-activity');
   });
 
-  it('opens the schedules list on the schedule the notification names', () => {
+  it('opens the schedules list on the schedule and the run the notification names', () => {
     expect(screenPath({ open: 'schedule', scheduleId: 'sched-1', runId: 'run-9' })).toEqual({
       pathname: '/(stack)/schedule',
-      params: { schedule_id: 'sched-1' },
+      params: { schedule_id: 'sched-1', run_id: 'run-9' },
     });
   });
 
@@ -201,11 +264,36 @@ describe('a watch notice', () => {
   });
 });
 
+describe('the quiet-hours summary', () => {
+  it('opens the list of notices', () => {
+    const route = openRouteFromData({ open: 'notifications' });
+    expect(route).toEqual({ open: 'notifications' });
+    expect(screenPath(route!)).toBe('/(stack)/notifications');
+  });
+
+  it('is not about the held notice whose data an older Pond copied into it', () => {
+    const copied = { open: 'news', digest_id: 'd1', quiet_pass: true };
+    expect(noticeData({ id: 'quiet-202612240700', data: copied })).toEqual({ open: 'notifications' });
+    expect(noticeData({ id: 'quiet-202612240700:phone-1', data: copied })).toEqual({ open: 'notifications' });
+    expect(noticeData({ id: 'quiet-202612240700', data: null })).toEqual({ open: 'notifications' });
+  });
+
+  it('is about the notice that leads it, and leaves every other notice as it is', () => {
+    const led = { kind: 'pond_lost_power', leads_morning: true };
+    expect(noticeData({ id: 'quiet-202612240700', data: led })).toBe(led);
+    // A single notice that passed quiet hours carries the mark too.
+    const passed = { open: 'devices', action: 'device_link', quiet_pass: true };
+    expect(noticeData({ id: 'device-link-1', data: passed })).toBe(passed);
+    expect(noticeData({ data: passed })).toBe(passed);
+  });
+});
+
 describe('a news notice', () => {
-  it('opens the news list for the digest the Pond names, and still opens a story by its id', () => {
+  it('opens the digest the Pond names, a story by its id, and the news without either', () => {
     const digest = openRouteFromData({ open: 'news', digest_id: 'd1' });
     expect(digest).toEqual({ open: 'news', digestId: 'd1' });
-    expect(screenPath(digest!)).toBe('/(stack)/goose-news');
+    expect(screenPath(digest!)).toEqual({ pathname: '/(stack)/goose-digest', params: { id: 'd1' } });
+    expect(screenPath({ open: 'news' })).toBe('/(stack)/goose-news');
     const story = openRouteFromData({ open: 'news', story_id: 's1', digest_id: 'd1' });
     expect(screenPath(story!)).toEqual({ pathname: '/(stack)/goose-story', params: { id: 's1' } });
     expect(openRouteFromData({ open: 'news', digest_id: '../x' })).toEqual({ open: 'news' });
@@ -226,7 +314,9 @@ describe('a phone asking to pair', () => {
 });
 
 describe('an idea card notice', () => {
-  it('opens the cards under either spelling, and ignores any id it carries', () => {
+  it('opens the cards under either spelling, at the card it names', () => {
+    const named = openRouteFromData({ open: 'idea_cards', card_id: 'c-1' });
+    expect(screenPath(named!)).toEqual({ pathname: '/(stack)/goose-cards', params: { card: 'c-1' } });
     expect(openRouteFromData({ open: 'idea_cards' })).toEqual({ open: 'idea_cards' });
     expect(openRouteFromData({ open: 'cards', card_id: '../x' })).toEqual({ open: 'idea_cards' });
     expect(screenPath({ open: 'idea_cards' })).toBe('/(stack)/goose-cards');

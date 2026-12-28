@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Image, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   InkButton,
@@ -23,6 +24,7 @@ import { GPressable } from '@/components/ui/g-pressable';
 import { Spacing } from '@/constants/spacing';
 import { api } from '@/services/api-client';
 import { selectionTick } from '@/services/haptics';
+import i18n from '@/services/i18n';
 import type { NowPlayingResponse } from '@/services/types';
 
 function clock(ms: number): string {
@@ -33,6 +35,7 @@ function clock(ms: number): string {
 }
 
 export default function MusicScreen() {
+  const { t } = useTranslation();
   const theme = useInkTheme();
   const router = useRouter();
   const [data, setData] = useState<NowPlayingResponse | null>(null);
@@ -42,26 +45,34 @@ export default function MusicScreen() {
   const [error, setError] = useState<string | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
 
-  const load = useCallback(async (quiet = false) => {
-    if (!quiet) setLoading(true);
+  const load = useCallback(
+    (quiet = false) =>
+      api
+        .nowPlaying()
+        .then((res) => {
+          setData(res);
+          setElapsedMs(res.progress_ms ?? 0);
+        })
+        .catch(() => {
+          if (!quiet) setError(i18n.t('musicPage.loadFailed'));
+        })
+        .finally(() => {
+          setLoading(false);
+          setRefreshing(false);
+        }),
+    [],
+  );
+
+  const reload = useCallback(() => {
     setError(null);
-    try {
-      const res = await api.nowPlaying();
-      setData(res);
-      setElapsedMs(res.progress_ms ?? 0);
-    } catch {
-      if (!quiet) setError('Could not reach music status on your Pond.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+    void load(true);
+  }, [load]);
 
   useEffect(() => {
-    void load(false);
-    const id = setInterval(() => void load(true), 5000);
+    void load();
+    const id = setInterval(reload, 5000);
     return () => clearInterval(id);
-  }, [load]);
+  }, [load, reload]);
 
   // Smoothly advance the progress bar every second while actively playing.
   useEffect(() => {
@@ -78,9 +89,9 @@ export default function MusicScreen() {
     setError(null);
     try {
       await api.musicControl(action);
-      setTimeout(() => void load(true), 350);
+      setTimeout(reload, 350);
     } catch {
-      setError('Could not control playback right now.');
+      setError(t('musicPage.controlFailed'));
     } finally {
       setControlling(null);
     }
@@ -100,28 +111,28 @@ export default function MusicScreen() {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
-              void load(true);
+              reload();
             }}
           />
         }
       >
-        {loading && !data ? <InkSpinner label="Checking Now Playing..." /> : null}
+        {loading && !data ? <InkSpinner label={t('musicPage.loading')} /> : null}
         {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
 
         {data && !data.connected ? (
           data.service === 'apple' ? (
-            <InkEmptyState icon="music" title="Apple Music is active">
+            <InkEmptyState icon="music" title={t('musicPage.appleTitle')}>
               <InkText size="sm" tone="secondary">
-                {data.player ? `Playback is routed through ${data.player}.` : 'Music playback uses Apple Music on your Pond.'}
+                {data.player ? t('musicPage.appleRouted', { player: data.player }) : t('musicPage.appleBody')}
               </InkText>
             </InkEmptyState>
           ) : (
-            <InkEmptyState icon="music" title="No music service connected">
+            <InkEmptyState icon="music" title={t('musicPage.disconnectedTitle')}>
               <InkText size="sm" tone="secondary">
-                {data.message || 'Connect Spotify in Connectors to see artwork, live progress, and playback controls.'}
+                {data.message || t('musicPage.disconnectedBody')}
               </InkText>
               <InkButton variant="primary" onPress={() => router.push('/(stack)/goose-connectors')}>
-                Open Connectors
+                {t('musicPage.openConnectors')}
               </InkButton>
             </InkEmptyState>
           )
@@ -143,12 +154,12 @@ export default function MusicScreen() {
               )}
               <View style={styles.metaRow}>
                 <View style={styles.metaText}>
-                  <InkEyebrow>{isPlaying ? 'NOW PLAYING' : hasTrack ? 'PAUSED' : 'IDLE'}</InkEyebrow>
+                  <InkEyebrow>{isPlaying ? t('musicPage.nowPlaying') : hasTrack ? t('musicPage.paused') : t('musicPage.idle')}</InkEyebrow>
                   <InkText size="xl" weight="bold" numberOfLines={2}>
-                    {hasTrack ? data.track : 'Nothing playing'}
+                    {hasTrack ? data.track : t('home.nothingPlaying')}
                   </InkText>
                   <InkText size="md" tone="secondary" numberOfLines={1}>
-                    {data.artist || (hasTrack ? 'Unknown artist' : 'Start playing on Spotify to control it here')}
+                    {data.artist || (hasTrack ? t('musicPage.unknownArtist') : t('musicPage.startOnSpotify'))}
                   </InkText>
                 </View>
                 {isPlaying ? <EqualizerBars color={theme.color.accentLine} count={6} height={24} /> : null}
@@ -181,7 +192,7 @@ export default function MusicScreen() {
                   disabled={controlling !== null || data.can?.previous === false}
                   onPress={() => void sendControl('previous')}
                   accessibilityRole="button"
-                  accessibilityLabel="Previous track"
+                  accessibilityLabel={t('musicPage.previousTrack')}
                   style={[
                     styles.ctrlBtn,
                     { backgroundColor: theme.color.neutralSoft, opacity: data.can?.previous === false ? 0.4 : 1 },
@@ -195,7 +206,7 @@ export default function MusicScreen() {
                   disabled={controlling !== null || (isPlaying ? data.can?.pause === false : data.can?.resume === false)}
                   onPress={() => void sendControl(isPlaying ? 'pause' : 'play')}
                   accessibilityRole="button"
-                  accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+                  accessibilityLabel={isPlaying ? t('musicPage.pause') : t('musicPage.play')}
                   style={[styles.playBtn, { backgroundColor: theme.color.accent }]}
                 >
                   <GIcon
@@ -210,7 +221,7 @@ export default function MusicScreen() {
                   disabled={controlling !== null || data.can?.next === false}
                   onPress={() => void sendControl('next')}
                   accessibilityRole="button"
-                  accessibilityLabel="Next track"
+                  accessibilityLabel={t('musicPage.nextTrack')}
                   style={[
                     styles.ctrlBtn,
                     { backgroundColor: theme.color.neutralSoft, opacity: data.can?.next === false ? 0.4 : 1 },
@@ -228,7 +239,7 @@ export default function MusicScreen() {
                   if (data.link) void Linking.openURL(data.link);
                 }}
               >
-                Open in Spotify
+                {t('musicPage.openInSpotify')}
               </InkButton>
             ) : null}
           </>

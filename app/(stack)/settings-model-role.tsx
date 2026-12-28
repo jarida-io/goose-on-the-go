@@ -27,6 +27,7 @@ import {
 } from '@/models/model-library';
 import { selectionTick } from '@/services/haptics';
 import type { ModelRole } from '@/services/types';
+import { useRefusal } from '@/view-models/use-caller';
 import { roleAboutKey, roleLabelKey, useModelLibrary } from '@/view-models/use-model-library';
 import { usePullToRefresh } from '@/view-models/use-pull-to-refresh';
 
@@ -36,6 +37,9 @@ export default function ModelRoleScreen() {
   const params = useLocalSearchParams<{ role?: string }>();
   const role: ModelRole = MODEL_ROLES.includes(params.role as ModelRole) ? (params.role as ModelRole) : 'chat';
   const lib = useModelLibrary();
+  const refusal = useRefusal();
+  const cannotChoose = refusal('owner');
+  const cannotDownload = refusal('member');
   const pull = usePullToRefresh(lib.actions.refresh);
   const candidates = candidatesFor(lib.models, role);
   const lastWorking = rollbackTarget(lib.models, role, lib.lastWorking[role]);
@@ -64,7 +68,7 @@ export default function ModelRoleScreen() {
   return (
     <SettingsScroll refreshControl={<RefreshControl {...pull} />}>
       <SettingsHeader icon="models" tile="purple" title={t(roleLabelKey(role))} description={t(roleAboutKey(role))} />
-      {lastWorking ? (
+      {lastWorking && !cannotChoose ? (
         <SettingsGroup inset={TILE_INSET}>
           <SettingsRow
             label={t('models.library.switchBack', { name: titleOf(lastWorking) })}
@@ -80,7 +84,7 @@ export default function ModelRoleScreen() {
           />
         </SettingsGroup>
       ) : null}
-      <SettingsGroup>
+      <SettingsGroup footer={candidates.length > 0 ? cannotChoose : null}>
         {candidates.length === 0 ? <SettingsRow label={t('models.library.noCandidates')} /> : null}
         {candidates.map((m) => {
           const holds = usesOf(m).includes(role);
@@ -90,7 +94,7 @@ export default function ModelRoleScreen() {
               label={titleOf(m)}
               description={[formatMegabytes(m.size_mb), m.engine?.label].filter(Boolean).join(' · ') || null}
               selected={holds}
-              disabled={lib.busy !== null}
+              disabled={lib.busy !== null || !!cannotChoose}
               onSelect={() => {
                 if (holds) return;
                 void selectionTick();
@@ -112,7 +116,7 @@ export default function ModelRoleScreen() {
             router.push('/(stack)/settings-model-catalog');
           }}
         />
-        {role === 'chat' ? (
+        {role === 'chat' && !cannotDownload ? (
           <SettingsRow
             label={t('models.library.search')}
             icon="search"
@@ -126,9 +130,14 @@ export default function ModelRoleScreen() {
         ) : null}
       </SettingsGroup>
       {downloads.length > 0 ? (
-        <SettingsGroup title={t('models.library.section.downloading')}>
+        <SettingsGroup title={t('models.library.section.downloading')} footer={cannotDownload}>
           {downloads.map((d) => (
-            <DownloadRow key={d.modelId} download={d} title={titleFor(d.modelId)} onControl={(action) => void lib.actions.control(d.modelId, action)} />
+            <DownloadRow
+              key={d.modelId}
+              download={d}
+              title={titleFor(d.modelId)}
+              onControl={cannotDownload ? undefined : (action) => void lib.actions.control(d.modelId, action)}
+            />
           ))}
         </SettingsGroup>
       ) : null}

@@ -96,6 +96,18 @@ it('keeps a picture that is still being looked at', async () => {
   expect(peekPondImage('/api/v1/p/1')).toBeNull();
 });
 
+it('does not keep a picture that lands after everything was forgotten', async () => {
+  let land!: (uri: string) => void;
+  pond.fetchImage.mockReturnValueOnce(new Promise((resolve) => (land = resolve)));
+  const reading = loadPondImage('/api/v1/late');
+  await Promise.resolve();
+  forgetPondImages();
+  land('data:late');
+  await reading;
+
+  expect(peekPondImage('/api/v1/late')).toBeNull();
+});
+
 it('forgets everything on request, so a household’s cameras are not left in memory', async () => {
   await loadPondImage('/api/v1/z');
   forgetPondImages();
