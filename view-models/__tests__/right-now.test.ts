@@ -131,7 +131,7 @@ describe('readRightNow', () => {
 
   it("draws the sky the Pond names, by day and by night, and a plain cloud when it names none", async () => {
     const sky = async (cond: string | undefined, is_day: boolean | undefined) =>
-      (await readRightNow(pond({ weather: async () => ({ enabled: true, temp: 15, location_name: 'Ndenderu', cond, is_day }) }))).outdoor?.icon;
+      (await readRightNow(pond({ weather: async () => ({ enabled: true, temp: 15, location_name: 'Naivasha', cond, is_day }) }))).outdoor?.icon;
     await expect(sky('Partly cloudy', true)).resolves.toBe('partly-sunny');
     await expect(sky('Partly cloudy', false)).resolves.toBe('partly-night');
     await expect(sky('Clear sky', false)).resolves.toBe('moon');

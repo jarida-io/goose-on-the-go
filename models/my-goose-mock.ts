@@ -349,7 +349,7 @@ function seedTodos(now: number): Todo[] {
       hooks: [hook('h-2', 'When you leave the Jarida One office', { kind: 'place', placeId: 'p-office', transition: 'leave' })],
       createdAt: iso(now - DAY),
     }),
-    todo('t-emmanuel', 'Call Emmanuel about viewing the Fielder', {
+    todo('t-brian', 'Call Brian about viewing the Fielder', {
       kind: 'reminder',
       hooks: [hook('h-3', '', { kind: 'time', at: todayAt(now, 18, 0) }, todayAt(now, 18, 0))],
       source: 'chat',
@@ -372,7 +372,7 @@ function seedTodos(now: number): Todo[] {
       hooks: [hook('h-6', '', { kind: 'event', sourceId: 'cart-fielder-2016', event: 'price_drop' })],
       createdAt: iso(now - 4 * HOUR),
     }),
-    todo('t-home', 'Tell Emmanuel the Pond update is done', {
+    todo('t-home', 'Tell Brian the Pond update is done', {
       kind: 'reminder',
       hooks: [hook('h-7', '', { kind: 'place', placeId: 'p-home', transition: 'arrive' })],
       createdAt: iso(now - 2 * HOUR),
@@ -386,7 +386,7 @@ function seedHookSources(places: Place[]): HookSources {
   return {
     places,
     sources: [
-      { id: 'presence-emmanuel', kind: 'presence', label: 'Emmanuel', events: [{ id: 'arrive', label: 'gets home' }, { id: 'leave', label: 'leaves home' }] },
+      { id: 'presence-brian', kind: 'presence', label: 'Brian', events: [{ id: 'arrive', label: 'gets home' }, { id: 'leave', label: 'leaves home' }] },
       { id: 'cam-door', kind: 'camera', label: 'Front door camera', events: [{ id: 'person', label: 'sees someone at the door' }, { id: 'package', label: 'sees a parcel' }] },
       { id: 'dev-tv', kind: 'device', label: 'Living room TV', events: [{ id: 'off', label: 'is switched off' }] },
       { id: 'watch-jiji', kind: 'web_watch', label: 'Fielders on Jiji', events: [{ id: 'match', label: 'finds a new match' }] },
@@ -568,7 +568,7 @@ function seedIdeas(now: number): Idea[] {
       sources: [{ title: 'Summit programme', url: 'https://events.example.org/mcp-dev-summit-nairobi/programme', site: 'events.example.org' }],
       picture: MOCK_PICTURES.stage,
       gooseCan: { label: 'Book two run-throughs on your calendar', kind: 'schedule' },
-      youCan: ['Export the slides to PDF', 'Ask Emmanuel to watch the second run-through', 'Cut the demo to five minutes'],
+      youCan: ['Export the slides to PDF', 'Ask Brian to watch the second run-through', 'Cut the demo to five minutes'],
       state: 'new',
       taskId: null,
       createdAt: iso(now - 3 * HOUR),
@@ -606,7 +606,7 @@ function seedIdeas(now: number): Idea[] {
       sources: [{ title: 'This weekend in Nairobi', url: 'https://example.com/nairobi-now/amapiano', site: 'example.com' }],
       picture: MOCK_PICTURES.decks,
       gooseCan: { label: 'Watch for tickets', kind: 'watch' },
-      youCan: ['Ask Emmanuel if he is in', 'Book a ride for 22:00'],
+      youCan: ['Ask Brian if he is in', 'Book a ride for 22:00'],
       state: 'new',
       taskId: null,
       createdAt: iso(now - 2 * DAY),

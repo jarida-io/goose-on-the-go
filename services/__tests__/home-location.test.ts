@@ -22,19 +22,19 @@ const mockSet = jest.fn();
 jest.mock('@/services/api-client', () => ({ api: { setLocationFromPhone: (fix: unknown) => mockSet(fix) } }));
 
 const granted = { granted: true, canAskAgain: true };
-const position = { coords: { latitude: -1.193421, longitude: 36.744088, accuracy: 14 } };
+const position = { coords: { latitude: -0.717421, longitude: 36.431088, accuracy: 14 } };
 
 beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   jest.spyOn(console, 'info').mockImplementation(() => undefined);
   mockLocation.getCurrentPositionAsync.mockResolvedValue(position);
-  mockLocation.reverseGeocodeAsync.mockResolvedValue([{ city: 'Ndenderu', subregion: 'Kiambu', region: 'Kiambu County' }]);
+  mockLocation.reverseGeocodeAsync.mockResolvedValue([{ city: 'Naivasha', subregion: 'Nakuru', region: 'Nakuru County' }]);
 });
 
 it('names the place by its locality, then the wider area', () => {
-  expect(placeName({ city: 'Ndenderu', district: null, subregion: 'Kiambu', region: 'Kiambu' } as never)).toBe('Ndenderu');
-  expect(placeName({ city: null, district: null, subregion: 'Kiambu', region: 'Kiambu County' } as never)).toBe('Kiambu');
+  expect(placeName({ city: 'Naivasha', district: null, subregion: 'Nakuru', region: 'Nakuru' } as never)).toBe('Naivasha');
+  expect(placeName({ city: null, district: null, subregion: 'Nakuru', region: 'Nakuru County' } as never)).toBe('Nakuru');
   expect(placeName(undefined)).toBeNull();
 });
 
@@ -44,7 +44,7 @@ it('asks for permission only when told to', async () => {
   expect(mockLocation.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
 
   mockLocation.requestForegroundPermissionsAsync.mockResolvedValue(granted);
-  await expect(readPhoneFix(true)).resolves.toEqual({ kind: 'fix', latitude: -1.193421, longitude: 36.744088, accuracy_m: 14, name: 'Ndenderu' });
+  await expect(readPhoneFix(true)).resolves.toEqual({ kind: 'fix', latitude: -0.717421, longitude: 36.431088, accuracy_m: 14, name: 'Naivasha' });
   expect(mockLocation.requestForegroundPermissionsAsync).toHaveBeenCalledTimes(1);
 });
 
@@ -56,11 +56,11 @@ it('keeps the fix when the phone cannot name the place', async () => {
 
 it('offers once per run, with a grant already given, and sends only on a yes, never replacing a set place', async () => {
   mockLocation.getForegroundPermissionsAsync.mockResolvedValue(granted);
-  mockSet.mockResolvedValue({ applied: true, name: 'Ndenderu', latitude: -1.193, longitude: 36.744 });
+  mockSet.mockResolvedValue({ applied: true, name: 'Naivasha', latitude: -0.717, longitude: 36.431 });
   const yes = jest.fn().mockResolvedValue(true);
   await expect(offerHomeLocationOnce(yes)).resolves.toBe(true);
   expect(yes).toHaveBeenCalledTimes(1);
-  expect(mockSet).toHaveBeenCalledWith({ latitude: -1.193421, longitude: 36.744088, accuracy_m: 14, name: 'Ndenderu', replace: false });
+  expect(mockSet).toHaveBeenCalledWith({ latitude: -0.717421, longitude: 36.431088, accuracy_m: 14, name: 'Naivasha', replace: false });
   await expect(offerHomeLocationOnce(yes)).resolves.toBe(false);
   expect(yes).toHaveBeenCalledTimes(1);
   expect(mockSet).toHaveBeenCalledTimes(1);
