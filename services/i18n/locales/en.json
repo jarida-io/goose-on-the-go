@@ -2978,6 +2978,7 @@
       "kindPrivate": "Private",
       "madeBy": "Made by {{name}}",
       "madeByYou": "Made by you",
+      "byUnknown": "Set by someone Goose did not recognise",
       "lastFired": "Last fired {{when}}",
       "neverFired": "Never fired",
       "cooldown": "Waits {{seconds}}s between firings",
@@ -3171,7 +3172,8 @@
       "deleteBody": "“{{name}}” will be removed from your Pond and will not run again.",
       "saved": "Saved on your Pond.",
       "runStarted": "Your Pond has started a run.",
-      "missedSkipped": "Skipped. It runs again at its next time."
+      "missedSkipped": "Skipped. It runs again at its next time.",
+      "byUnknownNote": "It can only use what guests can. Edit and save it, changed or not, to make it the home's own."
     },
     "missed": {
       "question": "This didn't run at {{when}} because your Pond was off. Run it now?",

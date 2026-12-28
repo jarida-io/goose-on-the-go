@@ -53,6 +53,7 @@ export const ScheduleCard = React.memo(function ScheduleCard({
   // The Pond cannot resume a paused one-off: it re-parses the `@once`
   // placeholder as a cron and answers 404, so a one-off gets no switch.
   const oneOff = isOneOff(schedule);
+  const maker = schedule.by_unknown ? t('schedule.card.byUnknown') : madeBy;
   const state = schedule.paused ? t('schedule.card.paused') : t('schedule.card.enabled');
   // A one-off's line already says when it fires.
   const next = !oneOff && schedule.next_run ? t('schedule.card.next', { when: formatScheduleTime(schedule.next_run) }) : null;
@@ -65,7 +66,7 @@ export const ScheduleCard = React.memo(function ScheduleCard({
             <InkText weight="semibold">{schedule.label}</InkText>
             <InkText size="sm" tone="secondary" mono={!when.words}>{when.text}</InkText>
             {next ? <InkText size="sm" tone="secondary">{next}</InkText> : null}
-            {madeBy ? <InkText size="sm" tone="tertiary">{madeBy}</InkText> : null}
+            {maker ? <InkText size="sm" tone="tertiary">{maker}</InkText> : null}
           </View>
           <InkBadge tone="neutral">
             {schedule.kind.type === 'webhook'

@@ -48,7 +48,7 @@ export interface UseScheduleDetail {
     refresh: () => Promise<void>;
     /** Reads the run history again, for a history that failed to load. */
     refreshRuns: () => void;
-    /** Resolves to why the Pond refused it, or null once saved. An empty change sends nothing. */
+    /** Resolves to why the Pond refused it, or null once saved. An empty change is sent only to clear `by_unknown`. */
     update: (req: UpdateScheduleRequest) => Promise<string | null>;
     setPaused: (paused: boolean) => Promise<void>;
     runNow: () => Promise<void>;
@@ -159,7 +159,8 @@ export function useScheduleDetail(id: string, runId = ''): UseScheduleDetail {
     async (req: UpdateScheduleRequest) => {
       const current = scheduleRef.current;
       if (!current) return i18n.t('schedule.errors.gone');
-      if (Object.keys(req).length === 0) return null;
+      // A marked prompt always carries its words; a marked routine or webhook is cleared by any save.
+      if (Object.keys(req).length === 0 && !current.by_unknown) return null;
       if (!real) {
         changes.current += 1;
         setSchedule(applyLocally(current, req));

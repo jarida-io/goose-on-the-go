@@ -8,6 +8,7 @@ import { Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import i18n from '@/services/i18n';
+import type { Schedule } from '@/services/types';
 
 import { ScheduleFormSheet } from '../schedule-form-sheet';
 
@@ -42,5 +43,34 @@ describe("the form's missed-run switch", () => {
     const tree = render();
     press(tree, i18n.t(`schedule.form.${timing}`));
     expect(texts(tree)).toContain(asks);
+  });
+});
+
+describe('a save the Pond refused', () => {
+  it('sends the words it showed, says why once, and stays open', async () => {
+    const schedule: Schedule = {
+      id: 'porch-lamp',
+      label: 'Porch lamp',
+      cron: '0 0 7 * * *',
+      fire_at: null,
+      timezone: 'Africa/Nairobi',
+      kind: { type: 'agent_prompt', prompt: 'Porch lamp on' },
+      paused: false,
+      currently_running: false,
+      last_run: null,
+      next_run: null,
+      created_at: '2026-10-01T00:00:00Z',
+      by_unknown: true,
+    };
+    const onUpdate = jest.fn().mockResolvedValue('invalid cron expression');
+    const onClose = jest.fn();
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = create(<ScheduleFormSheet open onClose={onClose} schedule={schedule} onUpdate={onUpdate} />);
+    });
+    await act(async () => press(tree, i18n.t('schedule.form.save')));
+    expect(onUpdate).toHaveBeenCalledWith({ prompt: 'Porch lamp on' });
+    expect(texts(tree).filter((line) => line === 'invalid cron expression')).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

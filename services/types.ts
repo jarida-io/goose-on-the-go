@@ -926,6 +926,11 @@ export interface Schedule {
    * owner may change it. Absent on a Pond that does not keep it.
    */
   made_by?: string | null;
+  /**
+   * Set or reworded by a voice the Pond did not recognise, so its runs reach only what guests may
+   * use until a member saves an edit. Absent on a Pond that does not mark it.
+   */
+  by_unknown?: boolean;
 }
 
 /** `POST /schedules`. `name` is the label; `once` removes it after its first run. */

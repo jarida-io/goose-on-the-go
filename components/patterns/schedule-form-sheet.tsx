@@ -364,8 +364,6 @@ export function ScheduleFormSheet(props: ScheduleFormSheetProps) {
           ) : null}
           <InkText size="sm" tone="tertiary">{t('schedule.form.phoneZone', { zone: phoneZone })}</InkText>
 
-      {error ? <InkNotice tone="danger">{error}</InkNotice> : null}
-
           {draft.does === 'routine' ? (
             // Only while open, so the device list is not read behind a closed sheet.
             open ? <RoutineDevices value={draft.devices} onChange={set('devices')} /> : null

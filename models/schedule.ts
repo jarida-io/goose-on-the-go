@@ -706,6 +706,10 @@ function timingChanged(original: Schedule, d: ScheduleDraft): boolean {
  * leaves an absent field as it is, and a changed shape re-registers the job,
  * so an edit to the name alone should not touch when it runs.
  *
+ * A prompt always goes to a Pond that marks a stranger's words (`by_unknown`):
+ * someone in chat may have reworded it since it was read here, and a save
+ * clears the mark, so what is stored has to be what the form showed.
+ *
  * A one-off's new moment goes as `fire_at`, an instant, which keeps it a
  * one-off; a cron alone would make it repeat. A cron sent for a one-off turns
  * it into a repeating schedule, which is what choosing a repeat means.
@@ -730,10 +734,12 @@ export function updateRequest(
     return { ok: false, error: 'schedule.errors.devicesRequired' };
   }
 
+  // Not a private reminder, whose words are only its member's to change.
+  const sendsWords = original.kind.type === 'agent_prompt' && original.by_unknown !== undefined;
   const req: UpdateScheduleRequest = {};
   if (d.name.trim() !== original.label) req.name = d.name.trim();
   if (does === 'prompt' && was === 'routine') req.kind = { type: 'agent_prompt', prompt: d.prompt.trim() };
-  else if (does === 'prompt' && d.prompt.trim() !== prompt) req.prompt = d.prompt.trim();
+  else if (does === 'prompt' && (sendsWords || d.prompt.trim() !== prompt)) req.prompt = d.prompt.trim();
   if (does === 'routine' && (!devices || !sameDevices(d.devices, devices))) {
     const actions = routineActions(d.devices, original);
     if (actionsWithheld(actions)) return { ok: false, error: 'schedule.errors.withheld' };

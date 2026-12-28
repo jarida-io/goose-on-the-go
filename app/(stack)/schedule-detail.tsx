@@ -201,7 +201,14 @@ export default function ScheduleDetailScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.scroll} refreshControl={<RefreshControl {...pull} />}>
       <View style={styles.gap}>
         <InkText size="xl" weight="semibold">{schedule.label}</InkText>
-        {maker ? <InkText size="sm" tone="secondary">{maker}</InkText> : null}
+        {schedule.by_unknown ? (
+          <>
+            <InkText size="sm" tone="secondary">{t('schedule.card.byUnknown')}</InkText>
+            <InkText size="sm" tone="secondary">{t('schedule.detail.byUnknownNote')}</InkText>
+          </>
+        ) : maker ? (
+          <InkText size="sm" tone="secondary">{maker}</InkText>
+        ) : null}
         {schedule.currently_running ? <InkBadge tone="brand">{t('schedule.card.running')}</InkBadge> : null}
       </View>
 

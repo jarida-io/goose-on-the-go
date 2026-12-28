@@ -309,6 +309,16 @@ describe('the schedule form', () => {
     });
   });
 
+  /** Its words may have been changed in chat since it was read, and a save clears the mark on them. */
+  it.each([true, false])('sends the words it showed to a Pond that marks a stranger\'s (marked: %s)', (by_unknown) => {
+    const marked: Schedule = { ...brief, by_unknown };
+    expect(updateRequest(marked, draftFrom(marked), now)).toEqual({ ok: true, req: { prompt: 'Brief me' } });
+    expect(updateRequest(marked, { ...draftFrom(marked), time: { hour: 6, minute: 30 } }, now)).toEqual({
+      ok: true,
+      req: { prompt: 'Brief me', cron: '0 30 6 * * *' },
+    });
+  });
+
   /** A cron alone would turn a one-off into a repeat; an instant keeps it a one-off. */
   it('moves a one-off with fire_at', () => {
     const oneOff = schedule({ cron: '@once', fire_at: new Date(2026, 9, 24, 18, 5).toISOString() });
