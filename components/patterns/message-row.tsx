@@ -12,11 +12,12 @@
  * glowing line keep going until it does. Without them, a message queued behind
  * a finished-looking answer looks stuck.
  *
- * A message written while Goose was still answering sits at the foot of the
- * thread, where it will be asked, drawn as Ink's bubble in its sending state
- * with a note that it is queued and a way to take it back. pond-desktop marks
- * a queued message the same way, in place rather than in a tray, so the queue
- * is visible and not a silent buffer.
+ * A message the Pond does not have yet, queued behind a reply or waiting for
+ * the Pond, sits at the foot of the thread, where it will be asked, drawn as
+ * Ink's bubble in its sending state. Under it is where that message has got to
+ * and what can be done about it (`send-note.tsx`). pond-desktop marks a queued
+ * message the same way, in place rather than in a tray, so the queue is visible
+ * and not a silent buffer.
  *
  * A message the Pond wrote for itself says where it came from in one quiet line
  * above it, and a reply carries a chip for each thing it set or could not set,
@@ -37,10 +38,11 @@ import { PagePictures } from '@/components/patterns/cited-sources';
 import { PictureViewer } from '@/components/patterns/picture-viewer';
 import { PondPicture } from '@/components/patterns/pond-picture';
 import { ReplyPartSheet } from '@/components/patterns/reply-part-sheet';
+import { AskAgain, SendNoteLine } from '@/components/patterns/send-note';
 import { SwipeToReply } from '@/components/patterns/swipe-to-reply';
 import { citedLinks, mergeSources } from '@/models/sources';
 import { Markdown } from '@/components/patterns/markdown';
-import { FromLine, HeardLine, InterruptedLine, OfferPanel, ReceiptChips } from '@/components/patterns/message-note';
+import { FromLine, HeardLine, InterruptedLine, OfferPanel, ReceiptChips, UnfinishedLine } from '@/components/patterns/message-note';
 import { sourcesOf } from '@/constants/tools';
 import { usePagePictures } from '@/view-models/use-page-pictures';
 import { useKokoroVoiceNote } from '@/view-models/use-kokoro-voice-note';
@@ -129,7 +131,6 @@ function QuoteLine({ head, quote }: { head: string; quote: string }) {
   );
 }
 
-/** "Queued", and the way to take it back, under a message still waiting its turn. */
 /** A voice note the person sent: played back from this phone, which is where it was recorded. */
 function VoiceNoteChip({ note }: { note: ChatVoiceNote }) {
   const theme = useInkTheme();
@@ -193,38 +194,20 @@ function VoiceNoteChip({ note }: { note: ChatVoiceNote }) {
   );
 }
 
-function QueuedNote({ onRemove }: { onRemove: () => void }) {
-  const theme = useInkTheme();
-  const { t } = useTranslation();
-  const note = inkText(theme, { role: 'mono', size: 'xs', color: theme.color.textTertiary });
-  return (
-    <View style={styles.queuedNote}>
-      <Text style={note.style}>{t('chat.queued')}</Text>
-      <GPressable
-        feedback="tint"
-        onPress={() => {
-          void selectionTick();
-          onRemove();
-        }}
-        hitSlop={12}
-        accessibilityRole="button"
-        accessibilityLabel={t('chat.unqueue')}
-        style={styles.unqueue}
-      >
-        <GIcon name="x" size={12} color={theme.color.textTertiary} />
-      </GPressable>
-    </View>
-  );
-}
-
 export interface MessageRowProps {
   message: Message;
   position: BubblePosition;
   turnSeed: number;
-  /** Written while Goose was answering, and not yet sent. */
-  queued?: boolean;
-  /** Take a queued message back, by id. */
+  /** Delete a message that has not gone, or let go of one nobody can account for, by id. */
   onUnqueue?: (id: string) => void;
+  /** Send one that asks, was refused or was never confirmed. */
+  onResend?: (id: string) => void;
+  /** Change the words of one that has not gone. */
+  onEdit?: (message: Message) => void;
+  /** Nothing answered this saved message, and nothing is going to. */
+  unfinished?: boolean;
+  /** Ask this saved message again, when nothing answered it. */
+  onAskAgain?: (id: string) => void;
   /** Answer what a message offers, by the message's id. */
   onOffer?: (id: string, take: boolean) => Promise<void> | void;
   /** Answer this message, a part of it, or one of its pictures, from the composer. */
@@ -239,15 +222,29 @@ export const MessageRow = React.memo(function MessageRow({
   message,
   position,
   turnSeed,
-  queued = false,
   onUnqueue,
+  onResend,
+  onEdit,
+  unfinished = false,
+  onAskAgain,
   onOffer,
   onReply,
   onLayout,
   sessionId = null,
 }: MessageRowProps) {
   if (message.role === 'user') {
-    return <MyMessage message={message} position={position} queued={queued} onUnqueue={onUnqueue} onReply={onReply} />;
+    return (
+      <MyMessage
+        message={message}
+        position={position}
+        onUnqueue={onUnqueue}
+        onResend={onResend}
+        onEdit={onEdit}
+        unfinished={unfinished}
+        onAskAgain={onAskAgain}
+        onReply={onReply}
+      />
+    );
   }
   return <TheirMessage message={message} turnSeed={turnSeed} sessionId={sessionId} onOffer={onOffer} onReply={onReply} onLayout={onLayout} />;
 });
@@ -256,16 +253,20 @@ export const MessageRow = React.memo(function MessageRow({
 function MyMessage({
   message,
   position,
-  queued,
   onUnqueue,
+  onResend,
+  onEdit,
+  unfinished,
+  onAskAgain,
   onReply,
-}: Pick<MessageRowProps, 'message' | 'position' | 'queued' | 'onUnqueue' | 'onReply'>) {
+}: Pick<MessageRowProps, 'message' | 'position' | 'unfinished' | 'onUnqueue' | 'onResend' | 'onEdit' | 'onAskAgain' | 'onReply'>) {
+  const { send } = message;
   const [viewing, setViewing] = useState<ReplyPicture | null>(null);
   const [part, setPart] = useState<string | null>(null);
   const reply = message.content ? splitReply(message.content) : null;
   const words = reply ? reply.body : message.content;
   // A message still waiting to be sent is not one to answer yet.
-  const answer = queued ? undefined : onReply;
+  const answer = send ? undefined : onReply;
   const first = message.images?.[0];
   const whole = answer
     ? () =>
@@ -281,25 +282,33 @@ function MyMessage({
         {message.note?.from ? <FromLine from={message.note.from} mine /> : null}
         {reply ? <QuoteLine head={reply.head} quote={reply.quote} /> : null}
         {message.images?.length ? (
-          <View style={queued ? styles.waiting : null}>
+          <View style={send ? styles.waiting : null}>
             <Pictures images={message.images} onOpen={setViewing} />
           </View>
         ) : null}
         {message.voice ? (
-          <View style={queued ? styles.waiting : null}>
+          <View style={send ? styles.waiting : null}>
             <VoiceNoteChip note={message.voice} />
           </View>
         ) : null}
         {words ? (
           <GPressable feedback="none" disabled={!answer} onLongPress={() => setPart(words)} delayLongPress={350}>
-            <InkBubble mine position={position} status={queued ? 'sending' : 'sent'}>
+            <InkBubble mine position={position} status={send ? 'sending' : 'sent'}>
               {words}
             </InkBubble>
           </GPressable>
         ) : null}
         {message.note?.heard ? <HeardLine words={message.note.heard} /> : null}
-        {message.note?.interrupted ? <InterruptedLine mine /> : null}
-        {queued && onUnqueue ? <QueuedNote onRemove={() => onUnqueue(message.id)} /> : null}
+        {message.note?.interrupted ? <InterruptedLine mine /> : unfinished ? <UnfinishedLine /> : null}
+        {onAskAgain ? <AskAgain onPress={() => onAskAgain(message.id)} /> : null}
+        {send ? (
+          <SendNoteLine
+            send={send}
+            onSend={onResend && (() => onResend(message.id))}
+            onEdit={onEdit && (() => onEdit(message))}
+            onDelete={onUnqueue && (() => onUnqueue(message.id))}
+          />
+        ) : null}
       </View>
       <PictureViewer
         picture={viewing}
@@ -556,8 +565,6 @@ const styles = StyleSheet.create({
   voiceName: { flexShrink: 1, maxWidth: 220 },
   // Ink's bubble dims to this while sending; its pictures match it.
   waiting: { opacity: 0.6 },
-  queuedNote: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 },
-  unqueue: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, maxWidth: 3 * TILE + 12 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
   quote: { borderLeftWidth: 3, paddingHorizontal: 10, paddingVertical: 6, gap: 2 },

@@ -3,7 +3,8 @@
  * command that has waited too long is not sent.
  */
 
-import { COMMAND_MAX_WAIT_MS, commandKey, enqueue, sortWaiting, type WaitingCommand } from '@/view-models/command-queue';
+import { MAX_WAIT_MS } from '@/constants/waiting';
+import { commandKey, enqueue, sortWaiting, type WaitingCommand } from '@/view-models/command-queue';
 
 const command = (deviceId: string, on: boolean, queuedAt = 0): WaitingCommand => ({
   deviceId,
@@ -24,8 +25,8 @@ describe('the waiting-command queue', () => {
   it('sends what is fresh and drops what has waited too long', () => {
     const old = command('heater', true, 0);
     const fresh = command('lights', true, 60_000);
-    expect(sortWaiting([old, fresh], COMMAND_MAX_WAIT_MS)).toEqual({ send: [fresh], stale: [old] });
-    expect(sortWaiting([old], COMMAND_MAX_WAIT_MS - 1)).toEqual({ send: [old], stale: [] });
+    expect(sortWaiting([old, fresh], MAX_WAIT_MS)).toEqual({ send: [fresh], stale: [old] });
+    expect(sortWaiting([old], MAX_WAIT_MS - 1)).toEqual({ send: [old], stale: [] });
   });
 
   it('gives every tap its own key', () => {

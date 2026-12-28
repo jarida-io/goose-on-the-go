@@ -91,6 +91,19 @@ describe('a recording nobody received', () => {
     expect(send).toHaveBeenCalledWith('hello there', [], expect.objectContaining({ voice: true }));
   });
 
+  it('sends the words as said when they were spoken, however long they took to be heard', async () => {
+    let heard!: (text: string) => void;
+    mockTranscribe.mockImplementationOnce(() => new Promise((resolve) => { heard = resolve; }));
+    await sayAndFinish();
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockImplementation(() => now + 180 * 60_000);
+    heard('hello there');
+    await flush();
+    clock.mockRestore();
+    const { said } = send.mock.calls[0][2];
+    expect(said.at).toBeLessThanOrEqual(now);
+  });
+
   it('keeps the recording and says so while still nothing answers', async () => {
     mockTranscribe.mockRejectedValueOnce(new TypeError('Network request failed'));
     await sayAndFinish();

@@ -93,7 +93,7 @@ export interface VoiceNoteRefusal {
 }
 
 export interface ChatDockProps {
-  onSend: (text: string, attachments: Attachment[], options?: Pick<SendOptions, 'research' | 'answer'>) => void;
+  onSend: (text: string, attachments: Attachment[], options?: Pick<SendOptions, 'research' | 'answer'>) => boolean | void;
   /** Open voice mode. */
   onVoice: () => void;
   /** A held microphone was let go: the note to send. Without it, the microphone only opens voice mode. */
@@ -230,7 +230,11 @@ export function ChatDock({
     void tap();
     const asResearch = mode.take();
     const text = replyTo ? withReply(replyHead(replyTo, t), replyQuote(replyTo), draft) : draft;
-    onSend(text, attachments, asResearch ? { research: true, answer: mode.answer } : undefined);
+    if (onSend(text, attachments, asResearch ? { research: true, answer: mode.answer } : undefined) === false) {
+      // Not taken, so everything written stays where it is.
+      if (asResearch) mode.start(0);
+      return;
+    }
     setDraft('');
     // Sent: the picture went with it, so clearing the reply must not take it out of anything.
     replyPicture.current = null;

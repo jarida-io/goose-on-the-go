@@ -3,9 +3,8 @@
  *
  * What used to happen: leaving gave the stream up, and the reopened
  * conversation showed the question with nothing under it until the answer
- * was saved. What must not happen instead: every conversation opened from the
- * wall asking the Pond about a run, when only one that ends in an unanswered
- * question can have one.
+ * was saved. The Pond is asked about a run however the history ends, since a
+ * message can have been taken after the history was read.
  */
 
 import React from 'react';
@@ -53,7 +52,7 @@ interface Opened {
 function holdOpen(route: jest.Mock): Opened[] {
   const opened: Opened[] = [];
   route.mockImplementation((...args: unknown[]) => {
-    const onFrame = args[args.length - 2] as (frame: ChatFrame) => void;
+    const onFrame = args.find((arg) => typeof arg === 'function') as (frame: ChatFrame) => void;
     return new Promise<void>((resolve) => opened.push({ onFrame, resolve }));
   });
   return opened;
@@ -102,7 +101,7 @@ beforeEach(() => {
 });
 
 describe('opening a conversation', () => {
-  it('asks about no run when the conversation ends in an answer', async () => {
+  it('asks once for a run however the conversation ends, and draws the history when there is none', async () => {
     pond.listSessionMessages.mockResolvedValue([row('user', 'Hi', 'm1'), row('assistant', 'Hello.', 'm2')]);
     const chat = await mount();
     await act(async () => chat.vm.actions.open('s1', 'Hi'));
@@ -111,7 +110,7 @@ describe('opening a conversation', () => {
     expect(chat.vm.data.messages.map((m) => m.content)).toEqual(['Hi', 'Hello.']);
     expect(chat.vm.data.streaming).toBe(false);
     expect(pond.listSessionMessages).toHaveBeenCalledTimes(1);
-    expect(pond.activeRun).not.toHaveBeenCalled();
+    expect(pond.activeRun).toHaveBeenCalledTimes(1);
     expect(pond.reattachRun).not.toHaveBeenCalled();
     await chat.unmount();
   });

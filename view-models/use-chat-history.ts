@@ -33,11 +33,13 @@ import { useServer } from '@/providers/server-provider';
 import { api } from '@/services/api-client';
 import { chatRuns } from '@/services/chat-runs';
 import { forgetCards } from '@/services/card-cache';
-import { forgetThreads } from '@/services/chat-threads';
+import { chatOutbox, type OutboxItem } from '@/services/chat-outbox';
+import { forgetThreads, isLoose, looseThreads, onForgotten, watchLoose, type LooseThread } from '@/services/chat-threads';
 import { showSnackbar } from '@/services/snackbar';
 import { Storage } from '@/services/storage';
 import { matchesQuery } from '@/utils/search';
 import { describeApiError, logFailure } from '@/view-models/describe-error';
+import { derivedTitle } from '@/models/chat-title';
 import { useCaller } from '@/view-models/use-caller';
 import type { Caller } from '@/models/caller';
 import type { SessionMessage, SessionSummary } from '@/services/types';
@@ -178,6 +180,10 @@ export interface HistoryCard {
   opens: string;
   /** What the opened conversation is called, where that is not this card's title. */
   opensTitle?: string | null;
+  /** Written on this phone and not taken by the Pond yet, so the Pond has no such conversation. */
+  unsent?: boolean;
+  /** Written here and sent to an older Pond, which never said whether it has it. */
+  unconfirmed?: boolean;
   /** Whether the wall may delete it. The Goose thread and what is read out of it are not the wall's to delete. */
   deletable: boolean;
 }
@@ -520,6 +526,65 @@ export function noteCard(note: ScheduledNote, now: Date, locale: string | undefi
   };
 }
 
+/**
+ * The conversations written here that the Pond has not taken yet, newest first. One already in the
+ * Pond's list is left to it, and an incognito one leaves no trace on the wall.
+ */
+export function unsentCards(items: OutboxItem[], listed: ReadonlySet<string>, now: Date, locale: string | undefined, yesterday: string): HistoryCard[] {
+  const by = new Map<string, OutboxItem[]>();
+  for (const item of items) {
+    if (!item.newChat || item.options.incognito || listed.has(item.conversation)) continue;
+    by.set(item.conversation, [...(by.get(item.conversation) ?? []), item]);
+  }
+  return [...by.entries()]
+    .map<HistoryCard>(([id, [first, ...rest]]) => {
+      const preview = first.text || null;
+      return {
+        id,
+        title: derivedTitle(first.text) || null,
+        preview,
+        when: relativeWhen(new Date(first.writtenAt).toISOString(), now, locale, yesterday),
+        updatedAt: first.writtenAt,
+        messageCount: rest.length + 1,
+        weight: cardWeight({ message_count: rest.length + 1, preview: preview ?? undefined }),
+        routine: false,
+        answering: false,
+        picture: null,
+        goose: false,
+        opens: id,
+        unsent: true,
+        deletable: true,
+      };
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** The conversations an older Pond never confirmed, which only this phone knows of. */
+export function unconfirmedCards(loose: readonly LooseThread[], now: Date, locale: string | undefined, yesterday: string): HistoryCard[] {
+  return loose
+    .map<HistoryCard>(({ id, unconfirmed }) => {
+      const [first] = unconfirmed;
+      const preview = first.text || null;
+      return {
+        id,
+        title: derivedTitle(first.text) || null,
+        preview,
+        when: relativeWhen(new Date(first.message.timestamp).toISOString(), now, locale, yesterday),
+        updatedAt: first.message.timestamp,
+        messageCount: unconfirmed.length,
+        weight: cardWeight({ message_count: unconfirmed.length, preview: preview ?? undefined }),
+        routine: false,
+        answering: false,
+        picture: null,
+        goose: false,
+        opens: id,
+        unconfirmed: true,
+        deletable: true,
+      };
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
 /** Whether a conversation that was being answered no longer is. */
 export function turnEnded(before: ReadonlySet<string>, now: ReadonlySet<string>): boolean {
   for (const id of before) if (!now.has(id)) return true;
@@ -644,6 +709,9 @@ export function useChatHistory(): UseChatHistory {
   // The Pond named no surface on a narrowed read, so it predates them: see `rowsForTab`.
   const unsurfaced = useRef(false);
 
+  // Raised when the phone changes hands, so a list read for the last holder is not shown to the next.
+  const holder = useRef(0);
+
   // Sets nothing until the answer lands, so the effect below can call it
   // without rendering twice. The spinner a pull wants is the screen's `usePullToRefresh`.
   const load = useCallback(() => {
@@ -652,9 +720,11 @@ export function useChatHistory(): UseChatHistory {
     if (inFlight.current?.tab === reading) return inFlight.current.run;
     const mine = { tab: reading, run: Promise.resolve() };
     inFlight.current = mine;
+    const asked = holder.current;
     mine.run = (async () => {
       try {
         const answered = await api.listSessions(TAB_SURFACES[reading]);
+        if (asked !== holder.current) return;
         if (reading !== 'other') unsurfaced.current = ignoresSurfaces(answered, reading);
         const sessions = rowsForTab(answered, reading, unsurfaced.current);
         // What the schedules reported is in the Goose thread's messages, not in the list of conversations.
@@ -668,6 +738,7 @@ export function useChatHistory(): UseChatHistory {
                 .flat()
                 .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
             : [];
+        if (asked !== holder.current) return;
         setRows((all) => ({ ...all, [reading]: { sessions, notes } }));
         arrived.current.add(reading);
         if (tabRef.current === reading) {
@@ -676,7 +747,7 @@ export function useChatHistory(): UseChatHistory {
         }
       } catch (e) {
         logFailure('history', 'read failed', e);
-        if (tabRef.current === reading) {
+        if (asked === holder.current && tabRef.current === reading) {
           setLoadFailed(true);
           setLoadReason(describeApiError(e));
         }
@@ -691,6 +762,19 @@ export function useChatHistory(): UseChatHistory {
   // hand back a list the Pond built before the change it is meant to show.
   const resync = useCallback(
     () => (inFlight.current?.run ?? Promise.resolve()).then(load),
+    [load],
+  );
+
+  useEffect(
+    () =>
+      onForgotten(() => {
+        holder.current += 1;
+        inFlight.current = null;
+        arrived.current.clear();
+        setRows({});
+        // Unpaired, there is no Pond to ask; another member's own list is read at once.
+        if (api.hasSession) void load();
+      }),
     [load],
   );
 
@@ -745,12 +829,20 @@ export function useChatHistory(): UseChatHistory {
 
   const remove = useCallback(
     async (id: string) => {
+      // The Pond has none to delete, or has not said so: the outbox deletes one it may have made.
+      if (chatOutbox.isNew(id) || isLoose(id)) {
+        drop(new Set([id]));
+        chatOutbox.forgetConversations([id]);
+        forgetThreads([id]);
+        return true;
+      }
       drop(new Set([id]));
       try {
         await api.deleteSession(id);
         // The cards, thread and draft this phone kept for it go with it.
         void forgetCards([id]);
         forgetThreads([id]);
+        chatOutbox.forgetConversations([id]);
         return true;
       } catch (e) {
         logFailure('history', 'delete failed', e);
@@ -771,16 +863,23 @@ export function useChatHistory(): UseChatHistory {
   const removeMany = useCallback(
     async (ids: string[]) => {
       if (ids.length === 0) return { deleted: [], failed: [] };
-      drop(new Set(ids));
+      const unsent = ids.filter((id) => chatOutbox.isNew(id) || isLoose(id));
+      drop(new Set(unsent));
+      chatOutbox.forgetConversations(unsent);
+      forgetThreads(unsent);
+      const saved = ids.filter((id) => !unsent.includes(id));
+      if (saved.length === 0) return { deleted: unsent, failed: [] };
+      drop(new Set(saved));
       const { fulfilled, rejected } = await settleEach(
-        ids,
+        saved,
         (id) => api.deleteSession(id),
         DELETE_CONCURRENCY,
       );
       void forgetCards(fulfilled);
       forgetThreads(fulfilled);
+      chatOutbox.forgetConversations(fulfilled);
       if (rejected.length > 0) {
-        console.warn('[history] some deletes refused', { refused: rejected.length, of: ids.length });
+        console.warn('[history] some deletes refused', { refused: rejected.length, of: saved.length });
         // Try again sends only the ones the Pond refused.
         showSnackbar({
           message: t('chat.history.deleteManyFailed', { count: rejected.length }),
@@ -791,7 +890,7 @@ export function useChatHistory(): UseChatHistory {
       // One re-read for the lot, once the last has settled rather than after
       // each. It brings back whatever the Pond refused.
       void resync();
-      return { deleted: fulfilled, failed: rejected };
+      return { deleted: [...unsent, ...fulfilled], failed: rejected };
     },
     [drop, resync, t],
   );
@@ -804,11 +903,19 @@ export function useChatHistory(): UseChatHistory {
   // Shaped once per answer rather than per keystroke: the "when" labels and the
   // weights do not change while someone types. The moment they were written at
   // is kept beside them, so the list's sections are cut from the same one.
-  const { all, now } = useMemo(() => {
+  const outbox = useSyncExternalStore(chatOutbox.subscribe, chatOutbox.all);
+  const loose = useSyncExternalStore(watchLoose, looseThreads);
+  const { all, unsent, now } = useMemo(() => {
     const at = new Date();
     const yesterday = t('chat.history.yesterday');
+    // Begun on this phone, so they are on the tabs that show what was.
+    const listed = new Set((held?.sessions ?? []).map((s) => s.id));
     return {
       now: at,
+      unsent:
+        tab === 'all' || tab === 'phone'
+          ? [...unsentCards(outbox, listed, at, i18n.language, yesterday), ...unconfirmedCards(loose, at, i18n.language, yesterday)]
+          : [],
       all:
         tab === 'scheduled'
           ? (held?.notes ?? []).map((n) => noteCard(n, at, i18n.language, yesterday))
@@ -816,19 +923,19 @@ export function useChatHistory(): UseChatHistory {
               .filter((s) => !isEmpty(s))
               .map((s) => toCard(s, at, i18n.language, yesterday)),
     };
-  }, [held, tab, t, i18n.language]);
+  }, [held, loose, outbox, tab, t, i18n.language]);
 
   const cards = useMemo(
     () =>
-      all
+      [...unsent, ...all]
         .filter((c) => passesFilter(c, filter) && matchesQuery([c.title, c.preview], query))
         .map((c) => (answering.has(c.id) ? { ...c, answering: true } : c)),
-    [all, filter, query, answering],
+    [all, unsent, filter, query, answering],
   );
 
   const sections = useMemo(() => {
     const dated = sectionByRecency(
-      cards.filter((c) => !c.goose),
+      cards.filter((c) => !c.goose && !c.unsent && !c.unconfirmed),
       now,
       i18n.language,
       {
@@ -841,7 +948,14 @@ export function useChatHistory(): UseChatHistory {
     );
     // The Goose thread keeps its place at the head of the list, whenever it last moved.
     const pinned = cards.filter((c) => c.goose);
-    return pinned.length ? [{ key: 'pinned', title: t('chat.history.sectionPinned'), data: pinned }, ...dated] : dated;
+    const waiting = cards.filter((c) => c.unsent);
+    const doubtful = cards.filter((c) => c.unconfirmed);
+    return [
+      ...(waiting.length ? [{ key: 'unsent', title: t('chat.outbox.unsent'), data: waiting }] : []),
+      ...(doubtful.length ? [{ key: 'unconfirmed', title: t('chat.outbox.unconfirmed'), data: doubtful }] : []),
+      ...(pinned.length ? [{ key: 'pinned', title: t('chat.history.sectionPinned'), data: pinned }] : []),
+      ...dated,
+    ];
   }, [cards, now, i18n.language, t]);
 
   return {

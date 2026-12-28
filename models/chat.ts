@@ -71,6 +71,20 @@ export interface ChatVoiceNote {
   name?: string;
 }
 
+/** Where a message still on this phone has got to. Each bubble draws its own. */
+export interface SendNote {
+  /** `queued` waits for the reply before it; `waiting` for the Pond. The rest as in `services/chat-outbox.ts`. */
+  state: 'queued' | 'sending' | 'waiting' | 'ask' | 'refused' | 'stopping' | 'unconfirmed';
+  /** Why, in words, when there is something to say beyond the state. */
+  why?: string;
+  /** The person may send it as it is. */
+  canSend?: boolean;
+  /** The words the person may change, when they may. */
+  edit?: string;
+  /** Its picture, recording or file is only in memory, so closing the app loses it. */
+  keepOpen?: boolean;
+}
+
 export interface Message {
   id: string;
   role: MessageRole;
@@ -81,6 +95,10 @@ export interface Message {
   voice?: ChatVoiceNote;
   /** User turns only: typed as the answer to Goose's waiting question, so the Pond keeps no row of it. */
   answersAsk?: boolean;
+  /** User turns only: a file was sent with it, which the Pond keeps only the name of. */
+  withFile?: boolean;
+  /** User turns only: the Pond does not have it yet, as far as this phone knows. */
+  send?: SendNote;
   /** Assistant turns only: what Goose did before it answered, in order. */
   tools?: ToolCall[];
   /** Reasoning passages, when the Pond kept them. */

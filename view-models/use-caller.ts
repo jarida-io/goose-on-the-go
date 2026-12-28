@@ -13,6 +13,7 @@ import { ROUTE_NEEDS } from '@/constants/settings-pages';
 import { callerOf, changedHands, refusalFor, type Caller, type Need } from '@/models/caller';
 import { useServer } from '@/providers/server-provider';
 import { ApiError, api } from '@/services/api-client';
+import { chatOutbox } from '@/services/chat-outbox';
 import i18n from '@/services/i18n';
 import { forgetLongTasks } from '@/services/long-task-cache';
 import { forgetPondImages } from '@/services/pond-images';
@@ -36,6 +37,9 @@ function subscribe(listener: () => void) {
 /** Exported for tests, which have no Pond to read it from. */
 export function setCaller(next: Caller | undefined): void {
   settled = next !== undefined;
+  // Told on every answer, not only a new one: what waits may have been written by whoever had the phone before.
+  // The outbox compares, since it knows the last member through a new pairing, when `known` does not.
+  if (next) chatOutbox.belongsTo(next.memberId);
   if (known?.memberId === next?.memberId && known?.role === next?.role) return;
   known = next;
   // Pictures and reports already read, a camera's or the household's among them, are not kept for

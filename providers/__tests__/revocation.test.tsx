@@ -3,11 +3,14 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { ServerProvider, useServer } from '../server-provider';
 import { SecureStorage } from '@/services/secure-storage';
 import { Storage } from '@/services/storage';
-import { api, ApiError } from '@/services/api-client';
+import { api, ApiError, PondApiClient } from '@/services/api-client';
+import { commitPairedProfile } from '@/services/paired-profile';
 import { forgetKeptAdminKey } from '@/services/kept-admin-key';
 import { forgetAllCards } from '@/services/card-cache';
 import { forgetPondImages } from '@/services/pond-images';
 import { forgetPushRegistration } from '@/services/push-token';
+import { chatOutbox } from '@/services/chat-outbox';
+import { keepThread, newThread, threadFor } from '@/services/chat-threads';
 
 jest.mock('@react-native-community/netinfo', () => ({
   configure: jest.fn(), addEventListener: jest.fn(() => () => undefined),
@@ -166,6 +169,13 @@ it('forgets the Pond on this phone alone, keeping nothing of the household', asy
   let tree!: ReactTestRenderer;
   await act(async () => { tree = create(<ServerProvider><Child /></ServerProvider>); });
   expect(server.paired).toBe(true);
+  chatOutbox.disconnected();
+  await act(async () => {
+    await chatOutbox.submit({
+      pin: `sha256/${'A'.repeat(43)}=`, conversation: 's1', newChat: false, text: 'Feed the cat', attachments: [], options: {},
+    });
+  });
+  expect(chatOutbox.all()).toHaveLength(1);
 
   jest.mocked(api.handshakeRevoke).mockClear();
   jest.mocked(SecureStorage.remove).mockClear();
@@ -181,7 +191,9 @@ it('forgets the Pond on this phone alone, keeping nothing of the household', asy
   const secrets = jest.mocked(SecureStorage.remove).mock.calls.map(([key]) => key);
   expect(secrets).toEqual(expect.arrayContaining(['pondIdentity', 'sessionToken', 'refreshToken']));
   const stored = jest.mocked(Storage.remove).mock.calls.map(([key]) => key);
-  expect(stored).toEqual(expect.arrayContaining(['connectionProfile', 'serverUrl', 'remoteLapsesAt']));
+  expect(stored).toEqual(expect.arrayContaining(['connectionProfile', 'serverUrl', 'remoteLapsesAt', 'chatOutbox']));
+  // Messages still waiting for that Pond have nobody left to go to.
+  expect(chatOutbox.all()).toEqual([]);
   expect(mockFamilyClear.mock.calls.map(([family]) => family)).toEqual(expect.arrayContaining(['setupDrafts', 'setupChecklist']));
   expect(forgetAllCards).toHaveBeenCalledTimes(1);
   expect(forgetPondImages).toHaveBeenCalledTimes(1);
@@ -193,4 +205,78 @@ it('forgets the Pond on this phone alone, keeping nothing of the household', asy
   info.mockRestore();
 
   await act(async () => { tree.unmount(); });
+});
+
+// Switch Pond pairs with another while still paired, so no sign-out clears what was written for the first.
+it.each([['staged and paired'], ['adopted']])('drops what was written for the last Pond when another is paired (%s)', async (how) => {
+  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  let server!: ReturnType<typeof useServer>;
+  const Child = () => { server = useServer(); return null; };
+  let tree!: ReactTestRenderer;
+  await act(async () => { tree = create(<ServerProvider><Child /></ServerProvider>); });
+  chatOutbox.disconnected();
+  await act(async () => {
+    await chatOutbox.submit({
+      pin: `sha256/${'A'.repeat(43)}=`, conversation: 's1', newChat: false, text: 'Feed the cat', attachments: [], options: {},
+    });
+  });
+  expect(chatOutbox.all()).toHaveLength(1);
+
+  const thread = newThread('s1');
+  keepThread(thread);
+  const pin = `sha256/${'B'.repeat(43)}=`;
+  const profile = { version: 2 as const, host: '192.168.1.3', port: 4443, localUrls: ['https://192.168.1.3:4443'] };
+  const accepted = { accepted: true, session_token: 'session-b', refresh_token: 'refresh-b', capabilities: ['chat_sends'] };
+  jest.mocked(commitPairedProfile).mockImplementation(async (_before, next) => next);
+  jest.mocked(PondApiClient).mockImplementation(() => ({ health: async () => ({ ok: true }), pair: async () => accepted }) as never);
+  const opened = jest.spyOn(chatOutbox, 'open');
+  await act(async () => {
+    if (how === 'adopted') await server.adoptPairing(profile as never, pin, accepted as never);
+    else {
+      await server.stagePairing(profile as never, pin);
+      await server.pair({} as never);
+    }
+  });
+  expect(chatOutbox.all()).toEqual([]);
+  expect(threadFor('s1')).toBeUndefined();
+  expect(opened).toHaveBeenCalledWith(pin);
+
+  await act(async () => { tree.unmount(); });
+  info.mockRestore();
+  opened.mockRestore();
+});
+
+// Paired again it may be somebody else's phone, and what waits is still the last member's.
+it.each([['staged and paired'], ['adopted']])('has what waits held when the same Pond is paired again (%s)', async (how) => {
+  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  let server!: ReturnType<typeof useServer>;
+  const Child = () => { server = useServer(); return null; };
+  let tree!: ReactTestRenderer;
+  await act(async () => { tree = create(<ServerProvider><Child /></ServerProvider>); });
+  const pin = `sha256/${'A'.repeat(43)}=`;
+  const profile = { version: 2 as const, host: '192.168.1.2', port: 4443, localUrls: ['https://192.168.1.2:4443'] };
+  const accepted = { accepted: true, session_token: 'session-b', refresh_token: 'refresh-b', capabilities: ['chat_sends'] };
+  jest.mocked(commitPairedProfile).mockImplementation(async (_before, next) => next);
+  jest.mocked(PondApiClient).mockImplementation(() => ({ health: async () => ({ ok: true }), pair: async () => accepted }) as never);
+  jest.mocked(api.setToken).mockClear();
+  const newTokenYet: boolean[] = [];
+  const again = jest.spyOn(chatOutbox, 'pairedAgain').mockImplementation(() => {
+    newTokenYet.push(jest.mocked(api.setToken).mock.calls.some(([token]) => token === 'session-b'));
+  });
+  await act(async () => {
+    if (how === 'adopted') await server.adoptPairing(profile as never, pin, accepted as never);
+    else {
+      await server.stagePairing(profile as never, pin);
+      await server.pair({} as never);
+    }
+  });
+  expect(newTokenYet).toEqual([false]);
+  expect(api.setToken).toHaveBeenCalledWith('session-b');
+
+  await act(async () => { tree.unmount(); });
+  await chatOutbox.forget();
+  info.mockRestore();
+  again.mockRestore();
 });

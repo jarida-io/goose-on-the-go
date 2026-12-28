@@ -42,6 +42,14 @@ export function InterruptedLine({ mine = false }: { mine?: boolean }) {
   );
 }
 
+/** Under a saved message nothing answered, where the Pond did not say it was interrupted. */
+export function UnfinishedLine() {
+  const theme = useInkTheme();
+  const { t } = useTranslation();
+  const text = inkText(theme, { role: 'mono', size: 'xs', color: theme.color.textTertiary });
+  return <Text style={[text.style, styles.mineText]}>{t('chat.outbox.unfinished')}</Text>;
+}
+
 /** Under a voice note: the words Goose made out, so a misheard name shows. */
 export function HeardLine({ words }: { words: string }) {
   const theme = useInkTheme();

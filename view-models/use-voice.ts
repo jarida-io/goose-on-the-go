@@ -59,6 +59,7 @@ import {
   voiceSupported,
   type MicBuffer,
 } from '@/services/voice-io';
+import { saidNow, type Said } from '@/services/said';
 import type { UseChat } from '@/view-models/use-chat';
 import { failureKind } from '@/view-models/describe-error';
 
@@ -400,7 +401,7 @@ export function useVoice(chat: {
   );
 
   const converse = useCallback(
-    async (text: string, clip?: Attachment) => {
+    async (text: string, said: Said, clip?: Attachment) => {
       const v = voice.current;
       v.turnDone = false;
       v.line.clear();
@@ -413,6 +414,7 @@ export function useVoice(chat: {
       };
       const reply = await sendRef.current(text, clip ? [clip] : [], {
         voice: true,
+        said,
         onText: (full) => {
           // Working notes set aside shorten the reply; what is left of it was already said.
           const { units, next } = takeSpeechUnits(full, Math.min(cursor, full.length));
@@ -432,9 +434,9 @@ export function useVoice(chat: {
     [listen, pump, setState],
   );
 
-  /** Sends a recording to be transcribed, then on to the conversation. */
+  /** Sends a recording to be transcribed, then on to the conversation, as said when it was spoken and not when it was heard. */
   const hear = useCallback(
-    async (wav: Uint8Array, count: number, rate: number) => {
+    async (wav: Uint8Array, count: number, rate: number, said: Said) => {
       setState('thinking');
       const uri = cacheFile('speech', wav);
       let text = '';
@@ -465,6 +467,7 @@ export function useVoice(chat: {
       }
       void converse(
         text,
+        said,
         recordingsRef.current ? spokenClip(text, wav, Math.round((count / rate) * 1000)) : undefined,
       );
     },
@@ -474,6 +477,7 @@ export function useVoice(chat: {
   const finish = useCallback(
     async (heard: boolean) => {
       const tk = take.current;
+      const said = saidNow();
       micRef.current.stop();
       setLevel(0);
       if (!heard || !tk.started) {
@@ -484,7 +488,7 @@ export function useVoice(chat: {
       const samples = downsample(concatSamples(tk.chunks), tk.rate);
       tk.chunks = [];
       const rate = tk.rate >= SPEECH_RATE ? SPEECH_RATE : tk.rate;
-      await hear(encodeWav(samples, rate), samples.length, rate);
+      await hear(encodeWav(samples, rate), samples.length, rate, said);
     },
     [hear, setState],
   );
@@ -493,6 +497,7 @@ export function useVoice(chat: {
   const resend = useCallback(async () => {
     const pending = unsent.current;
     if (!pending) return;
+    const said = saidNow();
     setError(null);
     setState('thinking');
     const route = retryRef.current ? await retryRef.current() : 'unchecked';
@@ -502,7 +507,7 @@ export function useVoice(chat: {
       setState('error');
       return;
     }
-    await hear(pending.wav, pending.count, pending.rate);
+    await hear(pending.wav, pending.count, pending.rate, said);
   }, [hear, setState, t]);
 
   // The microphone callback is created before `finish` exists, and must always

@@ -22,9 +22,14 @@
  * Pond, and `chat-runs.ts` holds its stream, so leaving the conversation leaves
  * the turn running and reopening it shows the reply where it has got to.
  *
- * One turn runs at a time, and what is sent meanwhile queues behind it
- * (`turn-queue.ts`) rather than being refused: the composer never has to wait
- * for the model.
+ * One turn runs at a time, and what is sent meanwhile queues behind it rather
+ * than being refused: the composer never has to wait for the model.
+ *
+ * A Pond that takes message ids gets every message through `chat-outbox.ts`,
+ * which keeps it until the Pond has it and sends it again when that is safe.
+ * An older Pond gets it once, through `turn-queue.ts`; whether it arrived may
+ * then be unknown, and only the person sends it again. Either way a message
+ * the Pond may not have says so on its own bubble, at the foot of the thread.
  *
  * A conversation's thread is not this hook's. It lives in `chat-threads.ts`,
  * and the hook shows whichever one is open, so a conversation left and reopened
@@ -32,37 +37,56 @@
  * writes into its own thread whichever conversation is on screen by then.
  */
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 
 import type { BubblePosition } from '@/components/ui/ink';
 
-import type { Message, ToolCall } from '@/models/chat';
+import type { Message, SendNote, ToolCall } from '@/models/chat';
 import { isAskTool } from '@/models/questions';
+import { derivedTitle } from '@/models/chat-title';
 import { readNote, withOfferState } from '@/models/message-note';
 import { VOICE_MARKS } from '@/models/voice-mark';
 import { toolWords, humanizeTool } from '@/constants/tools';
 import { useServer, type MigrationScreen } from '@/providers/server-provider';
-import { ApiError, api } from '@/services/api-client';
+import { ApiError, HeldBackError, alreadySent, api } from '@/services/api-client';
 import { cardsFor, forgetCalls, type CardsByCall } from '@/services/card-cache';
+import { streamBody, type SendOptions } from '@/services/chat-body';
+import { chatOutbox, TAKES_IDS, type OutboxItem, type OutboxReason, type OutboxSettled } from '@/services/chat-outbox';
 import { chatRuns, questionAnswered, type TurnHandle } from '@/services/chat-runs';
 import { markAskAnswered } from '@/services/answered-asks';
-import { changed, forgetThreads, keepThread, newThread, threadFor, watchThread, type Thread, type Unconfirmed } from '@/services/chat-threads';
-import { composeMessage, type Attachment } from '@/services/media';
-import type { AnswerShape, ChatFrame, ChatStreamRequest, SessionMessage } from '@/services/types';
+import {
+  adoptThread as adopt,
+  changed,
+  conversationOf,
+  forgetThreads,
+  holdUnheard,
+  isGone,
+  keepThread,
+  newThread,
+  onForgotten,
+  threadFor,
+  watchThread,
+  type Thread,
+  type Unconfirmed,
+} from '@/services/chat-threads';
+import type { Attachment } from '@/services/media';
+import { capabilitiesFor } from '@/services/pond-capabilities';
+import { saidNow, standing, type Said } from '@/services/said';
+import { randomUuid } from '@/services/secure-random';
+import type { ChatFrame, SessionMessage } from '@/services/types';
 import { describeApiError, logFailure } from '@/view-models/describe-error';
 import { createTurnQueue } from '@/view-models/turn-queue';
 import { MOCK_RESEARCH_REPLY, MOCK_TASK_REPLY } from '@/models/long-tasks-mock';
 import { mockTaskStart } from '@/view-models/use-long-task';
 import { researchRefusal } from '@/view-models/use-deep-research';
+import { useCapabilityOf } from '@/view-models/use-pond-capability';
 
 /** How much of a long conversation is worth reading back on open. */
 const HISTORY_LIMIT = 100;
 /** When a voice note's words are read after its answer: at once, and once more if that read fails. */
 const HEARD_READS_MS = [0, 3_000];
-/** When to look for a message the Pond never confirmed. */
-const CONFIRM_READS_MS = [0, 3_000, 10_000, 30_000];
 /** How far back the note can be: its turn saves a row for each tool result after it. */
 const HEARD_AMONG_LAST = 40;
 
@@ -87,6 +111,11 @@ function isAbort(e: unknown): boolean {
  */
 export function describeTurnError(e: unknown, t: TFunction): string {
   logFailure('chat', 'turn failed', e);
+  return turnErrorWords(e, t);
+}
+
+function turnErrorWords(e: unknown, t: TFunction): string {
+  if (e instanceof HeldBackError) return t('chat.outbox.heldBack');
   const research = researchRefusal(e);
   if (research === 'off') return t('chat.research.refusedOff');
   if (research === 'unidentified') return t('chat.research.unidentified');
@@ -119,9 +148,9 @@ function isMissing(e: unknown): boolean {
 /** Statuses a tunnel or proxy gives for a request the Pond may still have taken. */
 const NO_VERDICT = [408, 502, 504];
 
-/** Whether the Pond itself turned a message away, the only failure after which it is safe to send again. */
+/** Whether the Pond itself turned a message away, or it never left: the only failures after which it is safe to send again. */
 function wasRefused(e: unknown): boolean {
-  return e instanceof ApiError && !NO_VERDICT.includes(e.status);
+  return e instanceof HeldBackError || (e instanceof ApiError && !NO_VERDICT.includes(e.status));
 }
 
 /** A tool row's `content` parsed as the JSON blob it stores, or null for an older, bare row. */
@@ -178,6 +207,7 @@ export function toMessage(m: SessionMessage): Message | null {
   if (m.role === 'user') {
     const lines = m.content.split('\n');
     const audioFile = lines.map((line) => AUDIO_FILE_MARK.exec(line)?.[1]).find(Boolean);
+    if (lines.some((line) => DOCUMENT_MARK.test(line))) message.withFile = true;
     if (audioFile) message.voice = { uri: '', durationMs: 0, name: audioFile };
     else if (lines.some((line) => VOICE_MARKS.includes(line))) message.voice = { uri: '', durationMs: 0 };
     message.content = lines
@@ -200,9 +230,8 @@ export function toMessage(m: SessionMessage): Message | null {
 }
 
 /**
- * Whether a saved conversation ends in a question nothing has answered yet:
- * the only kind a turn can still be running in, since the Pond saves the
- * question before it starts and the answer only once it has finished.
+ * Whether a saved conversation ends in a question nothing has answered: the Pond
+ * saves the question before its turn starts and the answer only once it has finished.
  */
 export function endsUnanswered(rows: SessionMessage[]): boolean {
   for (let i = rows.length - 1; i >= 0; i -= 1) {
@@ -265,35 +294,6 @@ export function fromHistory(rows: SessionMessage[], cards: CardsByCall = {}): Me
   return out;
 }
 
-/** A typed answer as the Pond keeps it: one line, cut at 500 characters. */
-const asKeptAnswer = (text: string): string => [...text.split(/\s+/).filter(Boolean).join(' ')].slice(0, 500).join('');
-
-/**
- * Whether the saved conversation holds a message this phone sent: as a row not on screen yet, past
- * the ones that are earlier sends of the same words, or as the answer in the result of its `ask`.
- * A voice note or a picture sent with no words cannot be told from another message by its row, so
- * it is never taken as found: a message shown twice is better than one lost.
- * `used` are the rows that already proved another message, one each.
- */
-function historyHolds(th: Thread, { message, sent, askId }: Unconfirmed, rows: SessionMessage[], used: Set<string>): boolean {
-  if (askId && rows.some((r) => r.tool_call_id === askId && toolResultText(r.content).includes(`"${asKeptAnswer(sent)}"`))) return true;
-  if (!sent) return false;
-  const known = new Set(th.messages.map((m) => m.id));
-  const fresh = rows.filter(
-    (r) => r.role === 'user' && !known.has(r.id) && !used.has(r.id) && toMessage(r)?.content.trim() === sent,
-  );
-  const saved = new Set(rows.map((r) => r.id));
-  const waiting = new Set(th.unconfirmed.map((u) => u.message.id));
-  const before = th.messages.slice(0, th.messages.findIndex((m) => m.id === message.id));
-  const earlier = before.filter(
-    (m) =>
-      m.role === 'user' && !m.answersAsk && m.content === message.content && !saved.has(m.id) && !waiting.has(m.id),
-  );
-  const proof = fresh[earlier.length];
-  if (proof) used.add(proof.id);
-  return proof !== undefined;
-}
-
 /**
  * Where each message sits in its run of same-speaker turns.
  *
@@ -311,28 +311,6 @@ export function positionsFor(messages: Message[]): BubblePosition[] {
     if (sameNext) return 'first';
     return 'only';
   });
-}
-
-/** The Pond's first guess at a title keeps this many words, and this many characters. */
-const TITLE_WORDS = 6;
-const TITLE_CHARS = 60;
-
-const unquote = (s: string) => s.replace(/^"+|"+$/g, '').replace(/^'+|'+$/g, '');
-
-/**
- * The title the Pond gives a conversation after its first reply, made the same
- * way (`derive_title_from_text` in pond-core's chat service): the first six
- * words of the first question, quotes trimmed, sixty characters at most. Kept
- * identical so a new conversation's title bar says, from the moment it is
- * asked, what the wall will call it once the Pond has saved the turn. Empty
- * when there are no words.
- */
-export function derivedTitle(text: string): string {
-  const words = unquote(text.trim()).split(/\s+/).filter(Boolean).slice(0, TITLE_WORDS).join(' ');
-  const title = unquote(words.trim()).trim();
-  const chars = Array.from(title);
-  if (chars.length <= TITLE_CHARS) return title;
-  return `${chars.slice(0, TITLE_CHARS).join('').trimEnd()}…`;
 }
 
 /**
@@ -362,65 +340,23 @@ export function statusFor(frame: ChatFrame, t: TFunction): string | null {
   return null;
 }
 
-/** What `/chat/stream` is sent for a turn; `deep_research` only when it is research, as older Ponds expect. */
-export function streamBody(
-  text: string,
-  attachments: Attachment[],
-  options: SendOptions,
-  sessionId: string | null,
-): ChatStreamRequest {
-  const images = attachments.filter((a) => a.kind === 'image' && a.base64);
-  const audio = attachments.filter((a) => a.kind === 'audio' && a.base64);
-  const documents = attachments.filter((a) => a.kind === 'document' && a.base64);
-  // A spoken turn's words ride beside its recording, so the Pond sends its model one or the other.
-  const spoken = audio.some((a) => a.heardAs);
-  return {
-    message: spoken ? '' : composeMessage(text, attachments),
-    ...(sessionId ? { session_id: sessionId } : {}),
-    ...(images.length ? { images: images.map((a) => ({ data: a.base64 as string, mime_type: a.mimeType })) } : {}),
-    ...(audio.length
-      ? {
-          audio: audio.map((a) => ({
-            data: a.base64 as string,
-            mime_type: a.mimeType,
-            ...(a.durationMs === undefined ? { name: a.name } : {}),
-            ...(a.heardAs ? { heard_as: a.heardAs } : {}),
-          })),
-        }
-      : {}),
-    ...(documents.length
-      ? { documents: documents.map((a) => ({ data: a.base64 as string, mime_type: a.mimeType, name: a.name })) }
-      : {}),
-    voice_mode: Boolean(options.voice),
-    resumable: true,
-    ...(options.locked ? { device_locked: true } : {}),
-    ...(options.research ? { deep_research: true } : {}),
-    ...(options.research && options.answer && options.answer !== 'auto' ? { deep_research_answer: options.answer } : {}),
-    ...(options.card ? { card: { kind: options.card.kind, id: options.card.id } } : {}),
-  };
-}
-
-export interface SendOptions {
-  /** Spoken rather than read: a shorter answer, no reasoning passage. */
-  voice?: boolean;
-  /** Asked from a locked phone (the orb over the lock screen): the Pond answers with no personal data. */
-  locked?: boolean;
-  /** A research question: the Pond starts a long task on it rather than answering in the turn. */
-  research?: boolean;
-  /** How much the research should write; read only with `research`. */
-  answer?: AnswerShape;
-  /** A card the member sent to chat with this turn; the Pond reads it and Goose's notes on it. */
-  card?: { kind: string; id: string };
-  /** The reply so far, each time it grows — voice mode speaks it as it comes. */
-  onText?: (text: string) => void;
-}
+export { derivedTitle, streamBody, type SendOptions };
 
 export interface UseChat {
   data: {
     messages: Message[];
-    /** Sent while a reply was still coming, waiting their turn in order. */
+    /**
+     * What this phone has written and the Pond does not have yet, as far as is known, in the order it
+     * will go. Each says where it has got to in its `send` note.
+     */
     queued: Message[];
     sessionId: string | null;
+    /** The conversation's id before the Pond has it too; null until something is sent in a new one. */
+    conversation: string | null;
+    /** The saved message nothing answered, if that is how the conversation ends. */
+    unfinishedId: string | null;
+    /** The same message when the person may ask it again: its words alone say all that was sent. */
+    askAgainId: string | null;
     /**
      * What the conversation is called: the Pond's title, or until it has one
      * the title it will give it. Null for a conversation nothing has been
@@ -443,8 +379,18 @@ export interface UseChat {
      * back while it waited.
      */
     send: (text: string, attachments?: Attachment[], options?: SendOptions) => Promise<string | null>;
-    /** Take back a queued message before it goes. */
+    /** Whether another message can be held. When not, says so in `error`. */
+    hasRoom: () => boolean;
+    /** Delete a message that has not gone, or let go of one nobody can account for. */
     unqueue: (id: string) => void;
+    /** Send one that asks, was refused, or was never confirmed. */
+    resend: (id: string) => void;
+    /** Send one with other words. False when it is gone, so the words are still the caller's to keep. */
+    change: (id: string, text: string) => boolean;
+    /** The person is changing one, so it does not go meanwhile. Returns the way to let it go. */
+    beginChange: (id: string) => () => void;
+    /** Ask a saved message nothing answered again, as a new one. */
+    askAgain: (id: string) => void;
     /** Stop the turn in flight and drop what is queued behind it. What already arrived stays. */
     stop: () => void;
     /** Start afresh. A turn still running carries on where it was asked, unwatched. */
@@ -488,8 +434,17 @@ type Job =
       text: string;
       attachments: Attachment[];
       options: SendOptions;
+      said: Said;
+      /** Lets go of its place among what no Pond is known to have. */
+      heard: () => void;
     }
-  | { kind: 'follow'; thread: Thread; handle: TurnHandle; question?: Message };
+  | {
+      kind: 'follow';
+      thread: Thread;
+      handle: TurnHandle;
+      question?: Message;
+      plain?: Pick<Unconfirmed, 'text' | 'attachments' | 'options'>;
+    };
 
 const pendingReply = (id: string): Message => ({
   id,
@@ -528,6 +483,34 @@ function questionFor(id: string, text: string, attachments: Attachment[]): Messa
   };
 }
 
+/** An outbox message as its bubble, under the message's own id so it keeps its place when it goes. */
+const questionOf = (item: OutboxItem): Message => questionFor(item.id, item.text, item.attachments);
+
+/** Why a message was not sent, or asks first, in words. */
+function reasonWords({ status, code, reason, said }: OutboxReason, t: TFunction): string {
+  if (said) return said;
+  if (code === 'not_sent') return t('chat.outbox.notSentByItself');
+  if (code === 'held_back') return t('chat.outbox.heldBack');
+  if (code === 'already_reached') return t('chat.outbox.alreadyReached');
+  if (code === 'expired') return t('chat.outbox.expired');
+  if (status === 404) return t('chat.outbox.notYours');
+  return turnErrorWords(new ApiError('refused', status ?? 0, null, null, { code, reason }), t);
+}
+
+/** What an outbox message's bubble says of it. */
+function outboxNote(item: OutboxItem, t: TFunction): SendNote {
+  const { state } = item;
+  const mayAct = state === 'waiting' || state === 'ask' || state === 'refused';
+  return {
+    // One with nothing holding it up is only behind the reply before it.
+    state: state === 'waiting' && item.heldAt === undefined ? 'queued' : state,
+    ...(item.reason ? { why: reasonWords(item.reason, t) } : {}),
+    canSend: state === 'unconfirmed' || ((state === 'ask' || state === 'refused') && item.reason?.code !== 'expired'),
+    ...(mayAct && item.text ? { edit: item.text } : {}),
+    ...(mayAct && item.attachments.length > 0 ? { keepOpen: true } : {}),
+  };
+}
+
 /** The `ask` call the turn running in a thread is waiting on, if it is waiting on one. */
 export function waitingAsk(th: Pick<Thread, 'turn' | 'messages'>): ToolCall | null {
   const replyId = th.turn?.replyId;
@@ -542,17 +525,23 @@ export function waitingAsk(th: Pick<Thread, 'turn' | 'messages'>): ToolCall | nu
 export interface ChatConnection {
   hydrated: boolean;
   isScreenReal: (screen: MigrationScreen) => boolean;
+  /** The paired Pond, whose capabilities say whether it takes message ids. */
+  pairedPin?: string | null;
+  /** This tree reached the Pond by itself, so what the app's screen last heard of the connection does not count. */
+  ownConnection?: boolean;
+  /** Nothing said here is written to the phone, or sent again by itself. */
+  incognito?: boolean;
 }
 
-export function useChat(): UseChat {
-  return useChatOn(useServer());
+export function useChat(incognito = false): UseChat {
+  return useChatOn({ ...useServer(), incognito });
 }
 
 /**
  * A conversation over a connection handed in, for a React tree with no ServerProvider: the
  * assist overlay (`components/assist/`), which restores the pairing itself.
  */
-export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
+export function useChatOn({ hydrated, isScreenReal, pairedPin = null, ownConnection = false, incognito = false }: ChatConnection): UseChat {
   const { t } = useTranslation();
 
   // The conversation on screen. Its thread lives in `chat-threads.ts`, not
@@ -617,10 +606,11 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
     };
   }, []);
 
+  const conversation = conversationOf(thread);
   useEffect(() => {
-    if (!watched || !thread.session) return;
-    return chatRuns.view(thread.session);
-  }, [watched, thread.session]);
+    if (!watched || !conversation) return;
+    return chatRuns.view(conversation);
+  }, [watched, conversation]);
 
   /**
    * The Pond's own title for a conversation. It has no route for one
@@ -644,16 +634,23 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
   /**
    * The Pond has no such conversation for this phone: deleted since, or not this phone's to read,
    * which it answers the same way. What was kept of it goes, but for what the Pond never took, and the
-   * next message starts a new conversation rather than failing in this one again.
+   * next message starts a new conversation rather than failing in this one again. What waits to be
+   * sent starts it again under the id it had.
    */
   const leave = useCallback(
     (th: Thread) => {
       if (!th.session) return;
       console.info('[chat] the Pond has no such conversation for this phone; starting afresh', { kind: 'conversation_not_here' });
-      forgetThreads([th.session]);
+      const id = th.session;
+      forgetThreads([id]);
       th.session = null;
       th.title = null;
-      th.messages = th.unconfirmed.map((u) => u.message);
+      th.messages = [];
+      if (chatOutbox.all().some((item) => item.conversation === id)) {
+        chatOutbox.startAgain(id);
+        th.newId = id;
+        keepThread(th);
+      }
       changed(th);
       sayFor(th, t('chat.notHere'));
     },
@@ -666,40 +663,49 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
    * kept thread stays up, and a failed read leaves it there; the offline banner
    * already says whether the Pond can be reached.
    *
+   * The Pond is asked first about a message it may already have, so one that arrived is not drawn as
+   * waiting beside its saved copy.
+   *
    * A read that a turn overtook is dropped. The turn's own messages are newer
-   * than the history the read began with. Resolves true when the read was
-   * shown and ends in a question nothing has answered yet.
+   * than the history the read began with. Resolves to how the conversation ends
+   * when the read was shown, else null.
    */
   const reload = useCallback(
-    async (th: Thread, loud: boolean): Promise<boolean> => {
+    (th: Thread, loud: boolean): Promise<'answered' | 'unanswered' | null> => {
       const id = th.session;
-      if (!id) return false;
-      const turns = th.turns;
-      if (loud) setLoading(true);
-      try {
-        const [rows, cards] = await Promise.all([api.listSessionMessages(id, HISTORY_LIMIT), cardsFor(id)]);
-        if (th.turn || th.turns !== turns) return false;
-        const used = new Set<string>();
-        th.unconfirmed = th.unconfirmed.filter((u) => !historyHolds(th, u, rows, used));
-        th.messages = [...fromHistory(rows, cards), ...th.unconfirmed.map((u) => u.message)];
-        // A card kept before the Pond marked its result transient goes too.
-        const stale = rows.flatMap((row) =>
-          row.tool_call_id && cards[row.tool_call_id] && keptStubOf(row) ? [row.tool_call_id] : [],
-        );
-        void forgetCalls(id, stale);
-        keepThread(th);
-        changed(th);
-        return endsUnanswered(rows);
-      } catch (e) {
-        // A turn sent meanwhile holds the question, and says for itself how it was answered.
-        if (th.turn || th.turns !== turns) return false;
-        if (isMissing(e)) leave(th);
-        else if (loud) sayFor(th, describeTurnError(e, t));
-        else console.warn('[chat] re-reading a kept conversation failed; showing what was kept', e instanceof ApiError ? e.status : 'network');
-        return false;
-      } finally {
-        if (loud && viewRef.current === th) setLoading(false);
-      }
+      if (!id) return Promise.resolve(null);
+      const read = async () => {
+        const turns = th.turns;
+        if (loud) setLoading(true);
+        try {
+          await chatOutbox.look(id);
+          const [rows, cards] = await Promise.all([api.listSessionMessages(id, HISTORY_LIMIT), cardsFor(id)]);
+          if (th.turn || th.turns !== turns) return null;
+          th.messages = fromHistory(rows, cards);
+          // A card kept before the Pond marked its result transient goes too.
+          const stale = rows.flatMap((row) =>
+            row.tool_call_id && cards[row.tool_call_id] && keptStubOf(row) ? [row.tool_call_id] : [],
+          );
+          void forgetCalls(id, stale);
+          keepThread(th);
+          changed(th);
+          return endsUnanswered(rows) ? 'unanswered' : 'answered';
+        } catch (e) {
+          // A turn sent meanwhile holds the question, and says for itself how it was answered.
+          if (th.turn || th.turns !== turns) return null;
+          if (isMissing(e)) leave(th);
+          else if (loud) sayFor(th, describeTurnError(e, t));
+          else console.warn('[chat] re-reading a kept conversation failed; showing what was kept', e instanceof ApiError ? e.status : 'network');
+          return null;
+        } finally {
+          if (loud && viewRef.current === th) setLoading(false);
+        }
+      };
+      const reading = read().finally(() => {
+        if (th.reading === reading) th.reading = null;
+      });
+      th.reading = reading;
+      return reading;
     },
     [leave, sayFor, t],
   );
@@ -730,49 +736,81 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
   }, []);
 
   /**
-   * Pick up a turn still running in a conversation that ends in an unanswered
-   * question: one this phone holds, or one asked before the app was last closed.
+   * Pick up a turn still running in a conversation: one this phone holds, or one asked before the
+   * app was last closed. A conversation the Pond does not have yet can only have the first. Resolves
+   * whether one is running, or null when the Pond could not be asked.
    */
   const pickUp = useCallback(
-    async (th: Thread) => {
-      const id = th.session;
-      if (!id) return;
-      const handle = await chatRuns.resume(id, th.title ?? titleFromThread(th.messages));
-      if (!handle || th.turn) return;
-      void queue.submit({ kind: 'follow', thread: th, handle });
+    async (th: Thread): Promise<boolean | null> => {
+      const id = conversationOf(th);
+      if (!id) return false;
+      const handle = th.session
+        ? await chatRuns.resume(id, th.title ?? titleFromThread(th.messages))
+        : chatRuns.forSession(id);
+      if (!handle) return chatRuns.mayStillRun(id) ? null : false;
+      if (th.turn || th.drawn.has(handle.key)) return true;
+      // Its answer is coming after all.
+      if (viewRef.current === th) setError((said) => (said === t('chat.lostConnection') ? null : said));
+      const clientId = chatRuns.get(handle.key)?.clientId;
+      const item = clientId ? chatOutbox.get(clientId) : undefined;
+      void queue.submit({ kind: 'follow', thread: th, handle, question: item && questionOf(item) });
+      return true;
     },
-    [queue],
+    [queue, t],
   );
 
   /**
-   * Look for a message the Pond never confirmed in what it saved, once no turn is running here.
-   * Found, the warning goes and any run answering it is followed; otherwise the message stays.
+   * Read a thread back, follow the turn still running in it however its history ends, since a message
+   * can be taken before an earlier answer is saved, and note a question that nothing is answering.
    */
-  const confirm = useCallback(
-    async (th: Thread, messageId: string) => {
-      // The connection may still be down, or the Pond still taking the message in, at the first look.
-      for (const wait of CONFIRM_READS_MS) {
-        if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
-        await th.turn?.done;
-        const unanswered = await reload(th, false);
-        if (th.unconfirmed.some((u) => u.message.id === messageId)) continue;
-        sayFor(th, null);
-        if (unanswered) void pickUp(th);
-        return;
+  const catchUp = useCallback(
+    async (th: Thread, loud: boolean): Promise<'answered' | 'unanswered' | null> => {
+      const ends = await reload(th, loud);
+      if (!ends && th.session) return null;
+      const running = await pickUp(th);
+      if (ends === 'unanswered' && running === false && !th.turn) {
+        const last = th.messages[th.messages.length - 1];
+        th.unanswered = last?.role === 'user' ? last.id : null;
+        changed(th);
       }
+      return ends;
     },
-    [pickUp, reload, sayFor],
+    [pickUp, reload],
   );
+
+  /**
+   * Keep a message a Pond that takes no ids is not known to have, at the foot of its conversation.
+   * The Pond may never have named that, so it is then kept under an id of this phone's, or nothing
+   * leads back to it.
+   */
+  const keepUnconfirmed = useCallback((th: Thread, entry: Unconfirmed) => {
+    th.unconfirmed = [...th.unconfirmed, entry];
+    if (!conversationOf(th) && !entry.options.incognito) {
+      th.newId = randomUuid();
+      keepThread(th);
+    }
+    changed(th);
+  }, []);
 
   /**
    * Draw a turn `chat-runs.ts` holds into its thread until it ends, then settle
    * the reply however it ended. The thread is written whether or not anyone is
    * looking at it, so a conversation reopened mid-answer shows the reply as far
-   * as it has got. `question` is the message it answers, when it was sent from here.
+   * as it has got. `question` is the message it answers, when it was sent from here; `plain` is what
+   * that was, for a Pond that takes no ids, where nothing else keeps it, and `heard` is called once
+   * the Pond is heard to have it.
    */
   const drive = useCallback(
-    async (th: Thread, replyId: string, handle: TurnHandle, question?: Message): Promise<string | null> => {
+    async (
+      th: Thread,
+      replyId: string,
+      handle: TurnHandle,
+      question?: Message,
+      plain?: Pick<Unconfirmed, 'text' | 'attachments' | 'options'>,
+      heard?: () => void,
+    ): Promise<string | null> => {
       let finish!: () => void;
+      th.drawn.add(handle.key);
       th.turn = {
         key: handle.key,
         replyId,
@@ -791,12 +829,15 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
         const live = chatRuns.get(handle.key);
         if (!live || live === drawn) return;
         drawn = live;
-        th.messages = th.messages.map((x) => (x.id === replyId ? { ...live.reply, id: replyId } : x));
+        if (live.named || live.reply.content) heard?.();
+        th.messages = th.messages
+          // The history may have been read after the Pond saved the question that is already drawn here.
+          // With none drawn here, the saved one is the only one.
+          .filter((x) => !question || !live.saved || x.id !== live.saved)
+          .map((x) => (x.id === replyId ? { ...live.reply, id: replyId } : x));
         th.status = live.status ? statusFor(live.status, t) : null;
-        if (live.sessionId && th.session !== live.sessionId) {
-          th.session = live.sessionId;
-          keepThread(th);
-        }
+        // A new conversation is not there to be read until the Pond has a message in it.
+        if (live.sessionId && (live.taken || !live.clientId)) adopt(th, live.sessionId);
         if (live.errorText && live.errorText !== said) {
           said = live.errorText;
           sayFor(th, live.errorText);
@@ -808,34 +849,47 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       const end = await handle.ended;
       unsubscribe();
 
-      // No refusal and no sign of the question: the Pond may have it or not, so nothing claims either.
-      const unsure =
-        !end.taken && !wasRefused(end.error) && (end.outcome === 'lost' || (end.outcome === 'failed' && !end.errorText));
-      if (unsure) {
-        logFailure('chat', 'the Pond did not confirm a message', end.error);
-        sayFor(th, t('chat.sendUnconfirmed'));
-      } else if (end.error && end.outcome !== 'stopped') {
-        sayFor(th, describeTurnError(end.error, t));
-      }
-      if ((end.error || !end.taken) && !end.reply.content && !end.reply.tools?.length) {
-        // Nothing arrived: the reply was never started, so it is not shown.
+      // Its own bubble says how a message that did not get through stands, so the thread lets go of it.
+      const loose = question !== undefined && !end.taken && end.outcome !== 'stopped';
+      const ours = question !== undefined && !plain;
+      const nothing = !end.reply.content && !end.reply.tools?.length;
+      if (end.answered !== undefined || (ours && !end.taken) || ((end.error || !end.taken) && nothing)) {
+        // Nothing arrived, or the message answered a question: there is no reply to show.
         th.messages = th.messages.filter((x) => x.id !== replyId);
       } else {
         th.messages = th.messages.map((x) => (x.id === replyId ? { ...end.reply, id: replyId } : x));
       }
-      if (end.sessionId && th.session !== end.sessionId) {
-        th.session = end.sessionId;
-        keepThread(th);
+      if (ours && !end.taken && !alreadySent(end.error)) {
+        // The outbox has it still, and shows it at the foot.
+        th.messages = th.messages.filter((x) => x.id !== question.id);
+      } else if (plain && question && loose) {
+        const refused = wasRefused(end.error) || Boolean(end.errorText);
+        logFailure('chat', refused ? 'the Pond refused a message' : 'the Pond did not confirm a message', end.error);
+        th.messages = th.messages.filter((x) => x.id !== question.id);
+        keepUnconfirmed(th, {
+          ...plain,
+          message: question,
+          state: refused ? 'refused' : 'unconfirmed',
+          ...(refused ? { why: end.errorText ?? turnErrorWords(end.error, t) } : {}),
+        });
+        sayFor(th, null);
+      } else if (plain && end.outcome === 'stopped' && !end.named) {
+        sayFor(th, t('chat.outbox.mayStillWork'));
+      } else if (end.error && end.taken && end.outcome !== 'stopped') {
+        sayFor(th, describeTurnError(end.error, t));
       }
-      // The Pond has it, or the person called it off: the saved conversation decides from here.
-      if ((end.taken && !end.errorText) || end.outcome === 'stopped') {
-        th.unconfirmed = th.unconfirmed.filter((u) => u.message.id !== question?.id);
-      }
+      if (end.sessionId && end.taken) adopt(th, end.sessionId);
       th.turn = null;
       th.status = null;
       changed(th);
       if (activeRef.current === th) activeRef.current = null;
       finish();
+      if (ours && !end.taken) return null;
+      if (plain && loose && !wasRefused(end.error) && !end.errorText) {
+        // What the Pond saved is read back, so the person can see whether it is there before sending it again.
+        void catchUp(th, false);
+        return null;
+      }
       if (isMissing(end.error)) {
         leave(th);
         return null;
@@ -845,16 +899,21 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
         // A saved turn is when the Pond names a new conversation, and its
         // re-titling job may since have named an old one better.
         void refreshTitle(th);
-      } else if (unsure && question) {
-        void confirm(th, question.id);
-      } else if (end.outcome === 'lost' || end.stale || (end.outcome === 'failed' && !end.error)) {
+      } else if (end.taken && (end.outcome === 'lost' || end.stale || end.outcome === 'failed')) {
         // A run aged out of the Pond's memory has finished; the saved copy is the answer.
         if (end.outcome === 'lost' && !end.gone) sayFor(th, t('chat.lostConnection'));
-        void reload(th, false);
+        // One lost twice with nothing heard between waits for the connection, not for another try.
+        const again = end.outcome !== 'lost' || !th.chased || !nothing;
+        th.chased = end.outcome === 'lost';
+        void (again ? catchUp : reload)(th, false).then((ends) => {
+          // An older Pond may drop the question of a turn that failed. A saved one ends the history.
+          if (!plain || !question || !end.errorText || ends !== 'answered') return;
+          keepUnconfirmed(th, { ...plain, message: question, state: 'unconfirmed' });
+        });
       }
       return end.outcome === 'done' ? end.reply.content : null;
     },
-    [confirm, leave, refreshTitle, reload, sayFor, showHeard, t],
+    [catchUp, keepUnconfirmed, leave, refreshTitle, reload, sayFor, showHeard, t],
   );
 
   const runJob = useCallback(
@@ -862,16 +921,28 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       const th = job.thread;
       // A turn already running in this thread finishes first: one
       // conversation answers one question at a time.
-      if (th.turn) await th.turn.done;
+      while (th.turn) await th.turn.done;
+      if (isGone(th)) return null;
 
       if (job.kind === 'follow') {
+        const { handle, question: asked, plain } = job;
+        if (th.drawn.has(handle.key)) return null;
         const replyId = nextLocalId();
         th.turns += 1;
-        th.messages = [...th.messages, pendingReply(replyId)];
-        return drive(th, replyId, job.handle, job.question);
+        const drawn = asked && !th.messages.some((m) => m.id === asked.id) ? [asked] : [];
+        th.messages = [...th.messages, ...drawn, pendingReply(replyId)];
+        return drive(th, replyId, handle, asked, plain);
       }
 
-      const { text: trimmed, attachments, options } = job;
+      const { text: trimmed, attachments, options, said, heard } = job;
+      const mayGo = () => standing(said) === 'goes';
+      if (!mayGo()) {
+        console.warn('[chat] a message waited too long, or the phone was paired again; not sending it by itself');
+        keepUnconfirmed(th, {
+          text: trimmed, attachments, options, message: job.question, state: 'refused', why: t('chat.outbox.heldBack'),
+        });
+        return null;
+      }
       const reply = pendingReply(nextLocalId());
       // Stamped when it is asked, which for a queued one is not when it was written.
       const question: Message = { ...job.question, timestamp: Date.now() };
@@ -911,22 +982,100 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
         return content;
       }
 
-      const files = attachments.filter((a) => a.kind === 'document' && a.base64).map((a) => a.name);
-      const sent = [composeMessage(trimmed, attachments), ...files].filter(Boolean).join('\n').trim();
-      th.unconfirmed = [...th.unconfirmed, { message: question, sent }];
       const handle = chatRuns.start({
         body: streamBody(trimmed, attachments, options, th.session),
         title: th.title ?? titleFromThread(th.messages),
         onText: mountedRef.current ? options.onText : undefined,
+        mayGo,
       });
-      return drive(th, reply.id, handle, question);
+      return drive(th, reply.id, handle, question, { text: trimmed, attachments, options }, heard);
     },
-    [drive, sayFor],
+    [drive, keepUnconfirmed, sayFor, t],
   );
 
   useEffect(() => {
     queue.runWith(runJob);
   }, [queue, runJob]);
+
+  /** Draw the turn the outbox began for a message, once what is already being drawn or read is done. */
+  const begin = useCallback(
+    async (th: Thread, item: OutboxItem, handle: TurnHandle) => {
+      if (item.answers) {
+        // Sent beside the turn that is asking. Taken as its answer, it has no turn of its own to draw.
+        if (th.turn) await Promise.race([th.turn.done, handle.ended]);
+        if (!chatRuns.get(handle.key) && (await handle.ended).answered !== undefined) return;
+      }
+      while (th.turn || th.reading) await (th.turn?.done ?? th.reading);
+      if (isGone(th)) return;
+      if (th.drawn.has(handle.key)) return;
+      const question = questionOf(item);
+      const reply = pendingReply(nextLocalId());
+      th.turns += 1;
+      th.messages = [...th.messages.filter((m) => m.id !== item.id), question, reply];
+      sayFor(th, null);
+      setTurnSeed(Date.now());
+      await drive(th, reply.id, handle, question);
+    },
+    [drive, sayFor],
+  );
+
+  /** The Pond said what became of a message, other than on the stream that is being drawn. */
+  const settled = useCallback(
+    async (th: Thread, { item, session, how, late, userMessageId }: OutboxSettled) => {
+      if (how === 'moved') {
+        forgetThreads([item.conversation]);
+        th.session = null;
+        th.newId = session;
+        th.title = null;
+        th.messages = [];
+        keepThread(th);
+        changed(th);
+        sayFor(th, t('chat.notHere'));
+        return;
+      }
+      if (how === 'answer') {
+        // Kept in the result of the `ask`, never as a row of its own.
+        const shown = th.messages.some((m) => m.id === item.id) ? th.messages : [...th.messages, questionOf(item)];
+        th.messages = shown.map((m) => (m.id === item.id ? { ...m, answersAsk: true } : m));
+        changed(th);
+        // The turn that asked goes on, and this phone may have lost it.
+        if (!th.turn) void pickUp(th);
+        return;
+      }
+      adopt(th, session);
+      if (how === 'unanswered') th.unanswered = userMessageId;
+      changed(th);
+      if (late && item.deleted) sayFor(th, t('chat.outbox.alreadyReached'));
+      // A read that asked about the message is still to read the history, which now has it.
+      if (th.reading) await th.reading;
+      else await reload(th, false);
+      if (how === 'running') void pickUp(th);
+    },
+    [pickUp, reload, sayFor, t],
+  );
+
+  useEffect(() => {
+    const offTurn = chatOutbox.onTurn(({ item, handle }) => {
+      const th = viewRef.current;
+      if (conversationOf(th) === item.conversation) void begin(th, item, handle);
+    });
+    const offSettled = chatOutbox.onSettled((event) => {
+      const th = viewRef.current;
+      const id = conversationOf(th);
+      if (id && (id === event.item.conversation || id === event.session)) void settled(th, event);
+    });
+    const offConnected = chatOutbox.onConnected(() => {
+      const th = viewRef.current;
+      if (!th.session || th.turn || !chatRuns.mayStillRun(th.session)) return;
+      th.chased = false;
+      void catchUp(th, false);
+    });
+    return () => {
+      offTurn();
+      offSettled();
+      offConnected();
+    };
+  }, [begin, catchUp, settled]);
 
   const open = useCallback(
     (id: string, hint?: string) => {
@@ -937,6 +1086,14 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       // Reopening keeps the title it had rather than blanking it while the
       // list is read again; a title from the linking screen is newer.
       if (named) th.title = named;
+      // Written here and not taken by the Pond yet, so there is nothing of it to read back. A kept
+      // thread has its session as soon as the Pond confirms anything in it, screen or no screen.
+      if (chatOutbox.isNew(id) || (kept && !kept.session && kept.unconfirmed.length > 0)) {
+        th.session = null;
+        th.newId = id;
+      } else {
+        adopt(th, id);
+      }
       keepThread(th);
       show(th);
       setError(null);
@@ -944,11 +1101,19 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
       if (!th.title) void refreshTitle(th);
       // A turn is writing into it now: what is kept is already current.
       if (th.turn) return;
-      void reload(th, th.messages.length === 0).then((unanswered) => {
-        if (unanswered) void pickUp(th);
-      });
+      th.chased = false;
+      void catchUp(th, th.messages.length === 0);
     },
-    [hydrated, pickUp, refreshTitle, reload, show],
+    [catchUp, hydrated, refreshTitle, show],
+  );
+
+  /** Queue a message for a Pond that takes no ids, counted among what no Pond has until it is heard of. */
+  const ask = useCallback(
+    (job: Omit<Extract<Job, { kind: 'ask' }>, 'kind' | 'heard'>) => {
+      const heard = holdUnheard(job.question.id);
+      return queue.submit({ ...job, kind: 'ask', heard }).finally(heard);
+    },
+    [queue],
   );
 
   /**
@@ -956,16 +1121,13 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
    * turn: the Pond takes it as the answer, says so in a two-frame stream and starts no turn, and the
    * waiting turn carries on in its own stream. Should the batch have closed meanwhile, the Pond
    * starts an ordinary turn and names its run, which is followed and drawn behind the waiting one.
-   * It is sent again only when the Pond refused it.
+   * It is sent again only when the Pond refused it. For a Pond that takes no ids; the outbox does
+   * the same for one that does.
    */
   const answerWaiting = useCallback(
-    async (th: Thread, session: string, askId: string, question: Message, text: string, options: SendOptions): Promise<string | null> => {
+    async (th: Thread, session: string, question: Message, text: string, options: SendOptions, said: Said): Promise<string | null> => {
       th.messages = [...th.messages, question];
-      th.unconfirmed = [...th.unconfirmed, { message: question, sent: text, askId }];
       changed(th);
-      const settled = () => {
-        th.unconfirmed = th.unconfirmed.filter((u) => u.message.id !== question.id);
-      };
       const seen: { answered?: string | null; first?: ChatFrame; run?: TurnHandle } = {};
       const reading = new AbortController();
       let refused = false;
@@ -981,10 +1143,11 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
             seen.first ??= frame;
             if (frame.type !== 'run_started' || !frame.run_id || seen.run) return;
             // The run outlives its reader, so it is read where a drop can be picked up again.
-            seen.run = chatRuns.followRun(frame.session_id ?? session, frame.run_id, frame.epoch, th.title);
+            seen.run = chatRuns.followRun(frame.session_id ?? session, frame.run_id, frame.epoch, { title: th.title });
             reading.abort();
           },
           reading.signal,
+          () => standing(said) === 'goes',
         );
         refused = Boolean(seen.first && !seen.first.type && seen.first.error);
       } catch (e) {
@@ -992,54 +1155,100 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
         refused = wasRefused(e);
       }
       if (seen.answered !== undefined) {
-        settled();
         // Kept in the result of the `ask`, never as a row of its own.
         th.messages = th.messages.map((m) => (m.id === question.id ? { ...m, answersAsk: true } : m));
         changed(th);
         markAskAnswered(session, { batchId: seen.answered, text });
         return null;
       }
-      if (seen.run) return queue.submit({ kind: 'follow', thread: th, handle: seen.run, question });
+      if (seen.run) {
+        return queue.submit({ kind: 'follow', thread: th, handle: seen.run, question, plain: { text, attachments: [], options } });
+      }
+      th.messages = th.messages.filter((m) => m.id !== question.id);
       if (!refused) {
         // The Pond may have taken it, so sending it again is the person's call.
-        sayFor(th, t('chat.answerUnconfirmed'));
-        void confirm(th, question.id);
+        keepUnconfirmed(th, { message: question, state: 'unconfirmed', text, attachments: [], options });
+        // It may have started a turn of its own, seen once the one that asked has let go of the thread.
+        void Promise.resolve(th.turn?.done).then(() => catchUp(th, false));
         return null;
       }
       // Refused: the bubble moves to the queue, and the message is asked as an ordinary turn.
-      settled();
-      th.messages = th.messages.filter((m) => m.id !== question.id);
       changed(th);
-      return queue.submit({ kind: 'ask', thread: th, question, text, attachments: [], options });
+      return ask({ thread: th, question, text, attachments: [], options, said });
     },
-    [confirm, queue, sayFor, t],
+    [ask, catchUp, keepUnconfirmed, queue],
+  );
+
+  /** To a Pond that takes no ids: sent once, and known to have arrived only if its turn shows it. */
+  const sendPlain = useCallback(
+    (th: Thread, text: string, attachments: Attachment[], options: SendOptions, said: Said) => {
+      const question = questionFor(nextLocalId(), text, attachments);
+      if (text && attachments.length === 0 && th.session && isScreenRealRef.current('chat') && waitingAsk(th)) {
+        return answerWaiting(th, th.session, question, text, options, said);
+      }
+      return ask({ thread: th, question, text, attachments, options, said });
+    },
+    [answerWaiting, ask],
+  );
+
+  const hasRoom = useCallback(() => {
+    if (!chatOutbox.full) return true;
+    setError(t('chat.outbox.full'));
+    return false;
+  }, [t]);
+
+  /** `accepted` is called once the message has a place, before it is on its way. */
+  const sendTo = useCallback(
+    async (th: Thread, text: string, attachments: Attachment[] = [], given: SendOptions = {}, accepted?: () => void): Promise<string | null> => {
+      const trimmed = text.trim();
+      if (!trimmed && attachments.length === 0) return null;
+      const { said = saidNow(), ...rest } = given;
+      // Said here, before either way of sending, so an older Pond's leftovers are not kept either.
+      const options: SendOptions = incognito ? { ...rest, incognito } : rest;
+      const takesIds = pairedPin && isScreenRealRef.current('chat') && (await capabilitiesFor(pairedPin))?.includes(TAKES_IDS);
+      // Whoever wrote it, or whoever's conversation this was, has given up the phone since.
+      if (isGone(th) || standing(said) === 'gone') return null;
+      if (!takesIds) {
+        accepted?.();
+        return sendPlain(th, trimmed, attachments, options, said);
+      }
+      if (!hasRoom()) return null;
+      accepted?.();
+      if (!conversationOf(th)) {
+        th.newId = randomUuid();
+        keepThread(th);
+        changed(th);
+      }
+      const { reply } = await chatOutbox.submit({
+        pin: pairedPin,
+        conversation: conversationOf(th) as string,
+        newChat: !th.session,
+        text: trimmed,
+        attachments,
+        options: {
+          ...options,
+          onText: mountedRef.current ? options.onText : undefined,
+        },
+        writtenAt: said.at,
+        unsure: standing(said) === 'asks',
+        tryNow: ownConnection,
+        answers: trimmed !== '' && attachments.length === 0 && waitingAsk(th) !== null,
+        title: th.title ?? titleFromThread(th.messages) ?? (derivedTitle(trimmed) || null),
+      });
+      return reply;
+    },
+    [hasRoom, incognito, ownConnection, pairedPin, sendPlain],
   );
 
   const send = useCallback(
-    (text: string, attachments: Attachment[] = [], options: SendOptions = {}) => {
-      const trimmed = text.trim();
-      if (!trimmed && attachments.length === 0) return Promise.resolve(null);
-      const th = viewRef.current;
-      const question = questionFor(nextLocalId(), trimmed, attachments);
-      const ask = waitingAsk(th);
-      if (trimmed && attachments.length === 0 && th.session && isScreenRealRef.current('chat') && ask) {
-        return answerWaiting(th, th.session, ask.id, question, trimmed, options);
-      }
-      return queue.submit({
-        kind: 'ask',
-        thread: th,
-        question,
-        text: trimmed,
-        attachments,
-        options,
-      });
-    },
-    [answerWaiting, queue],
+    (text: string, attachments?: Attachment[], options?: SendOptions) => sendTo(viewRef.current, text, attachments, options),
+    [sendTo],
   );
 
   const answerOffer = useCallback(
     async (messageId: string, take: boolean) => {
       const th = viewRef.current;
+      const said = saidNow();
       const id = th.session;
       const offer = th.messages.find((m) => m.id === messageId)?.note?.offer;
       if (!id || !offer || offer.state !== 'open') return;
@@ -1048,7 +1257,8 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
         const state = answer?.state === 'done' || answer?.state === 'dismissed' ? answer.state : take ? 'done' : 'dismissed';
         th.messages = th.messages.map((m) => (m.id === messageId && m.note ? { ...m, note: withOfferState(m.note, state) } : m));
         changed(th);
-        if (take) void send((typeof answer?.prompt === 'string' && answer.prompt.trim()) || offer.prompt);
+        // The person may have opened another conversation since; the offer was taken in this one.
+        if (take) void sendTo(th, (typeof answer?.prompt === 'string' && answer.prompt.trim()) || offer.prompt, [], { said });
       } catch (e) {
         // Answered already, here or on another screen: the saved message says how.
         if (e instanceof ApiError && e.status === 409) {
@@ -1058,24 +1268,79 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
         sayFor(th, describeTurnError(e, t));
       }
     },
-    [reload, sayFor, send, t],
+    [reload, sayFor, sendTo, t],
   );
 
   const unqueue = useCallback(
-    (id: string) => queue.remove((job) => job.kind === 'ask' && job.question.id === id),
+    (id: string) => {
+      const th = viewRef.current;
+      const item = chatOutbox.get(id);
+      if (item?.state === 'unconfirmed') chatOutbox.dismiss(id);
+      else if (item) chatOutbox.remove(id);
+      else if (th.unconfirmed.some((u) => u.message.id === id)) {
+        th.unconfirmed = th.unconfirmed.filter((u) => u.message.id !== id);
+        changed(th);
+      } else queue.remove((job) => job.kind === 'ask' && job.question.id === id);
+    },
     [queue],
+  );
+
+  const resend = useCallback(
+    async (id: string) => {
+      const th = viewRef.current;
+      const said = saidNow();
+      const kept = th.unconfirmed.find((u) => u.message.id === id);
+      if (kept) {
+        // The only copy, so it goes once the new one has a place.
+        void sendTo(th, kept.text, kept.attachments, kept.options, () => unqueue(id));
+        return;
+      }
+      const item = chatOutbox.get(id);
+      if (!item) return;
+      if (item.pin !== pairedPin) {
+        console.warn('[chat] a message written for another Pond was not sent');
+        sayFor(th, t('chat.outbox.otherPond'));
+        return;
+      }
+      const takesIds = (await capabilitiesFor(item.pin))?.includes(TAKES_IDS);
+      if (isGone(th)) return;
+      if (takesIds) {
+        chatOutbox.approve(id, said.at);
+        return;
+      }
+      // The Pond was rolled back and knows no ids, so it gets this one as an older Pond gets any.
+      unqueue(id);
+      void sendPlain(th, item.text, item.attachments, item.options, said);
+    },
+    [pairedPin, sayFor, sendPlain, sendTo, t, unqueue],
+  );
+
+  const change = useCallback((id: string, text: string) => {
+    const words = text.trim();
+    return words === '' || chatOutbox.edit(id, words);
+  }, []);
+
+  const beginChange = useCallback((id: string) => chatOutbox.beginEdit(id), []);
+
+  const askAgain = useCallback(
+    (id: string) => {
+      const th = viewRef.current;
+      const asked = th.messages.find((m) => m.id === id);
+      if (asked) void sendTo(th, asked.content);
+    },
+    [sendTo],
   );
 
   const stop = useCallback(() => {
     // A run waiting to be drawn is already going at the Pond, so it is kept in sight.
     queue.remove((job) => job.kind === 'ask');
-    const turn = viewRef.current.turn;
-    if (turn) chatRuns.stop(turn.key);
+    const th = viewRef.current;
+    if (th.turn) void chatOutbox.stop(conversationOf(th), th.turn.key);
   }, [queue]);
 
   // Starting another conversation is not stopping this one. A reply still being
-  // written carries on into its thread; only what was queued and not yet asked
-  // is dropped, as stopping drops it.
+  // written carries on into its thread. What the outbox holds still goes; only
+  // what an older Pond has not been asked yet is dropped, as stopping drops it.
   const newConversation = useCallback(() => {
     queue.clear();
     setQueue(makeQueue());
@@ -1086,6 +1351,9 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
     setLoading(false);
     setTurnSeed(Date.now());
   }, [makeQueue, queue, show]);
+
+  // What is on screen, queued or being answered was the last holder's.
+  useEffect(() => onForgotten(newConversation), [newConversation]);
 
   /**
    * Both write the name to the Pond first and show it only once the Pond has it, so the bar never
@@ -1137,18 +1405,58 @@ export function useChatOn({ hydrated, isScreenReal }: ChatConnection): UseChat {
     return () => setWatched(false);
   }, []);
 
+  const held = useSyncExternalStore(chatOutbox.subscribe, chatOutbox.all);
+  const { messages, unconfirmed } = thread;
+  const foot = useMemo<Message[]>(() => {
+    const drawn = new Set(messages.map((m) => m.id));
+    return [
+      ...unconfirmed.map(({ message, state, why }) => ({ ...message, send: { state, ...(why ? { why } : {}), canSend: true } })),
+      ...held
+        .filter((item) => conversation !== null && item.conversation === conversation && !drawn.has(item.id))
+        .map((item) => ({ ...questionOf(item), timestamp: item.writtenAt, send: outboxNote(item, t) })),
+      ...queued.map((message) => ({ ...message, send: { state: 'queued' as const } })),
+    ];
+  }, [conversation, held, messages, queued, t, unconfirmed]);
+
+  // A message sent with a picture, a recording or a file cannot be asked again from its words alone.
+  const takesIds = useCapabilityOf(pairedPin, TAKES_IDS);
+  const last = messages[messages.length - 1];
+  const plainWords = last?.role === 'user' && last.content !== '' && !last.images?.length && !last.voice && !last.withFile;
+  const cutShort = last?.role === 'user' && (last.note?.interrupted === true || last.id === thread.unanswered);
+  const unfinishedId = takesIds && cutShort && thread.turn === null && foot.length === 0 ? last.id : null;
+  const askAgainId = plainWords ? unfinishedId : null;
+
   return {
     data: {
-      messages: thread.messages,
-      queued,
+      messages,
+      queued: foot,
+      conversation,
+      unfinishedId,
+      askAgainId,
       sessionId: thread.session,
-      title: thread.title ?? titleFromThread(thread.messages),
+      title: thread.title ?? titleFromThread([...messages, ...foot]),
       streaming: thread.turn !== null,
       status: thread.status,
       turnSeed,
     },
     loading,
     error,
-    actions: { send, unqueue, stop, newConversation, open, answerOffer, rename, nameForMe, dismissError, watch },
+    actions: {
+      send,
+      hasRoom,
+      unqueue,
+      resend: (id) => void resend(id),
+      change,
+      beginChange,
+      askAgain,
+      stop,
+      newConversation,
+      open,
+      answerOffer,
+      rename,
+      nameForMe,
+      dismissError,
+      watch,
+    },
   };
 }

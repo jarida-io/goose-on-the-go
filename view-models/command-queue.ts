@@ -6,7 +6,7 @@
  * time when it is sent again. A Pond without keys gets no queue at all: a failed command is
  * reported, as before, because sending it again could run it twice.
  *
- * A command waits for at most `COMMAND_MAX_WAIT_MS`. After that it is dropped and the person
+ * A command waits for at most `MAX_WAIT_MS`. After that it is dropped and the person
  * is told, rather than sent: the kettle someone asked for at 6:30 is not wanted at noon. That
  * is the same rule as a routine missed while the Pond was off.
  *
@@ -15,10 +15,9 @@
 
 import { bytesToHex } from '@noble/hashes/utils.js';
 
+import { MAX_WAIT_MS } from '@/constants/waiting';
 import { randomBytes } from '@/services/secure-random';
 import type { DeviceStatePatch } from '@/services/types';
-
-export const COMMAND_MAX_WAIT_MS = 10 * 60_000;
 
 export interface WaitingCommand {
   deviceId: string;
@@ -40,6 +39,6 @@ export function enqueue(queue: WaitingCommand[], command: WaitingCommand): Waiti
 
 /** Those still worth sending, and those that have waited too long to send without asking. */
 export function sortWaiting(queue: WaitingCommand[], now: number): { send: WaitingCommand[]; stale: WaitingCommand[] } {
-  const stale = queue.filter((c) => now - c.queuedAt >= COMMAND_MAX_WAIT_MS);
+  const stale = queue.filter((c) => now - c.queuedAt >= MAX_WAIT_MS);
   return { send: queue.filter((c) => !stale.includes(c)), stale };
 }

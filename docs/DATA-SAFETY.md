@@ -69,6 +69,27 @@ plaintext bearer token to `@goose/token`. Removing the key from the code would n
 the value from a device that already had one, so `purgeLegacyStorage()`
 (`services/storage.ts:27-43`) deletes it on upgrade.
 
+### Unsent chat messages — AsyncStorage
+
+`@goose/chat-outbox`, written by `services/chat-outbox.ts`: the text of each chat message the Pond
+has not confirmed it saved, with its id, its conversation's id, when it was written, and the pin it
+was written under. It is user content, and it is **not encrypted** by the app; the operating
+system's app sandbox is what protects it, and a device backup may include it.
+
+It is written only for a Pond that takes message ids. It leaves the store when the Pond confirms the message,
+when the person deletes it or its conversation, when the phone is unpaired or the Pond is removed from
+it (`forgetPairing` in `ServerProvider`), and when the phone goes from one member to another, which the
+app says on screen. One linked to nobody and then to a member keeps it, and asks before sending. An empty store
+is removed, not left blank. Never written: pictures, files and recordings, and anything said in voice
+mode, over the lock screen or in an incognito conversation. The text goes nowhere but the paired Pond, and the
+app logs only counts and outcomes. The ids alone, with no words, are also kept of messages and
+conversations deleted here while the Pond could not be told, until it has been.
+
+`@goose/chat-member`, from the same service: the id of the member the Pond last said this phone is
+linked to, with the Pond's pin. A message written offline is compared with it before it is sent, so it
+never goes as somebody else. It holds no name, stays while the phone is paired, and is removed on
+unpairing, on Remove from this phone, and when another Pond is paired.
+
 ### Embedded network node — app-private files
 
 Once remote access is turned on, the embedded node keeps a directory per pairing under

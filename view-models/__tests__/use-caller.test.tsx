@@ -7,7 +7,9 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import i18n from '@/services/i18n';
 import { ApiError, api } from '@/services/api-client';
 import { endedReport, keepEndedReport } from '@/services/long-task-cache';
+import { chatOutbox } from '@/services/chat-outbox';
 import { forgetPondImages } from '@/services/pond-images';
+import { Storage } from '@/services/storage';
 import { CALLER_MS, refreshCaller, refusedForRole, setCaller, useCallerReader, useRefusal } from '../use-caller';
 
 jest.mock('@/services/pond-images', () => ({ forgetPondImages: jest.fn() }));
@@ -134,4 +136,16 @@ describe('a read the Pond refused for who the phone is', () => {
     }
     expect(self).not.toHaveBeenCalled();
   });
+});
+
+// Written the next time offline, a message is only known to be this member's from what is kept here.
+it('keeps whose phone this is for the messages written later, even when none waits', async () => {
+  await chatOutbox.forget();
+  await chatOutbox.open('pin-1');
+  self.mockResolvedValue(LIZ);
+  await open();
+  await act(async () => jest.advanceTimersByTimeAsync(0));
+  await expect(Storage.getJSON('chatMember')).resolves.toEqual({ pin: 'pin-1', member: 'liz' });
+  await chatOutbox.forget();
+  await expect(Storage.getJSON('chatMember')).resolves.toBeNull();
 });

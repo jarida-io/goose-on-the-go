@@ -9,6 +9,7 @@ import { forgetPondImages } from '@/services/pond-images';
 import { forgetLongTasks } from '@/services/long-task-cache';
 import { forgetKeptAdminKey } from '@/services/kept-admin-key';
 import { forgetPushRegistration } from '@/services/push-token';
+import { chatOutbox } from '@/services/chat-outbox';
 import { forgetAllThreads } from '@/services/chat-threads';
 import { Storage, purgeLegacyStorage, storageFamily } from '@/services/storage';
 import { SecureStorage } from '@/services/secure-storage';
@@ -256,6 +257,7 @@ export function ServerProvider({ children }: PropsWithChildren) {
     if (current) {
       api.setToken(current.identity.session);
       api.setRefreshToken(current.identity.refresh);
+      chatOutbox.tokenReady();
       setIdentity(current.identity);
       manager.environment(environment.current.cellular, environment.current.active);
     } else setIdentity(null);
@@ -316,6 +318,8 @@ export function ServerProvider({ children }: PropsWithChildren) {
     forgetPushRegistration();
     // So are the conversations and drafts held in memory.
     forgetAllThreads();
+    // And the messages waiting for it, on the phone and in memory. Nobody is left to send them.
+    await chatOutbox.forget();
     await manager.configure(null);
   }, [manager]);
 
@@ -395,6 +399,8 @@ export function ServerProvider({ children }: PropsWithChildren) {
         if (loaded.saved) {
           saved.current = loaded.saved;
           setHasPairing(true);
+          // Read before any screen is told the pairing is ready, so a conversation opens with what waits in it.
+          await chatOutbox.open(loaded.saved.identity.pin);
           await restore();
         } else await manager.configure(null, '', loaded.upgrade);
       } catch {
@@ -524,6 +530,21 @@ export function ServerProvider({ children }: PropsWithChildren) {
     }
   }, [manager, restore]);
 
+  /**
+   * What was written for the Pond before this one goes: it must not reach another household. Then the
+   * new pairing's messages are opened, before anything can say whose phone it is. Paired again with
+   * the same Pond, it may be somebody else's now, so what waits is held until the Pond has said.
+   */
+  const turnToPond = useCallback(async (before: string | undefined, pin: string) => {
+    if (before !== undefined && before !== pin) {
+      console.info('[pairing] another Pond; dropping what was written for the last one');
+      forgetAllThreads();
+      await chatOutbox.forget();
+    }
+    await chatOutbox.open(pin);
+    if (before === pin) chatOutbox.pairedAgain();
+  }, []);
+
   /** Keep a pairing the staged Pond accepted: its tokens and addresses saved, then the app restored onto it. */
   const keepStaged = useCallback(async (pending: NonNullable<typeof staged.current>, resp: HandshakeResponse) => {
     if (!resp.session_token) return;
@@ -536,12 +557,13 @@ export function ServerProvider({ children }: PropsWithChildren) {
       saved.current = await commitPairedProfile(previous, { identity: next, profile: pending.profile });
       void rememberCapabilities(next.pin, resp.capabilities);
       setHasPairing(true);
+      await turnToPond(previous?.identity.pin, next.pin);
       staged.current = null;
       await restore();
     })();
     committing.current = commit;
     try { await commit; } finally { if (committing.current === commit) committing.current = null; }
-  }, [restore]);
+  }, [restore, turnToPond]);
 
   const pair = useCallback(async (opts: PairOptions) => {
     const pending = staged.current;
@@ -605,11 +627,12 @@ export function ServerProvider({ children }: PropsWithChildren) {
       saved.current = await commitPairedProfile(previous, { identity: next, profile });
       void rememberCapabilities(next.pin, resp.capabilities);
       setHasPairing(true);
+      await turnToPond(previous?.identity.pin, next.pin);
       await restore();
     })();
     committing.current = commit;
     try { await commit; } finally { if (committing.current === commit) committing.current = null; }
-  }, [restore]);
+  }, [restore, turnToPond]);
 
   const requestSpokenCode = useCallback(async () => {
     const pending = staged.current;
@@ -730,6 +753,13 @@ export function ServerProvider({ children }: PropsWithChildren) {
       console.warn('[connection] could not save the tunnel address; asking again on the next home connection', error);
     } finally { if (committing.current === commit) committing.current = null; }
   }, [manager]);
+  // Chat messages wait while the Pond cannot be reached, and go when it can.
+  useEffect(() => {
+    if (snapshot.state === 'local' || snapshot.state === 'remote') chatOutbox.connected();
+    else chatOutbox.disconnected();
+  }, [snapshot.state]);
+  // The assist overlay can outlive this provider, and nothing would tell it that the Pond is back.
+  useEffect(() => () => chatOutbox.connected(), []);
   // The tunnel's address is only given with a valid token, and it changes each time the Pond
   // restarts its tunnel, so the phone asks every time it reaches the Pond at home.
   useEffect(() => {

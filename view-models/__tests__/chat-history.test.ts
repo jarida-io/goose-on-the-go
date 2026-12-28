@@ -30,8 +30,10 @@ import {
   sectionByRecency,
   settleEach,
   toCard,
+  unsentCards,
   type HistorySection,
 } from '@/view-models/use-chat-history';
+import type { OutboxItem } from '@/services/chat-outbox';
 import type { SessionMessage, SessionSummary } from '@/services/types';
 
 const LOCALE = 'en-US';
@@ -587,5 +589,25 @@ describe('what the schedules reported', () => {
       deletable: false,
       goose: false,
     });
+  });
+});
+
+describe('unsentCards', () => {
+  const now = at(2026, 11, 28);
+  const item = (more: Partial<OutboxItem>): OutboxItem => ({
+    id: 'a', pin: 'p', conversation: 'c1', newChat: true, text: 'Plan a picnic', options: {}, attachments: [],
+    writtenAt: now.getTime(), attempted: false, state: 'waiting', auto: true, ...more,
+  });
+  const ids = (items: OutboxItem[], listed: string[] = []) => unsentCards(items, new Set(listed), now, LOCALE, 'Yesterday').map((c) => c.id);
+
+  it('shows a conversation the Pond does not have once, however many messages wait in it', () => {
+    const cards = unsentCards([item({}), item({ id: 'b', text: 'By the lake' })], new Set(), now, LOCALE, 'Yesterday');
+    expect(cards).toEqual([expect.objectContaining({ id: 'c1', title: 'Plan a picnic', messageCount: 2, unsent: true })]);
+  });
+
+  it('leaves out one the Pond already lists, one it already had, and an incognito one', () => {
+    expect(ids([item({})], ['c1'])).toEqual([]);
+    expect(ids([item({ newChat: false })])).toEqual([]);
+    expect(ids([item({ options: { incognito: true } })])).toEqual([]);
   });
 });

@@ -8,6 +8,7 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 
 import { MessageRow } from '@/components/patterns/message-row';
 import type { Message } from '@/models/chat';
+import i18n from '@/services/i18n';
 
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 // The goose runs on Reanimated's worklets, which jest's stand-ins cannot carry; its motion has tests of its own.
@@ -26,6 +27,7 @@ jest.mock('@/components/patterns/message-note', () => {
     OfferPanel: () => null,
     ReceiptChips: () => null,
     InterruptedLine: ({ mine }: { mine?: boolean }) => <T>{mine ? 'cut before an answer' : 'cut'}</T>,
+    UnfinishedLine: jest.requireActual('@/components/patterns/message-note').UnfinishedLine,
   };
 });
 jest.mock('@/components/patterns/thinking-quips', () => {
@@ -131,4 +133,33 @@ it('says under a reply that it was cut short, or under the request when Goose ha
   const request = lines(await draw({ id: 'u', role: 'user', content: 'Plan my week', note, timestamp: 0 }));
   expect(request).toEqual(['Plan my week', 'cut before an answer']);
   expect(lines(await draw({ id: 'u', role: 'user', content: 'Plan my week', timestamp: 0 }))).toEqual(['Plan my week']);
+});
+
+it('says Goose did not finish a message nothing answered, once, and only where told', async () => {
+  const drawUser = async (more: Partial<Message>, unfinished: boolean) => {
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(<MessageRow message={{ id: 'u', role: 'user', content: 'What is this?', timestamp: 0, ...more }} position="only" turnSeed={0} unfinished={unfinished} />);
+    });
+    return lines(tree);
+  };
+  expect(await drawUser({}, true)).toEqual(['What is this?', i18n.t('chat.outbox.unfinished')]);
+  expect(await drawUser({}, false)).toEqual(['What is this?']);
+  expect(await drawUser({ note: { interrupted: true } as never }, true)).not.toContain(i18n.t('chat.outbox.unfinished'));
+});
+
+it('says on each unsent message where that one has got to, and offers to ask again only where told', async () => {
+  const waiting: Message = { id: 'w', role: 'user', content: 'Feed the cat', timestamp: 0, send: { state: 'waiting' } };
+  const refused: Message = { id: 'r', role: 'user', content: 'And the dog', timestamp: 0, send: { state: 'refused', why: 'Too long' } };
+  expect(lines(await draw(waiting)).slice(0, 2)).toEqual(['Feed the cat', i18n.t('chat.outbox.waiting')]);
+  expect(lines(await draw(refused)).slice(0, 3)).toEqual(['And the dog', i18n.t('chat.outbox.refused'), 'Too long']);
+
+  const onAskAgain = jest.fn();
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(<MessageRow message={{ id: 'u', role: 'user', content: 'Feed the cat', timestamp: 0 }} position="only" turnSeed={0} onAskAgain={onAskAgain} />);
+  });
+  const again = tree.root.find((n: ReactTestInstance) => n.props.accessibilityLabel === i18n.t('chat.outbox.askAgainLabel') && Boolean(n.props.onPress));
+  act(() => again.props.onPress());
+  expect(onAskAgain).toHaveBeenCalledWith('u');
 });

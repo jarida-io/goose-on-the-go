@@ -272,7 +272,7 @@ dialog, which says the Pond will still list this phone until it is removed from 
 dashboard. It clears exactly what a sign-out clears: the identity and both tokens in SecureStorage,
 the saved addresses, the remote transport and the foreground service that carries it, the
 remote-access lapse date, tool cards, owner setup's drafts and checklist, the camera pictures held
-in memory, and the record of which push token was registered, so the next Pond paired in the same
+in memory, the chat messages still waiting to be sent, and the record of which push token was registered, so the next Pond paired in the same
 process is sent it. The camera pictures go too when the phone becomes a guest's or nobody's while it
 stays paired. The heartbeat and the notification stream stop with the identity. Until
 2026-10-27 a failed revoke was a system alert saying to try again at home, and a phone whose Pond
@@ -293,7 +293,7 @@ What the Pond provides, and what it does not (checked against pond-api, 2026-10-
 |---|---|
 | Keeps a `resumable: true` turn running after its reader disconnects | Sends every turn resumable, and never cancels one by leaving it |
 | Replays a run from any frame at `/chat/runs/{id}/events?after_seq=&epoch=`, for two minutes after it ends | Reattaches after a drop from the last `seq` it saw, three tries, none while the app is in the background |
-| Finds a conversation's run at `/sessions/{id}/active-run` | Asks only when a reopened conversation ends in an unanswered question, the one case where a turn can still be running |
+| Finds a conversation's run at `/sessions/{id}/active-run` | Asks every time a conversation is opened, however its history ends: a message can have been taken after the history was read |
 | Says nothing when a turn ends: no notification-stream event, no push | Reads the end off the stream it holds, and presents a local notification |
 
 The last row is the limit. A phone the OS has suspended, as iOS does a few seconds after the app
@@ -307,12 +307,66 @@ The rules:
 |---|---|
 | A finished turn is announced only when its conversation is **not on screen** | The conversation screen registers itself while focused (`useChat().actions.watch`), and an app in the background counts as not on screen. A stopped turn is never announced. |
 | A run the Pond has **forgotten** (404) costs one read of the conversation's last message, and no more | Forgotten means it ended, not how. The saved conversation says whether it was answered. A 410 is a Pond that restarted, which lost the turn, and is not looked up. |
-| A reload after a **lost** turn does not resume | A run whose reattach keeps dropping would otherwise turn reloading into a loop. |
-| **Starting a new conversation** lets the old turn run on | The same as leaving. What was queued behind it is dropped with the conversation it was written for. |
+| A **lost** turn is looked for and followed again once, and after that only if something was heard, or when the Pond is next in reach | The run is usually still going. One whose reattach keeps dropping would otherwise turn reloading into a loop. |
+| **Starting a new conversation** lets the old turn run on | The same as leaving. Messages the outbox holds still go to the conversation they were written for. For an older Pond, what was queued behind the turn is dropped with it. |
 
 The notices are on by default and can be turned off on this phone under Settings, Phone
 notifications (`services/reply-notices.ts`). Android puts them on their own "Replies" channel, so the phone's
 own settings can quiet them without quieting security alerts.
+
+## Messages waiting to be sent
+
+`services/chat-outbox.ts` holds every message to a Pond that advertises `chat_sends`, from Send until
+the Pond says it has it. Each carries a UUID made when the person pressed Send, and every retry uses
+the same one, so the Pond can tell a repeat from a new message. Nothing is ever matched by its words.
+
+| What the phone knows | What it does |
+|---|---|
+| `message_saved` on the stream | The Pond has it: the item goes. `run_started` alone is not proof. |
+| 409 `already_sent` | The Pond had it: follows its run, or reads the conversation again. |
+| The attempt failed in a way that may pass | Waits, backing off with jitter and never sooner than `Retry-After`, then asks `GET /chat/sends/{id}` before sending again. |
+| 404 `unknown_send` | Never taken, so sending is safe. |
+| Any other 404 to that look | An older Pond, which cannot say. The message is "Not confirmed" and is never sent again by itself. |
+| The person wrote it, or said to send it, under ten minutes ago | Goes by itself, oldest first, one at a time in each conversation. |
+| Ten minutes or more, whatever happened since, the clock went back, or nothing says which member wrote it | Asks the person first. What is behind it in that conversation waits too. |
+| The app slept, or the Pond went, while something was being asked just before a send | Starts over: whose phone it is, then how long it waited. The last look is in `api-client.ts`, after the wait for the phone's place and before each attempt, so nothing can come between it and the request. |
+| It waits only for a reply this phone is following | Its wait counts like any other. It says "Queued" and not "Waiting for your Pond". |
+| Its words were changed | The ten minutes count from when the new words were saved, not from when the Pond let go of the old ones. |
+| Paired again with the same Pond | Nothing that was waiting goes until the Pond has said whose phone this is. A Pond that cannot say makes each one ask. |
+| Somebody waits for the reply, as voice mode does | The wait ends as soon as the message asks, is refused, or stands behind one that asks. |
+| The Pond may still be answering in that conversation: the app was closed, or the last stream was lost | Asks for the active run first, follows it, and waits for its end. The Pond does not queue turns. |
+| 404 to a send: the conversation is not this phone's | It and everything waiting there move to a new conversation as "Not sent". Each goes only when the person sends it. |
+| The Pond took it while its words were being changed | The new words stay, as a second message that asks first. |
+| Tried more than 30 days ago | Offers only Edit, which makes a new id, and Delete: the Pond may have forgotten the old id. |
+
+A new conversation gets its session id on the phone, so messages written offline all go to the same
+one. The wall lists it as not sent yet until the Pond has it. Deleting it there also deletes, once the
+Pond can be reached, the conversation the Pond may have made if a message was tried.
+
+The record is `chatOutbox` in AsyncStorage, with the pin it belongs to; an attempt is
+written there before it is made, so a phone killed in between asks before sending again. It is not
+encrypted. It goes when it is empty, on unpairing, and when the phone becomes another member's.
+Attachments, voice, a locked phone's questions and incognito are kept in memory only, and the last
+three are never sent again by themselves: one still waiting when the connection goes is "Not sent".
+
+`chatMember` holds the member the Pond last said this phone is linked to. It is written on every new
+answer, whether or not anything waits, because the next message may be written on a cold start with
+no Pond in reach. Another member's answer drops what waits, and what an older Pond never confirmed, and
+a snackbar says so. The conversations, drafts and turns held in memory go too (`forgetAllThreads`), and
+an open conversation screen and the wall start afresh. A phone linked to nobody and then to a member keeps it, and asks before each goes:
+it is most likely the same person's. Pairing with another Pond drops it too.
+
+A Pond that does not advertise `chat_sends` gets no id, and nothing is held or repeated for it. What is
+written during a reply still waits in the conversation's own queue, under the same rules: each message
+carries when it was said, in which pairing and by which holder of the phone (`services/said.ts`), and
+that is looked at as it leaves. One that waited too long says so and goes only when the person sends it.
+A message it did not confirm stays on its own bubble with Send again and Dismiss. If that was the first of
+a new conversation, the thread is kept in memory under an id of this phone's, and the wall lists it as
+not confirmed.
+
+A saved message that ends the history, with no run going, says "Goose did not finish this" and offers
+Ask again, which is a new message. One sent with a picture, recording or file says it without the
+offer: its words alone are not what was asked.
 
 ## Presence: telling the Pond this phone is still here
 

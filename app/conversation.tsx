@@ -64,6 +64,7 @@ import { GreetingCard } from '@/components/patterns/greeting-card';
 import { JumpToLatest } from '@/components/patterns/jump-to-latest';
 import { InterviewDraft, InterviewProgress, InterviewSaved } from '@/components/patterns/interview-panels';
 import { MessageRow } from '@/components/patterns/message-row';
+import { EditMessageSheet } from '@/components/patterns/send-note';
 import { RenameSheet } from '@/components/patterns/rename-sheet';
 import type { ReplyTarget } from '@/services/reply';
 import { VoiceDock } from '@/components/patterns/voice-dock';
@@ -73,7 +74,8 @@ import { GKeyboardView } from '@/components/ui/g-keyboard-view';
 import { GPressable } from '@/components/ui/g-pressable';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import { useServer } from '@/providers/server-provider';
-import { NEW_DRAFT, draftFor, moveDraft, setDraft } from '@/services/chat-threads';
+import { chatOutbox } from '@/services/chat-outbox';
+import { NEW_DRAFT, draftFor, moveDraft, onForgotten, setDraft } from '@/services/chat-threads';
 import { selectionTick } from '@/services/haptics';
 import {
   AttachError,
@@ -110,11 +112,10 @@ import type { BubblePosition } from '@/components/ui/ink';
 /** The phone number for when the title bar condenses; see `chrome-provider.tsx`. */
 const BEHAVIOUR = { ...NAVBAR_DEFAULTS, collapseAt: 120 };
 
-/** One row of the inverted list: a message, where it sits in its run, and whether it is still waiting. */
+/** One row of the inverted list: a message, and where it sits in its run. */
 interface Row {
   message: Message;
   position: BubblePosition;
-  queued: boolean;
 }
 
 /**
@@ -186,17 +187,7 @@ export default function ChatScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { data, loading, error, actions } = useChat();
   const { hydrated } = useServer();
-  const { messages, queued, streaming, turnSeed, sessionId, title } = data;
-  const name = useGreetingName();
-  const suggestions = useSuggestions(sessionId);
-  const ideaCards = useIdeaCards(messages.length === 0 && !sessionId);
-  const research = useResearchOffer();
-  const [voice, setVoice] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState(false);
-
   // The wall and Home link a conversation here by id, with the title they show
   // for it; without an id the screen opens a new conversation, which is what
   // the wall's compose button means. The ref is what stops a re-render
@@ -216,22 +207,36 @@ export default function ChatScreen() {
     incognito?: string;
   }>();
   const isIncognito = incognito === '1';
+  const { data, loading, error, actions } = useChat(isIncognito);
+  const { messages, queued, streaming, turnSeed, sessionId, conversation, unfinishedId, askAgainId, title } = data;
+  const name = useGreetingName();
+  const suggestions = useSuggestions(sessionId);
+  const ideaCards = useIdeaCards(messages.length === 0 && !sessionId);
+  const research = useResearchOffer();
+  const [voice, setVoice] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  /** The message not sent yet whose words are being changed. */
+  const [editing, setEditing] = useState<Message | null>(null);
+
   const incognitoSessionRef = useRef<string | null>(null);
   useEffect(() => {
-    incognitoSessionRef.current = sessionId;
-  }, [sessionId]);
+    incognitoSessionRef.current = conversation;
+  }, [conversation]);
   useEffect(() => {
     if (!isIncognito) return;
     return () => {
       const sid = incognitoSessionRef.current;
-      if (sid) void api.deleteSession(sid).catch(() => {});
+      if (!sid) return;
+      chatOutbox.forgetConversations([sid]);
+      void api.deleteSession(sid).catch(() => {});
     };
   }, [isIncognito]);
   // The link alone decides what opens. `open` changes whenever the chat's queue
   // is replaced, which starting a new conversation does; read through a ref, so
   // that change cannot open the linked conversation again over the new one.
   const openedRef = useRef<string | null>(null);
-  const { open, unqueue, watch, answerOffer } = actions;
+  const { open, unqueue, resend, askAgain, beginChange, watch, answerOffer } = actions;
   const openRef = useRef(open);
   // Declared before the effect that reads it, so it is current when that runs.
   useEffect(() => {
@@ -294,6 +299,18 @@ export default function ChatScreen() {
     ) : null;
   // While this is on screen, a reply that finishes here is simply read here.
   useFocusEffect(watch);
+
+  // A message that went while it was being changed cannot take the new words, so the composer does.
+  const saveEdit = (text: string) => {
+    if (!editing || actions.change(editing.id, text)) return;
+    const draft = [draftFor(draftKey.current), text].filter(Boolean).join('\n\n');
+    onDraftChange(draft);
+    setDock((d) => ({ key: d.key + 1, draft }));
+    setNotice(t('chat.outbox.editGone'));
+  };
+  // Held back while it is being changed, or it could go with the old words under the person's hands.
+  const editingId = editing?.id;
+  useEffect(() => (editingId ? beginChange(editingId) : undefined), [beginChange, editingId]);
 
   // This screen is outside the tabs, so it has no shared bar to follow. The
   // title bar reads the list's own scroll through Ink's state machine, and
@@ -387,6 +404,7 @@ export default function ChatScreen() {
         setNotice(t(problem));
         return;
       }
+      if (!actions.hasRoom()) return false;
       setNotice(null);
       // What the reader just wrote is where they are now, however far back
       // they had been reading.
@@ -488,7 +506,7 @@ export default function ChatScreen() {
     const thread = [...messages, ...queued];
     const positions = positionsFor(thread);
     return thread
-      .map((m, i) => ({ message: m, position: positions[i], queued: i >= messages.length }))
+      .map((m, i) => ({ message: m, position: positions[i] }))
       .reverse();
   }, [messages, queued]);
 
@@ -500,6 +518,21 @@ export default function ChatScreen() {
     setReplyTo(null);
   }
   const clearReply = useCallback(() => setReplyTo(null), []);
+
+  // The phone is somebody else's now: what was being written, spoken or changed here was not theirs.
+  useEffect(
+    () =>
+      onForgotten(() => {
+        draftKey.current = NEW_DRAFT;
+        setDock((d) => ({ key: d.key + 1, draft: '' }));
+        setCard(null);
+        setEditing(null);
+        setReplyTo(null);
+        setVoice(false);
+        setNotice(null);
+      }),
+    [],
+  );
 
   // Read when the reply is measured, after the render that drew it; a dependency instead would hand
   // every row a new callback, and redraw them all, at each word.
@@ -536,15 +569,18 @@ export default function ChatScreen() {
         message={item.message}
         position={item.position}
         turnSeed={turnSeed}
-        queued={item.queued}
         onUnqueue={unqueue}
+        onResend={resend}
+        onEdit={setEditing}
+        unfinished={item.message.id === unfinishedId}
+        onAskAgain={item.message.id === askAgainId ? askAgain : undefined}
         onOffer={answerOffer}
         onReply={setReplyTo}
         onLayout={item.message.pending && item.message.role === 'assistant' ? holdReplyTop : undefined}
         sessionId={sessionId}
       />
     ),
-    [turnSeed, unqueue, answerOffer, holdReplyTop, sessionId],
+    [turnSeed, unqueue, resend, unfinishedId, askAgainId, askAgain, answerOffer, holdReplyTop, sessionId],
   );
 
   const started = messages.length > 0 || queued.length > 0;
@@ -585,6 +621,15 @@ export default function ChatScreen() {
             onClose={() => setRenaming(false)}
             onRename={actions.rename}
             onNameForMe={actions.nameForMe}
+          />
+        ) : null}
+
+        {editing ? (
+          <EditMessageSheet
+            key={editing.id}
+            text={editing.send?.edit ?? ''}
+            onClose={() => setEditing(null)}
+            onSave={saveEdit}
           />
         ) : null}
 

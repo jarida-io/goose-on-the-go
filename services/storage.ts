@@ -54,6 +54,16 @@ const KEYS = {
   followingFolded: '@goose/following-folded',
   /** Cameras this phone shows mirrored, by id: a preference of how this phone shows them. */
   mirroredCameras: '@goose/mirrored-cameras',
+  /**
+   * Chat messages the Pond has not taken yet, with its pin, unencrypted. Personal: gone once each is
+   * sent or deleted, when the phone is unpaired, and when it becomes another member's.
+   */
+  chatOutbox: '@goose/chat-outbox',
+  /**
+   * The id of the member the paired Pond last said this phone is linked to, with its pin, so messages
+   * waiting here are never sent as somebody else. Goes with the pairing.
+   */
+  chatMember: '@goose/chat-member',
 } as const;
 
 /**

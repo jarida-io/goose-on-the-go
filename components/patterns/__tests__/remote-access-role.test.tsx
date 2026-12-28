@@ -22,7 +22,7 @@ jest.mock('@/services/pond-trust', () => ({ assertPondTrust: jest.fn().mockResol
 jest.mock('@/providers/server-provider', () => ({
   useServer: () => ({ hydrated: true, profileId: 'home', serverUrl: 'https://192.168.1.10:4443', remoteEnabled: false, connectionState: 'local' }),
 }));
-jest.mock('@/services/storage', () => ({ Storage: { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined) } }));
+jest.mock('@/services/storage', () => ({ Storage: { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined) }, storageFamily: () => ({}) }));
 jest.mock('@/services/remote-access', () => ({
   ...jest.requireActual('@/services/remote-access'),
   enableRemoteAccess: jest.fn(),

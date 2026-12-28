@@ -10,7 +10,11 @@ import { useServer } from '@/providers/server-provider';
 import { capabilitiesFor, onCapabilities } from '@/services/pond-capabilities';
 
 export function usePondCapability(name: string): boolean | null {
-  const { pairedPin } = useServer();
+  return useCapabilityOf(useServer().pairedPin, name);
+}
+
+/** The same for the Pond with this pin, where there is no ServerProvider to say which it is. */
+export function useCapabilityOf(pairedPin: string | null | undefined, name: string): boolean | null {
   const [capabilities, setCapabilities] = useState<string[] | null>(null);
 
   useEffect(() => {

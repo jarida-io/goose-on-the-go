@@ -330,6 +330,11 @@ export interface TurnPlace {
 export interface ChatStreamRequest {
   message: string;
   session_id?: string;
+  /**
+   * This message's own id, the same on every attempt, so the Pond takes it once. Only for a Pond
+   * that lists `chat_sends` in its capabilities.
+   */
+  client_message_id?: string;
   images?: ImageAttachment[];
   audio?: AudioAttachment[];
   documents?: DocumentAttachment[];
@@ -390,8 +395,10 @@ export interface ChatFrame {
   batch_id?: string;
   /** The `done` frame of such a message's stream: it answered a question and started no turn. */
   question_answered?: boolean;
-  /** `done`: the saved row of what was asked. */
+  /** `done` and `message_saved`: the saved row of what was asked. */
   user_message_id?: string;
+  /** `message_saved`: the message the Pond has now saved, by the id this phone gave it. */
+  client_message_id?: string;
   /** `done`: that row is a voice note, and its saved note already holds the words heard in it. */
   hearing?: boolean;
   run_id?: string;
@@ -418,6 +425,21 @@ export interface ActiveRun {
   first_seq: number;
   last_seq: number;
   epoch: string;
+}
+
+/**
+ * What became of a message sent with a `client_message_id`: the 409 to a repeat of it, and
+ * `/api/v1/chat/sends/{id}`. `run_id` and `epoch` are there while the Pond can still replay the
+ * turn. `answered` says only that something follows the message; the saved conversation is the truth.
+ */
+export interface ChatSend {
+  client_message_id: string;
+  state: 'starting' | 'running' | 'answered' | 'unanswered' | 'question_answered' | 'removed';
+  session_id: string | null;
+  user_message_id: string | null;
+  run_id: string | null;
+  epoch: string | null;
+  batch_id: string | null;
 }
 
 /** `GET /api/v1/suggestions`: at most four, the Pond's own composed ones first. */

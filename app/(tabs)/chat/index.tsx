@@ -346,12 +346,12 @@ export default function ConversationsScreen() {
     return () => sub.remove();
   }, [confirmingMany, selecting, stopSelecting]);
 
-  const state = useContentState({ loading: history.loading, failed: history.failed, hasContent: total > 0 });
+  const state = useContentState({ loading: history.loading, failed: history.failed, hasContent: total > 0 || cards.length > 0 });
   const pull = usePullToRefresh(refresh);
   const unavailable = isUnavailable(state);
   // A count, or nothing. "Nothing here yet" above a list that failed to load was a claim nobody
   // made, and above an empty one it said what the empty state below already says.
-  const subtitle = state === 'ready' ? t('chat.history.subtitle', { count: total }) : null;
+  const subtitle = state === 'ready' && total > 0 ? t('chat.history.subtitle', { count: total }) : null;
 
   const header = (
     <View style={styles.head}>

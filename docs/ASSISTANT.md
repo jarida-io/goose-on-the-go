@@ -50,7 +50,9 @@ client's token and recovery callbacks. The overlay instead calls `ensurePondSess
 (`services/pond-session.ts`), the same restore a push wake-up uses: when the app is running it
 reuses the app's session, and on a cold start it restores the pairing from storage. A conversation
 needs `hydrated` and `isScreenReal` from the provider, so `useChat` takes them through
-`useChatOn(connection)` here; the overlay always talks to the real Pond.
+`useChatOn(connection)` here; the overlay always talks to the real Pond. It has just reached that Pond
+by itself, so it passes `ownConnection`: what is said there is tried even when the app's screen, still
+mounted behind it, last found the Pond out of reach.
 
 The choose button opens `Settings.ACTION_VOICE_INPUT_SETTINGS`, falling back to
 `ACTION_MANAGE_DEFAULT_APPS_SETTINGS`. It does not use

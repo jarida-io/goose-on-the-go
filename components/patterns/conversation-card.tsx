@@ -83,6 +83,10 @@ export function cardWords(card: HistoryCard, t: TFunction) {
     card.messageCount > 0 ? t('chat.history.messages', { count: card.messageCount }) : '';
   const foot = card.goose
     ? t('chat.history.gooseFoot')
+    : card.unsent
+    ? t('chat.outbox.unsent')
+    : card.unconfirmed
+    ? t('chat.outbox.unconfirmed')
     : [card.routine ? t('chat.history.routine') : '', count].filter(Boolean).join(' · ');
   const answering = card.answering ? t('chat.history.answeringLabel') : '';
   return { title, foot, label: [title, card.when, answering, foot].filter(Boolean).join(', ') };

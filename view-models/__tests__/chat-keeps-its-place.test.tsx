@@ -206,7 +206,8 @@ describe('reopening a conversation', () => {
     });
     await settle();
 
-    expect(screen.vm.data.messages.map((m) => m.content)).toEqual(['Turn it on']);
+    expect(screen.vm.data.messages).toEqual([]);
+    expect(screen.vm.data.queued.map((m) => [m.content, m.send?.state])).toEqual([['Turn it on', 'refused']]);
     expect(screen.vm.data.sessionId).toBeNull();
     expect(screen.vm.error).toBe(i18n.t('chat.notHere'));
   });
@@ -257,7 +258,7 @@ describe('reopening a conversation', () => {
     await settle();
     await act(async () => turn.reject(gone));
     await settle();
-    expect(screen.vm.data.messages.map((m) => m.content)).toEqual(['Turn it on']);
+    expect(screen.vm.data.queued.map((m) => [m.content, m.send?.state])).toEqual([['Turn it on', 'refused']]);
     expect(screen.vm.data.sessionId).toBeNull();
   });
 });

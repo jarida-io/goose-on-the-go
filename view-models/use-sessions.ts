@@ -7,6 +7,7 @@ import { useState, useCallback, useRef } from 'react';
 
 import { useServer } from '@/providers/server-provider';
 import { api } from '@/services/api-client';
+import { chatOutbox } from '@/services/chat-outbox';
 import type { SessionSummary } from '@/services/types';
 import i18n from '@/services/i18n';
 import { describeApiError, logFailure } from './describe-error';
@@ -61,6 +62,7 @@ export function useSessions() {
   const remove = useCallback(async (id: string) => {
     try {
       await api.deleteSession(id);
+      chatOutbox.forgetConversations([id]);
       setSessions((prev) => prev.filter((s) => s.id !== id));
     } catch {
       setError(i18n.t('sessions.deleteFailed'));

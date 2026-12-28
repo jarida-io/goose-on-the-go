@@ -22,6 +22,7 @@ import * as Linking from 'expo-linking';
 import type { Message } from '@/models/chat';
 import type { VoiceState } from '@/models/voice';
 import { closeAssist, phoneLocked, unlockPhone } from '@/services/phone-assistant';
+import { loadPairedProfile } from '@/services/paired-profile';
 import { ensurePondSession } from '@/services/pond-session';
 import { useChatOn, type UseChat } from '@/view-models/use-chat';
 
@@ -72,6 +73,16 @@ export function lastExchange(messages: Message[]): Exchange {
  */
 const toThePond = () => true;
 
+/** The paired Pond's pin, or null when it cannot be read: messages then go as to an older Pond. */
+async function pairedPinOf(): Promise<string | null> {
+  try {
+    return (await loadPairedProfile()).saved?.identity.pin ?? null;
+  } catch {
+    console.warn('[assist] could not read which Pond this is', { kind: 'assist_overlay' });
+    return null;
+  }
+}
+
 export interface UseAssist {
   data: {
     link: AssistLink;
@@ -94,11 +105,15 @@ export interface UseAssist {
 
 export function useAssist(): UseAssist {
   const [link, setLink] = useState<AssistLink>('connecting');
+  // Which Pond this is, so its capabilities can be read without a ServerProvider.
+  const [pairedPin, setPairedPin] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    void ensurePondSession().then((ready) => {
+    void ensurePondSession().then(async (ready) => {
+      const pin = ready ? await pairedPinOf() : null;
       if (!live) return;
+      setPairedPin(pin);
       console.info('[assist] pond session', { kind: 'assist_overlay', ready });
       setLink(ready ? 'ready' : 'unreachable');
     });
@@ -107,7 +122,7 @@ export function useAssist(): UseAssist {
     };
   }, []);
 
-  const chat = useChatOn({ hydrated: link === 'ready', isScreenReal: toThePond });
+  const chat = useChatOn({ hydrated: link === 'ready', isScreenReal: toThePond, pairedPin, ownConnection: true });
   const { stop } = chat.actions;
   const sendTurn = chat.actions.send;
 

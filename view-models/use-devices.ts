@@ -13,13 +13,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { MAX_WAIT_MS } from '@/constants/waiting';
 import { useServer } from '@/providers/server-provider';
 import { ApiError, api, type PondApiClient } from '@/services/api-client';
 import type { Device, DeviceEvent, DeviceStatePatch, MatterStatus, Room, UpdateDeviceRequest } from '@/services/types';
 import { refusalFor } from '@/models/caller';
 import { ago } from '@/models/elapsed';
 import { isPlaceable } from '@/models/setup-rooms';
-import { COMMAND_MAX_WAIT_MS, commandKey, enqueue, sortWaiting, type WaitingCommand } from './command-queue';
+import { commandKey, enqueue, sortWaiting, type WaitingCommand } from './command-queue';
 import { describeApiError, describeRoleRefusal, logFailure } from './describe-error';
 import { moveIntoRoom, unassignRoom } from './rooms';
 import { useCaller } from './use-caller';
@@ -583,7 +584,7 @@ export function useDevices(): UseDevices {
         if (stale.length > 0) {
           setQueue(queue.current.filter((c) => !stale.includes(c)));
           for (const c of stale) stopWaiting(c.deviceId);
-          setError(i18n.t('devices.commandsExpired', { count: stale.length, minutes: COMMAND_MAX_WAIT_MS / 60_000 }));
+          setError(i18n.t('devices.commandsExpired', { count: stale.length, minutes: MAX_WAIT_MS / 60_000 }));
         }
         if (!reachable) return;
         for (const command of due) {

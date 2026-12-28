@@ -11,6 +11,10 @@ import { NOT_STARTED, followVoice, lastExchange, useAssist, type UseAssist } fro
 const mockSession = { ready: jest.fn<Promise<boolean>, []>() };
 jest.mock('@/services/pond-session', () => ({ ensurePondSession: () => mockSession.ready() }));
 
+jest.mock('@/services/paired-profile', () => ({
+  loadPairedProfile: async () => ({ saved: { identity: { pin: 'pin-1' } }, upgrade: false }),
+}));
+
 const mockClose = jest.fn(async () => undefined);
 const mockLock = { locked: false, unlock: jest.fn(async () => true) };
 jest.mock('@/services/phone-assistant', () => ({
@@ -27,14 +31,14 @@ jest.mock('expo-linking', () => ({
 }));
 
 const mockChat = {
-  connections: [] as { hydrated: boolean; isScreenReal: (screen: 'chat') => boolean }[],
+  connections: [] as { hydrated: boolean; isScreenReal: (screen: 'chat') => boolean; pairedPin?: string | null }[],
   messages: [] as Message[],
   sessionId: null as string | null,
   send: jest.fn(),
   stop: jest.fn(),
 };
 jest.mock('@/view-models/use-chat', () => ({
-  useChatOn: (connection: { hydrated: boolean; isScreenReal: (screen: 'chat') => boolean }) => {
+  useChatOn: (connection: { hydrated: boolean; isScreenReal: (screen: 'chat') => boolean; pairedPin?: string | null }) => {
     mockChat.connections.push(connection);
     return {
       data: { messages: mockChat.messages, sessionId: mockChat.sessionId },
@@ -111,6 +115,8 @@ describe('useAssist', () => {
     expect(view.vm.data.link).toBe('ready');
     expect(mockChat.connections[0].hydrated).toBe(false);
     expect(mockChat.connections[mockChat.connections.length - 1].hydrated).toBe(true);
+    // With no ServerProvider here, this is how the Pond's capabilities are found.
+    expect(mockChat.connections[mockChat.connections.length - 1].pairedPin).toBe('pin-1');
     // No Developer screen reaches the overlay: chat is the release answer, the real Pond.
     expect(mockChat.connections[0].isScreenReal('chat')).toBe(true);
   });

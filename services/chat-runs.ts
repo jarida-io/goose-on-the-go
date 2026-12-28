@@ -155,6 +155,14 @@ export interface LiveTurn {
   /** What the Pond sent as an error frame, when it did. */
   errorText: string | null;
   outcome: TurnOutcome | null;
+  /** The id this phone gave the message, when the Pond takes one. */
+  clientId: string | null;
+  /** See `TurnEnd.named`, so far. */
+  named: boolean;
+  /** See `TurnEnd.taken`, so far. */
+  taken: boolean;
+  /** The saved row of the message, once the Pond says it has saved it. */
+  saved: string | null;
 }
 
 export interface TurnEnd {
@@ -169,8 +177,18 @@ export interface TurnEnd {
   stale: boolean;
   /** The saved row of a voice note whose note holds the words heard in it, or null. */
   hearing: string | null;
-  /** The Pond showed it has the question: it named a run, wrote something, or finished. */
+  /**
+   * The Pond has the message. With an id, only its own word counts: `message_saved`, or that the
+   * message answered a question. Without one: it named a run, wrote something, or finished.
+   */
   taken: boolean;
+  /** The Pond named a run, so stopping it here stopped it there. */
+  named: boolean;
+  /**
+   * The message answered Goose's waiting questions and started no turn, so there is no reply to
+   * draw: the batch, or null where the Pond did not name it. Undefined for an ordinary turn.
+   */
+  answered: string | null | undefined;
   /** The Pond had forgotten the run, which it does only once it has ended (404). */
   gone: boolean;
 }
@@ -186,6 +204,19 @@ export interface StartTurn {
   title?: string | null;
   /** The reply so far, each time it grows; voice mode speaks it. */
   onText?: (text: string) => void;
+  /** The Pond has the message, in the conversation it names. Only for a message with an id. */
+  onTaken?: (sessionId: string | null) => void;
+  /** Asked as the message leaves; see `api.streamChat`. */
+  mayGo?: () => boolean;
+}
+
+export interface FollowOptions {
+  title?: string | null;
+  /**
+   * The run is over and only its cards are wanted, which nothing else carries. The saved
+   * conversation shows its answer, so it does not count as answering and is not announced.
+   */
+  replay?: boolean;
 }
 
 export interface ChatRunsDeps {
@@ -213,6 +244,15 @@ interface Held {
   hearing: string | null;
   title: string | null;
   onText?: (text: string) => void;
+  onTaken?: (sessionId: string | null) => void;
+  /** See `TurnEnd.answered`. */
+  answered: string | null | undefined;
+  /** The Pond stopped it before saving the message. */
+  halted: boolean;
+  /** See `FollowOptions.replay`. */
+  replay: boolean;
+  /** The stream dropped and has not been picked up again. */
+  adrift: boolean;
   /** Cards that landed before the Pond named a new conversation. */
   unnamed: Map<string, CardHint>;
   ended: Promise<TurnEnd>;
@@ -226,6 +266,8 @@ const NOTHING: ReadonlySet<string> = new Set();
 export class ChatRuns {
   private turns = new Map<string, Held>();
   private bySession = new Map<string, string>();
+  /** See `mayStillRun`. */
+  private uncertain = new Set<string>();
   private answeringNow: ReadonlySet<string> = NOTHING;
   /** Conversations on screen, counted: a screen arriving can focus before the one leaving blurs. */
   private viewing = new Map<string, number>();
@@ -265,17 +307,36 @@ export class ChatRuns {
     return key ? this.handle(key) : null;
   }
 
-  start({ body, title, onText }: StartTurn): TurnHandle {
-    return this.hold(body.session_id ?? null, title ?? null, null, onText, (onFrame, signal) =>
-      this.deps.api.streamChat(body, onFrame, signal),
+  /** Whether the turn's stream is open, so what this phone shows of it is what the Pond has said. */
+  following(key: string): boolean {
+    return this.turns.get(key)?.adrift === false;
+  }
+
+  /**
+   * Whether the Pond may be answering in a conversation without this phone knowing: the last turn's
+   * connection was lost, or the app was closed since. Until `resume` has had the Pond's answer.
+   */
+  mayStillRun(sessionId: string): boolean {
+    return this.uncertain.has(sessionId);
+  }
+
+  /** The app was closed since this conversation was last followed. */
+  doubt(sessionId: string): void {
+    this.uncertain.add(sessionId);
+  }
+
+  start({ body, title, onText, onTaken, mayGo }: StartTurn): TurnHandle {
+    return this.hold(
+      body.session_id ?? null,
+      { title: title ?? null, clientId: body.client_message_id ?? null, onText, onTaken },
+      (onFrame, signal) => this.deps.api.streamChat(body, onFrame, signal, mayGo),
     );
   }
 
   /**
    * The turn running in a conversation: the one this phone holds, or else one
-   * it asked before the app was last closed. Only for a conversation that ends
-   * in an unanswered question. Held, it costs nothing; otherwise one request to
-   * find the run, and one to follow it if it is still running.
+   * it asked before the app was last closed. Held, it costs nothing; otherwise
+   * one request to find the run, and one to follow it if it is still running.
    */
   async resume(sessionId: string, title?: string | null): Promise<TurnHandle | null> {
     const held = this.forSession(sessionId);
@@ -283,33 +344,47 @@ export class ChatRuns {
     let run;
     try {
       run = await this.deps.api.activeRun(sessionId);
-    } catch {
+    } catch (e) {
+      console.warn('[chat] could not ask whether a turn is running', e instanceof ApiError ? e.status : 'network');
+      this.uncertain.add(sessionId);
       return null;
     }
+    this.uncertain.delete(sessionId);
     if (!run || run.state !== 'running') return this.forSession(sessionId);
     // Another screen may have started following it while this one asked.
     const raced = this.forSession(sessionId);
     if (raced) return raced;
-    return this.followRun(sessionId, run.run_id, run.epoch, title);
+    return this.followRun(sessionId, run.run_id, run.epoch, { title });
   }
 
   /** Follow a run the Pond has already named, from its first frame. Asks nothing again. */
-  followRun(sessionId: string, runId: string, epoch: number | string | undefined, title?: string | null): TurnHandle {
-    return this.hold(sessionId, title ?? null, { runId, epoch }, undefined, (onFrame, signal) =>
+  followRun(sessionId: string, runId: string, epoch: number | string | undefined, { title, replay }: FollowOptions = {}): TurnHandle {
+    return this.hold(sessionId, { title: title ?? null, run: { runId, epoch }, replay }, (onFrame, signal) =>
       this.deps.api.reattachRun(runId, 0, epoch, onFrame, signal),
     );
   }
 
-  /** Stop a turn on the Pond as well as here. What already arrived stays. */
-  stop(key: string): void {
+  /**
+   * Stop a turn on the Pond as well as here. What already arrived stays. Resolves false when the
+   * Pond was not told: no run named yet, or it could not be reached.
+   */
+  async stop(key: string): Promise<boolean> {
     const held = this.turns.get(key);
-    if (!held) return;
-    if (held.runId) void this.deps.api.cancelRun(held.runId).catch(() => {});
+    if (!held) return true;
     held.controller.abort();
+    if (!held.runId) return false;
+    try {
+      await this.deps.api.cancelRun(held.runId);
+      return true;
+    } catch (e) {
+      console.warn('[chat] the Pond was not told to stop a turn', e instanceof ApiError ? e.status : 'network');
+      return false;
+    }
   }
 
   /** Signing out: let every stream go, unannounced. The Pond finishes its turns on its own. */
   dropAll(): void {
+    this.uncertain.clear();
     for (const held of this.turns.values()) {
       held.onText = undefined;
       held.controller.abort();
@@ -346,9 +421,14 @@ export class ChatRuns {
 
   private hold(
     sessionId: string | null,
-    title: string | null,
-    run: { runId: string; epoch: number | string | undefined } | null,
-    onText: ((text: string) => void) | undefined,
+    { title, clientId = null, run = null, replay = false, onText, onTaken }: {
+      title: string | null;
+      clientId?: string | null;
+      run?: { runId: string; epoch: number | string | undefined } | null;
+      replay?: boolean;
+      onText?: (text: string) => void;
+      onTaken?: (sessionId: string | null) => void;
+    },
     open: Open,
   ): TurnHandle {
     const key = `turn-${++this.nextKey}`;
@@ -361,6 +441,10 @@ export class ChatRuns {
         status: null,
         errorText: null,
         outcome: null,
+        clientId,
+        named: run !== null,
+        taken: false,
+        saved: null,
       },
       controller: new AbortController(),
       runId: run?.runId ?? null,
@@ -373,6 +457,11 @@ export class ChatRuns {
       resumed: run !== null,
       title,
       onText,
+      onTaken,
+      answered: undefined,
+      halted: false,
+      replay,
+      adrift: false,
       unnamed: new Map(),
       flushTimer: null,
     } as Held;
@@ -384,17 +473,42 @@ export class ChatRuns {
 
   private name(held: Held, sessionId: string): void {
     if (held.view.sessionId === sessionId) return;
+    const { key, sessionId: before } = held.view;
+    if (before && this.bySession.get(before) === key) this.bySession.delete(before);
     held.view = { ...held.view, sessionId };
-    this.bySession.set(sessionId, held.view.key);
+    // An answer typed to a waiting turn streams beside it, and must not take its place.
+    if (!held.replay && !this.bySession.has(sessionId)) this.bySession.set(sessionId, key);
     for (const [callId, card] of held.unnamed) this.deps.keepCard(sessionId, callId, card);
     held.unnamed.clear();
     this.recount();
   }
 
+  /** The Pond has it. Said once, whichever frame says it first. */
+  private take(held: Held, saved: string | null): void {
+    if (held.view.taken) return;
+    held.view = { ...held.view, taken: true, saved };
+    held.onTaken?.(held.view.sessionId);
+  }
+
   private onFrame(held: Held, frame: ChatFrame): void {
+    held.adrift = false;
     if (frame.seq !== undefined) held.seq = Math.max(held.seq, frame.seq);
+    const answered = questionAnswered(frame);
+    if (answered !== undefined) {
+      held.answered = held.answered ?? answered;
+      this.take(held, null);
+    }
+    if (frame.type === 'message_saved') {
+      if (frame.session_id) this.name(held, frame.session_id);
+      this.take(held, frame.user_message_id ?? null);
+      this.emit();
+      return;
+    }
     if (frame.type === 'run_started' || frame.type === 'reattached') {
-      if (frame.run_id) held.runId = frame.run_id;
+      if (frame.run_id) {
+        held.runId = frame.run_id;
+        held.view = { ...held.view, named: true };
+      }
       if (frame.epoch !== undefined) held.epoch = frame.epoch;
       if (frame.session_id) this.name(held, frame.session_id);
       this.emit();
@@ -403,6 +517,7 @@ export class ChatRuns {
     if (frame.done) {
       held.done = true;
       if (frame.session_id) this.name(held, frame.session_id);
+      held.halted = frame.interrupted === true && held.view.clientId !== null && !held.view.taken;
       held.hearing = frame.hearing === true ? (frame.user_message_id ?? null) : null;
       return;
     }
@@ -461,6 +576,7 @@ export class ChatRuns {
 
       for (const wait of REATTACH_DELAYS_MS) {
         if (!lost || !held.runId || signal.aborted) break;
+        held.adrift = true;
         // Every attempt from a suspended app fails, so none is spent until it is back.
         await this.deps.untilForeground();
         await this.deps.sleep(wait);
@@ -481,9 +597,9 @@ export class ChatRuns {
     } catch (e) {
       error = e;
     }
-    const outcome: TurnOutcome = held.done
+    const outcome: TurnOutcome = held.done && !held.halted
       ? 'done'
-      : signal.aborted
+      : held.halted || signal.aborted
         ? 'stopped'
         : held.failed || error
           ? 'failed'
@@ -505,10 +621,19 @@ export class ChatRuns {
     // Readers see the final reply before the turn is let go.
     this.emit();
     this.turns.delete(key);
-    if (sessionId && this.bySession.get(sessionId) === key) this.bySession.delete(sessionId);
+    if (sessionId && this.bySession.get(sessionId) === key) {
+      this.bySession.delete(sessionId);
+      const beside = [...this.turns.values()].find((other) => !other.replay && other.view.sessionId === sessionId);
+      if (beside) this.bySession.set(sessionId, beside.view.key);
+    }
     this.recount();
-    const taken = held.done || held.runId !== null || reply.content !== '';
-    const end: TurnEnd = { key, outcome, sessionId, reply, error, errorText, stale: held.stale, hearing: held.hearing, taken, gone };
+    const named = held.runId !== null;
+    const taken = held.view.taken || (held.view.clientId === null && (held.done || named || reply.content !== ''));
+    if (sessionId && taken && !held.replay && outcome === 'lost' && !gone) this.uncertain.add(sessionId);
+    const end: TurnEnd = {
+      key, outcome, sessionId, reply, error, errorText, stale: held.stale, hearing: held.hearing,
+      taken, named, answered: held.answered, gone,
+    };
     void this.tell(held, end);
     return end;
   }
@@ -516,7 +641,7 @@ export class ChatRuns {
   /** Say a turn ended, to someone who is not reading it. Stopping one is never news. */
   private async tell(held: Held, end: TurnEnd): Promise<void> {
     const { sessionId } = end;
-    if (!sessionId || !held.runId || end.outcome === 'stopped' || this.looking(sessionId)) return;
+    if (!sessionId || !held.runId || held.replay || end.outcome === 'stopped' || this.looking(sessionId)) return;
     const notice = { sessionId, runId: held.runId, title: held.title };
     if (end.outcome === 'done') {
       this.announce({ ...notice, kind: 'answered', text: end.reply.content });
@@ -545,7 +670,7 @@ export class ChatRuns {
   private recount(): void {
     const next = new Set<string>();
     for (const held of this.turns.values()) {
-      if (held.view.sessionId && !held.view.outcome) next.add(held.view.sessionId);
+      if (held.view.sessionId && !held.view.outcome && !held.replay) next.add(held.view.sessionId);
     }
     const same = next.size === this.answeringNow.size && [...next].every((id) => this.answeringNow.has(id));
     if (same) return;

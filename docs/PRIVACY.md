@@ -50,6 +50,18 @@ it unreadable. Forgetting My Pond on this phone, or unpairing it, removes it.
 Your phone also keeps ordinary preferences: your Pond's address on your network, which
 screen you were last on, your settings. None of this leaves your phone.
 
+If you write to Goose while your Pond cannot be reached, your phone keeps what you typed until it
+can be sent, so that closing the app does not lose it. It is kept in the app's private storage,
+which other apps cannot read, but it is not encrypted by the app, and your phone's own backup may
+include it. It is removed as soon as your Pond has the message, when you delete it, when you unpair
+this phone or remove the Pond from it, when you pair it with another Pond, and when the phone is
+linked to somebody else in your home, which your phone tells you. If it was linked to nobody and is
+then linked to somebody, what you wrote stays, and your phone asks before sending it. Beside it your phone keeps which member your Pond last said the
+phone belongs to, so that what one person wrote is never sent as another. That goes when you unpair.
+Photos, files and voice recordings waiting to be sent, and anything you say in voice mode, from the
+lock screen or in an incognito conversation, are not saved this way: they are lost if the app closes
+first.
+
 ## What your Pond receives
 
 Everything the app does functionally — conversations, devices, schedules, everything —

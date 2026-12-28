@@ -53,7 +53,12 @@ function holdOpen(route: jest.Mock): Opened[] {
   const opened: Opened[] = [];
   route.mockImplementation((...args: unknown[]) => {
     const onFrame = args.find((a) => typeof a === 'function') as (frame: ChatFrame) => void;
-    return new Promise<void>((resolve, reject) => opened.push({ onFrame, resolve, reject }));
+    const signal = args.find((a) => a instanceof AbortSignal) as AbortSignal | undefined;
+    return new Promise<void>((resolve, reject) => {
+      // Let go of between tests, or the next one finds this turn still running.
+      signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      opened.push({ onFrame, resolve, reject });
+    });
   });
   return opened;
 }
@@ -197,9 +202,8 @@ describe('typing while Goose waits on its questions', () => {
     });
     await act(async () => streams[1].reject(new StreamStalledError(60_000)));
     await flush();
-    expect(chat.vm.data.queued).toEqual([]);
-    expect(chat.vm.data.messages.map((m) => m.content)).toEqual(['Plan the Diani trip', '', 'about 30k']);
-    expect(chat.vm.error).toBe(i18n.t('chat.answerUnconfirmed'));
+    expect(chat.vm.data.messages.map((m) => m.content)).toEqual(['Plan the Diani trip', '']);
+    expect(chat.vm.data.queued.map((m) => [m.content, m.send?.state])).toEqual([['about 30k', 'unconfirmed']]);
 
     await deliver(streams[0], [{ done: true, session_id: 's1', seq: 3 }], true);
     await flush();
@@ -254,63 +258,15 @@ describe('typing while Goose waits on its questions', () => {
     it.each([
       ['a network error', new TypeError('Network request failed')],
       ['a gateway that gave up waiting', new ApiError('POST /api/v1/chat/stream', 504, null)],
-    ])('never sends it again after %s, and keeps it on screen when the Pond does not have it', async (_why, error) => {
+    ])('never sends it again after %s, and says on its bubble that it is not confirmed', async (_why, error) => {
       const { streams, chat } = await typeAtTheQuestions();
       pond.listSessionMessages.mockResolvedValue([saved('user', 'Plan the Diani trip', 'm1'), saved('assistant', 'Booked.', 'm2')]);
       await act(async () => streams[1].reject(error));
       await flush();
-      expect(chat.vm.error).toBe(i18n.t('chat.answerUnconfirmed'));
       await endWaitingTurn(streams);
       expect(pond.streamChat).toHaveBeenCalledTimes(2);
-      expect(chat.vm.data.queued).toEqual([]);
-      expect(chat.vm.data.messages.map((m) => m.content)).toEqual(['Plan the Diani trip', 'Booked.', 'about 30k']);
-      expect(chat.vm.error).toBe(i18n.t('chat.answerUnconfirmed'));
-      await chat.unmount();
-    });
-
-    it('drops the warning once the saved answer shows the Pond took it', async () => {
-      const { streams, chat } = await typeAtTheQuestions();
-      pond.listSessionMessages.mockResolvedValue([
-        saved('user', 'Plan the Diani trip', 'm1'),
-        { ...saved('tool', 'Budget: Other: "about 30k"', 'm2'), tool_call_id: 'a1' },
-        saved('assistant', 'Booked.', 'm3'),
-      ]);
-      await act(async () => streams[1].reject(new TypeError('Network request failed')));
-      await endWaitingTurn(streams);
-      expect(chat.vm.error).toBeNull();
       expect(chat.vm.data.messages.map((m) => m.content)).toEqual(['Plan the Diani trip', 'Booked.']);
-      await chat.unmount();
-    });
-
-    it('recognises an answer the Pond saved on one line', async () => {
-      const { streams, chat } = await typeAtTheQuestions('about  30k\nor less');
-      pond.listSessionMessages.mockResolvedValue([
-        saved('user', 'Plan the Diani trip', 'm1'),
-        { ...saved('tool', 'Budget: Other: "about 30k or less"', 'm2'), tool_call_id: 'a1' },
-      ]);
-      await act(async () => streams[1].reject(new TypeError('Network request failed')));
-      await endWaitingTurn(streams);
-      expect(chat.vm.error).toBeNull();
-      expect(chat.vm.data.messages.map((m) => m.content)).toEqual(['Plan the Diani trip']);
-      await chat.unmount();
-    });
-
-    it('does not take an answer for an earlier send of the same words', async () => {
-      const { streams, chat } = await typeAtTheQuestions('yes');
-      await deliver(streams[1], [{ type: 'question_answered', batch_id: 'b1', session_id: 's1' }, { done: true, session_id: 's1', question_answered: true }], true);
-      await endWaitingTurn(streams);
-      pond.listSessionMessages.mockResolvedValue([
-        saved('user', 'Plan the Diani trip', 'm1'),
-        { ...saved('tool', 'Budget: Other: "yes"', 'm2'), tool_call_id: 'a1' },
-        saved('user', 'yes', 'm3'),
-      ]);
-      await act(async () => {
-        void chat.vm.actions.send('yes');
-      });
-      await act(async () => streams[2].reject(new TypeError('Network request failed')));
-      await flush();
-      expect(chat.vm.data.messages.map((m) => m.content)).toEqual(['Plan the Diani trip', 'yes']);
-      expect(chat.vm.error).toBeNull();
+      expect(chat.vm.data.queued.map((m) => [m.content, m.send?.state])).toEqual([['about 30k', 'unconfirmed']]);
       await chat.unmount();
     });
 

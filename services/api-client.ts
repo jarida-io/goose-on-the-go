@@ -227,6 +227,7 @@ import type {
   MarketplaceExtension,
   ChatFrame,
   ActiveRun,
+  ChatSend,
   ChatStreamRequest,
   ChatTurn,
   MatterStatus,
@@ -361,6 +362,28 @@ export class ApiError extends Error {
   /** True when retrying later could plausibly succeed. */
   get isRetryable(): boolean {
     return this.status === 429 || this.status >= 500;
+  }
+}
+
+/** The machine-readable `code` in a refusal's body, when it has one. */
+function codeOf(e: ApiError): string | null {
+  const code = (e.body as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : null;
+}
+
+/** What became of the first copy, when a failure is the Pond saying it already has this message. */
+export function alreadySent(e: unknown): ChatSend | null {
+  return e instanceof ApiError && e.status === 409 && codeOf(e) === 'already_sent' ? (e.body as ChatSend) : null;
+}
+
+/**
+ * A message its sender would not let go once everything it waited for was done: it never left this
+ * phone, or the Pond turned the attempt before away for its token.
+ */
+export class HeldBackError extends Error {
+  constructor() {
+    super('The message was held back');
+    this.name = 'HeldBackError';
   }
 }
 
@@ -824,9 +847,10 @@ export class PondApiClient {
   /**
    * Every request to the Pond goes through here: the pin is checked, redirects
    * are refused, and a request is cut off at `timeoutMs` unless the caller
-   * passes its own `signal`, as `open` does for a stream.
+   * passes its own `signal`, as `open` does for a stream. `mayGo` is asked last,
+   * with nothing left to wait for, and false throws `HeldBackError`.
    */
-  private async send(url: string, init: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
+  private async send(url: string, init: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS, mayGo?: () => boolean): Promise<Response> {
     const epoch = this.identityEpoch;
     const origin = new URL(url).origin;
     await assertPondTrust(origin);
@@ -835,6 +859,7 @@ export class PondApiClient {
     // The marker asks PondTls to pin this request, and PondTls refuses it over plain HTTP.
     // A plaintext development origin has no pin, so it goes out as an ordinary fetch.
     if (!isInsecureDevOrigin(origin)) headers.set('X-Pond-Transport', '1');
+    if (mayGo && !mayGo()) throw new HeldBackError();
     const response = await fetch(url, { ...init, headers, redirect: 'error',
       signal: init.signal ?? timeoutSignal(timeoutMs) });
     if (epoch !== this.identityEpoch) throw new Error('Pond profile changed');
@@ -1213,17 +1238,18 @@ export class PondApiClient {
    * the headers have a ceiling, `headersMs`, and passing it is a
    * `StreamStalledError`: once they are in, a stream decides for itself when
    * silence means dead. A caller that wants a ceiling on it all passes a `signal`.
+   * `mayGo` is asked before each attempt, the one after a refresh included.
    */
-  async open(path: string, init: RequestInit = {}, headersMs = STREAM_HEADERS_MS): Promise<Response> {
+  async open(path: string, init: RequestInit = {}, headersMs = STREAM_HEADERS_MS, mayGo?: () => boolean): Promise<Response> {
     const url = `${this.baseUrl}${path}`;
     let sentWith = this.token;
     const doFetch = async () => {
       sentWith = this.token;
       const deadline = headersDeadline(headersMs, init.signal);
       try {
-        return await this.send(url, { ...init, headers: { ...this.headers(), ...(init.headers ?? {}) }, signal: deadline.signal });
+        return await this.send(url, { ...init, headers: { ...this.headers(), ...(init.headers ?? {}) }, signal: deadline.signal }, undefined, mayGo);
       } catch (error) {
-        if (!deadline.expired()) throw error;
+        if (error instanceof HeldBackError || !deadline.expired()) throw error;
         console.warn('[api] a stream sent no headers in time', { kind: 'stream_headers_timeout', path: path.split('?')[0], headersMs });
         throw new StreamStalledError(headersMs);
       } finally {
@@ -1500,11 +1526,15 @@ export class PondApiClient {
    * The Pond holds four streams open at most and refuses a fifth with 503, so a
    * stream that is given up on must be cancelled rather than abandoned: pass a
    * `signal` and abort it.
+   *
+   * `mayGo` is asked as the message leaves, after the wait for this phone's place and for anything
+   * else: the app can sleep through any of them. False throws `HeldBackError`.
    */
   async streamChat(
     body: ChatStreamRequest,
     onFrame: (frame: ChatFrame) => void,
     signal?: AbortSignal,
+    mayGo?: () => boolean,
   ): Promise<void> {
     const place = this.turnPlace ? await within(this.turnPlace(), PLACE_WAIT_MS, signal) : undefined;
     const sent = JSON.stringify({
@@ -1516,6 +1546,7 @@ export class PondApiClient {
       '/api/v1/chat/stream',
       { method: 'POST', headers: { Accept: 'text/event-stream' }, body: sent, signal },
       chatHeadersMs(body, sent),
+      mayGo,
     );
     const stream = askAwareStream(onFrame);
     await readSse(res, (event) => deliver(event, stream.onFrame), { idleMs: stream.idleMs });
@@ -1572,6 +1603,28 @@ export class PondApiClient {
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 404)) throw e;
     }
+  }
+
+  /**
+   * What became of a message this phone sent, by the id it gave it. Null only when the Pond says it
+   * never took it, which makes sending safe; every other failure is thrown, an older Pond's plain
+   * 404 among them, because that proves nothing.
+   */
+  async findSend(id: string): Promise<ChatSend | null> {
+    try {
+      return await this.get<ChatSend>(`/api/v1/chat/sends/${encodeURIComponent(id)}`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404 && codeOf(e) === 'unknown_send') return null;
+      throw e;
+    }
+  }
+
+  /**
+   * Stop a message by its id, whether or not the Pond has taken it yet: one it has not is refused
+   * should it still arrive. Safe to repeat.
+   */
+  stopSend(id: string): Promise<ChatSend> {
+    return this.del<ChatSend>(`/api/v1/chat/sends/${encodeURIComponent(id)}`);
   }
 
   /** What the Pond would offer to answer next. `sessionId` decides whose data it can read. */
