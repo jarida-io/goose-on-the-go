@@ -103,8 +103,8 @@ describe('the room, live', () => {
   it('never shows the mark for speech nobody wrote down, and shows its words when they come', () => {
     const asked = foldRoomEvent(QUIET_ROOM, { event: 'transcript', text: '[Voice note]' });
     expect(asked).toMatchObject({ heard: null, wordless: true });
-    const heard = readRoomVoiceEvent({ event: 'heard', text: 'how far is Ndenderu' });
-    expect(foldRoomEvent(asked, heard!)).toMatchObject({ heard: 'how far is Ndenderu', wordless: false });
+    const heard = readRoomVoiceEvent({ event: 'heard', text: 'how far is Naivasha' });
+    expect(foldRoomEvent(asked, heard!)).toMatchObject({ heard: 'how far is Naivasha', wordless: false });
     expect(foldRoomEvent(asked, { event: 'heard', text: ' ' })).toMatchObject({ heard: null, wordless: true });
   });
 

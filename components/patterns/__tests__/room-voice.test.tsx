@@ -70,9 +70,9 @@ describe('what the room card says it heard', () => {
     const drawn = await drawnAfter([
       WAKE,
       { event: 'transcript', text: '[Voice note]' },
-      { event: 'heard', text: 'how far is Ndenderu' },
+      { event: 'heard', text: 'how far is Naivasha' },
     ]);
-    expect(drawn).toContain('Heard: “how far is Ndenderu”');
+    expect(drawn).toContain('Heard: “how far is Naivasha”');
     expect(drawn).not.toContain('Goose heard you');
   });
 
