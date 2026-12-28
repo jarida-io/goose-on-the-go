@@ -126,7 +126,7 @@ describe('what never gets through', () => {
     ['a bearer token', `request failed Authorization: Bearer ${token}`, [token.slice(0, 8), 'Bearer']],
     ['a key as a value', `connection failed token=${token}`, [token.slice(0, 8)]],
     ['a .local host', 'could not reach kitchen-pond.local on the network', ['kitchen', 'local on', '.local']],
-    ['a private host', 'could not reach pond.oyugi.lan:4000 on the network', ['oyugi', 'lan', '4000']],
+    ['a private host', 'could not reach pond.mutai.lan:4000 on the network', ['mutai', 'lan', '4000']],
     ['an IPv4 address', 'connection to 192.168.1.10:4000 refused', ['192', '168', '4000']],
     ['a short IPv4 address', 'connection to 1.1.1.1 refused', ['1.1']],
     ['an IPv6 address', 'connection to [2001:db8::8a2e:370:7334]:4000 refused', ['2001', 'db8', '7334']],
