@@ -6381,6 +6381,18 @@
       "seeAll": "All ideas"
     }
   },
+  "pondConnections": {
+    "findThisPhone": "This phone",
+    "findThisPhoneHint": "Make this phone visible for two minutes, so the Pond's scan finds it by name.",
+    "findThisPhoneAction": "Find this phone",
+    "findThisPhoneDenied": "Without the Bluetooth permission this phone stays hidden from the Pond.",
+    "findThisPhoneFailed": "Could not ask Android to make this phone visible.",
+    "paired": "Paired with {{name}}",
+    "pairNotVisible": "{{name}} is out of range or hidden. For this phone, tap Find this phone first.",
+    "pairTimedOut": "{{name}} did not answer the pairing in time. Make sure it is on and nearby, accept any prompt on it, and try again.",
+    "pairRefused": "{{name}} turned the pairing down.",
+    "pairFailed": "Could not pair with {{name}}. Try again, or forget it on the Pond and pair it afresh."
+  },
   "pairingLock": {
     "pinPlaceholder": "6 to 12 digits",
     "loading": "Reading the pairing lock",

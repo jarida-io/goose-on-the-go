@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, StyleSheet, View } from 'react-native';
+import { Platform, RefreshControl, StyleSheet, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import {
   InkBadge,
   InkButton,
@@ -18,9 +19,10 @@ import {
 import { SettingsScroll } from '@/components/settings/settings-scroll';
 import { GIcon } from '@/components/ui/g-icon';
 import { Spacing } from '@/constants/spacing';
-import { api } from '@/services/api-client';
+import { ApiError, api } from '@/services/api-client';
 import { selectionTick } from '@/services/haptics';
 import { showSnackbar } from '@/services/snackbar';
+import { makePhoneDiscoverable } from '@/services/phone-discoverable';
 
 interface WifiNet {
   ssid: string;
@@ -38,10 +40,28 @@ interface BtDevice {
   connected: boolean;
 }
 
+/** The Pond's reason a pairing failed, as the words for it. */
+function pairingFailure(code: string | null | undefined) {
+  switch (code) {
+    case 'bluetooth_device_not_visible':
+      return 'pondConnections.pairNotVisible' as const;
+    case 'bluetooth_pairing_timed_out':
+      return 'pondConnections.pairTimedOut' as const;
+    // Declined on the device. Anything else BlueZ reports is a failure, not a refusal.
+    case 'bluetooth_pairing_refused':
+      return 'pondConnections.pairRefused' as const;
+    case 'bluetooth_pairing_failed':
+      return 'pondConnections.pairFailed' as const;
+    default:
+      return null;
+  }
+}
+
 export default function PondConnectionsScreen() {
   const theme = useInkTheme();
   const [loading, setLoading] = useState(true);
   const [scanningWifi, setScanningWifi] = useState(false);
+  const { t } = useTranslation();
   const [scanningBt, setScanningBt] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -143,6 +163,24 @@ export default function PondConnectionsScreen() {
     }
   };
 
+  // This phone answers the Pond's scan only while discoverable, which Android grants on request.
+  const findThisPhone = async () => {
+    setScanningBt(true);
+    try {
+      const outcome = await makePhoneDiscoverable();
+      if (outcome === 'denied') {
+        showSnackbar({ message: t('pondConnections.findThisPhoneDenied'), tone: 'danger' });
+        return;
+      }
+    } catch {
+      showSnackbar({ message: t('pondConnections.findThisPhoneFailed'), tone: 'danger' });
+      return;
+    } finally {
+      setScanningBt(false);
+    }
+    await scanBt();
+  };
+
   const setBluetoothAdapter = async (patch: { powered?: boolean; discoverable?: boolean; pairable?: boolean }) => {
     setBusy('bt-power');
     setError(null);
@@ -167,13 +205,17 @@ export default function PondConnectionsScreen() {
         await api.bluetoothDisconnect(device.address);
         showSnackbar({ message: `Disconnected ${device.name}`, tone: 'success' });
       } else {
-        await api.bluetoothConnect(device.address);
-        showSnackbar({ message: `Connected ${device.name}`, tone: 'success' });
+        const res = await api.bluetoothConnect(device.address);
+        showSnackbar({
+          message: res.connected === false ? t('pondConnections.paired', { name: device.name }) : `Connected ${device.name}`,
+          tone: 'success',
+        });
       }
       const res = await api.bluetoothDevices();
       setBtDevices(res.devices ?? []);
-    } catch {
-      setError(`Could not ${device.connected ? 'disconnect' : 'connect'} ${device.name}.`);
+    } catch (e) {
+      const why = !device.connected && e instanceof ApiError ? pairingFailure(e.detail) : null;
+      setError(why ? t(why, { name: device.name }) : `Could not ${device.connected ? 'disconnect' : 'connect'} ${device.name}.`);
     } finally {
       setBusy(null);
     }
@@ -308,6 +350,27 @@ export default function PondConnectionsScreen() {
                 Scan
               </InkButton>
             </View>
+            {Platform.OS === 'android' ? (
+              <View style={styles.row}>
+                <View style={styles.rowText}>
+                  <InkText weight="semibold">{t('pondConnections.findThisPhone')}</InkText>
+                  <InkText size="sm" tone="secondary">
+                    {t('pondConnections.findThisPhoneHint')}
+                  </InkText>
+                </View>
+                <InkButton
+                  variant="quiet"
+                  size="sm"
+                  disabled={!btPowered || scanningBt}
+                  onPress={() => {
+                    void selectionTick();
+                    void findThisPhone();
+                  }}
+                >
+                  {t('pondConnections.findThisPhoneAction')}
+                </InkButton>
+              </View>
+            ) : null}
 
             <View style={styles.row}>
               <View style={styles.rowText}>
